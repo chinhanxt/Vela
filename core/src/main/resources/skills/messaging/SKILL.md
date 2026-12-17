@@ -1,9 +1,9 @@
 ---
 name: messaging
-display: 消息与邮件
-description: 读聊天记录和邮件、拟回复,发给对的人并确认已发出
-aliases: ["发消息", "回消息", "发邮件", "看未读"]
-apps: ["wechat", "feishu"]
+display: Tin nhắn và email
+description: Đọc, soạn và gửi tin nhắn, email rồi kiểm tra đã gửi
+aliases: ["发消息", "回消息", "发邮件", "看未读", "nhắn tin", "gửi tin nhắn", "gửi email"]
+apps: ["wechat", "feishu", "zalo", "gmail"]
 sites: ["instagram.com"]
 terms: ["发消息", "回复", "邮件", "聊天", "群", "未读", "转告", "草稿"]
 ---

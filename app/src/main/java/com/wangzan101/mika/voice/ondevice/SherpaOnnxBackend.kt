@@ -7,8 +7,10 @@ import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import com.wangzan101.mika.voice.Wav
+import dalvik.system.BaseDexClassLoader
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,12 +20,27 @@ import kotlinx.coroutines.withContext
  * 清单里的 `family` 决定配哪种模型配置,文件按 `role` 填进配置;再接一种 sherpa-onnx 已支持的模型,
  * 在 [FAMILIES] 和 [modelConfig] 里各加一个分支。
  */
-class SherpaOnnxBackend : OnDeviceSttBackend {
+class SherpaOnnxBackend(
+    private val nativeLibraryDir: File? = null,
+    private val supportedAbis: () -> Array<String> = { Build.SUPPORTED_ABIS ?: emptyArray() },
+) : OnDeviceSttBackend {
     override val id = ID
 
     override fun supports(family: String) = family in FAMILIES
 
-    override fun abiSupported() = ABI in Build.SUPPORTED_ABIS
+    override fun abiSupported(): Boolean {
+        if (ABI !in supportedAbis()) return false
+        val dir = nativeLibraryDir
+        if (dir != null) {
+            return File(dir, JNI_SO_FILE).isFile
+        }
+        val dexLoader = javaClass.classLoader as? BaseDexClassLoader
+        if (dexLoader != null) {
+            val resolved = dexLoader.findLibrary(JNI_LIB_NAME)
+            return !resolved.isNullOrEmpty() && (resolved.contains("!/") || File(resolved).isFile)
+        }
+        return true
+    }
 
     override fun load(pack: InstalledVoicePack, options: EngineOptions): OnDeviceSttEngine {
         if (!abiSupported()) throw OnDeviceSttException(OnDeviceSttException.Kind.Unsupported, "sherpa-onnx needs $ABI")
@@ -84,10 +101,13 @@ class SherpaOnnxBackend : OnDeviceSttBackend {
     companion object {
         const val ID = "sherpa-onnx"
         private const val ABI = "arm64-v8a"
+        private const val JNI_LIB_NAME = "sherpa-onnx-jni"
+        internal const val JNI_SO_FILE = "libsherpa-onnx-jni.so"
         private const val SENSE_VOICE = "sense_voice"
         private const val WHISPER = "whisper"
         private const val DOLPHIN = "dolphin"
-        private val FAMILIES = setOf(SENSE_VOICE, WHISPER, DOLPHIN)
+        private const val ZIPFORMER_TRANSDUCER = "zipformer_transducer"
+        private val FAMILIES = setOf(SENSE_VOICE, WHISPER, DOLPHIN, ZIPFORMER_TRANSDUCER)
 
         /** 按 family 把包里的文件(按 role)填进模型配置;语言先留空(自动),每次识别再指定。 */
         internal fun modelConfig(pack: InstalledVoicePack, options: EngineOptions): OfflineModelConfig {
@@ -97,6 +117,16 @@ class SherpaOnnxBackend : OnDeviceSttBackend {
                 SENSE_VOICE -> m.senseVoice = OfflineSenseVoiceModelConfig(model = path("model"), language = "")
                 WHISPER -> m.whisper = OfflineWhisperModelConfig(encoder = path("encoder"), decoder = path("decoder"), language = "", task = "transcribe")
                 DOLPHIN -> m.dolphin = OfflineDolphinModelConfig(model = path("model"))
+                ZIPFORMER_TRANSDUCER -> {
+                    m.transducer = OfflineTransducerModelConfig(
+                        encoder = path("encoder"),
+                        decoder = path("decoder"),
+                        joiner = path("joiner"),
+                    )
+                    if (pack.entry.files.any { it.role == "bpe_vocab" }) {
+                        m.bpeVocab = path("bpe_vocab")
+                    }
+                }
                 else -> throw OnDeviceSttException(OnDeviceSttException.Kind.Unsupported, "sherpa-onnx family ${pack.entry.family}")
             }
             return m

@@ -1,3 +1,4 @@
+import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -25,6 +26,19 @@ android {
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         // 关于页版本号后的 Beta 标记;出正式版时改成 false
         buildConfigField("boolean", "BETA", "true")
+        // Máy chủ giọng nói tiếng Việt, khai trong local.properties (không đưa lên git)
+        val local = Properties().apply {
+            rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+        }
+        for ((field, key) in listOf(
+            "VN_VOICE_HOST" to "vn.voice.host",
+            "VN_VOICE_KEY" to "vn.voice.key",
+            "VN_LLM_URL" to "vn.llm.url",
+            "VN_LLM_KEY" to "vn.llm.key",
+            "VN_LLM_MODEL" to "vn.llm.model",
+        )) {
+            buildConfigField("String", field, "\"${local.getProperty(key, "")}\"")
+        }
         buildConfigField("boolean", "ADB_LOGS", "false")
     }
 
@@ -35,7 +49,9 @@ android {
             useLegacyPackaging = true
             // 离线识别(sherpa-onnx AAR)只用 arm64-v8a;AAR 里另外几种架构的库不打进 APK,别的设备显示「此设备不支持离线识别」。
             // 按文件名前缀排除(以后版本多出的 sherpa/onnxruntime 库也排除);不整目录排除,ML Kit 等别的库这些架构照常带
-            excludes += listOf("armeabi-v7a", "x86", "x86_64").flatMap { abi -> listOf("lib/$abi/libsherpa-onnx*.so", "lib/$abi/libonnxruntime*.so") }
+            val stripX86Sherpa = gradle.startParameter.taskNames.any { Regex("(?i)(perf|release)").containsMatchIn(it) }
+            val excludedSherpaAbis = if (stripX86Sherpa) listOf("armeabi-v7a", "x86", "x86_64") else listOf("armeabi-v7a", "x86")
+            excludes += excludedSherpaAbis.flatMap { abi -> listOf("lib/$abi/libsherpa-onnx*.so", "lib/$abi/libonnxruntime*.so") }
         }
     }
 
@@ -74,7 +90,7 @@ android {
         // 真机验收时并排安装,保留发行版和用户数据;默认构建标识不变。
         if (providers.gradleProperty("devInstall").isPresent) getByName("debug") {
             applicationIdSuffix = ".dev"
-            resValue("string", "app_name", "Mika Dev")
+            resValue("string", "app_name", "Vela Dev")
         }
         // 看流畅度用的包:和发布版一样不可调试(调试包不做预先编译,界面慢好几倍,手感不作数),
         // 用本机调试签名,能直接覆盖调试包、保留数据;可被性能工具采样。./gradlew :app:assemblePerf
@@ -86,7 +102,7 @@ android {
             // 真机比较滑动手感也用优化包,仍覆盖 .dev 测试版并保留它的数据。
             if (providers.gradleProperty("devInstall").isPresent) {
                 applicationIdSuffix = ".dev"
-                resValue("string", "app_name", "Mika Dev")
+                resValue("string", "app_name", "Vela Dev")
             }
         }
         // 本地日志检查包：并排安装，允许 adb run-as，首次启动即记录详细 Trace。
@@ -96,7 +112,7 @@ android {
             versionNameSuffix = "-logs"
             isDebuggable = true
             isProfileable = false
-            resValue("string", "app_name", "Mika Logs")
+            resValue("string", "app_name", "Vela Logs")
             buildConfigField("boolean", "ADB_LOGS", "true")
             matchingFallbacks += "release"
         }

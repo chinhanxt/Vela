@@ -5,24 +5,32 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import com.wangzan101.mika.core.model.StreamingTtsModel
 import com.wangzan101.mika.core.model.TtsAudioPart
 import com.wangzan101.mika.core.model.TtsModel
 import com.wangzan101.mika.core.model.TtsRequest
 import com.wangzan101.mika.core.model.TtsResponse
+import com.wangzan101.mika.settings.FeatureFlags
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.buffer
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -82,23 +90,71 @@ class VoicePlayer(private val context: Context) {
         requests: List<TtsRequest>,
         streaming: Boolean,
         onStarted: () -> Unit = {},
-    ) = loadAndPlay { ticket ->
-        val fallback = if (streaming && model is StreamingTtsModel) {
-            val response = playStreams(ticket, model, requests, onStarted)
-            drainPcm(if (response == null) VoicePlayback.Idle else VoicePlayback.Loading)
-            response ?: return@loadAndPlay
-        } else {
-            null
+    ) {
+        if (requests.isEmpty()) return
+        loadAndPlay { ticket ->
+            val fallback = if (streaming && model is StreamingTtsModel) {
+                val response = playStreams(ticket, model, requests.asFlow(), stopOnFallback = true, onStarted = onStarted)
+                drainPcm(if (response == null) VoicePlayback.Idle else VoicePlayback.Loading)
+                response ?: return@loadAndPlay
+            } else {
+                null
+            }
+            // 回退后逐段合成，等当前文件播完再取下一段。
+            for (index in (fallback?.index ?: 0)..requests.lastIndex) {
+                val req = requests[index]
+                val audio = if (fallback?.index == index) fallback.response else model.synthesize(req)
+                _state.value = VoicePlayback.Loading
+                val hasNext = index < requests.lastIndex
+                val completion = if (hasNext) CompletableDeferred<VoicePlayback>(currentCoroutineContext().job) else null
+                prepareFile(
+                    ticket,
+                    audio.bytes,
+                    audio.mime,
+                    { if (index == 0) onStarted() },
+                    completion,
+                    hasNext,
+                    speed = req.speed ?: 1f,
+                )
+                val result = completion?.await()
+                if (result is VoicePlayback.Error) error(result.message)
+            }
         }
-        // 回退后逐段合成，等当前文件播完再取下一段。
-        for (index in (fallback?.index ?: 0)..requests.lastIndex) {
-            val audio = if (fallback?.index == index) fallback.response else model.synthesize(requests[index])
-            _state.value = VoicePlayback.Loading
-            val hasNext = index < requests.lastIndex
-            val completion = if (hasNext) CompletableDeferred<VoicePlayback>(currentCoroutineContext().job) else null
-            prepareFile(ticket, audio.bytes, audio.mime, { if (index == 0) onStarted() }, completion, hasNext)
-            val result = completion?.await()
-            if (result is VoicePlayback.Error) error(result.message)
+    }
+
+    /**
+     * Streams a live [Flow] of [TtsRequest] sentences (e.g. from [StreamingAutoReader]) through a single
+     * continuous [PcmAudioTrack] session with `buffer(1)` sentence lookahead prefetch.
+     */
+    internal suspend fun playRequestFlow(
+        model: TtsModel,
+        requests: Flow<TtsRequest>,
+        streaming: Boolean,
+        onStarted: () -> Unit = {},
+    ) = loadAndPlay { ticket ->
+        if (streaming && model is StreamingTtsModel) {
+            playStreams(ticket, model, requests, stopOnFallback = false, onStarted = onStarted)
+            drainPcm(VoicePlayback.Idle)
+        } else {
+            var index = 0
+            requests.collect { req ->
+                val audio = model.synthesize(req)
+                _state.value = VoicePlayback.Loading
+                val completion = CompletableDeferred<VoicePlayback>(currentCoroutineContext().job)
+                val current = index++
+                prepareFile(
+                    ticket,
+                    audio.bytes,
+                    audio.mime,
+                    { if (current == 0) onStarted() },
+                    completion,
+                    hasNext = true,
+                    speed = req.speed ?: 1f,
+                )
+                val result = completion.await()
+                if (result is VoicePlayback.Error) error(result.message)
+            }
+            release(VoicePlayback.Idle)
         }
     }
 
@@ -123,20 +179,33 @@ class VoicePlayer(private val context: Context) {
     }
 
     private sealed interface StreamEvent {
-        data class Pcm(val index: Int, val part: TtsAudioPart.Pcm) : StreamEvent
-        data class Fallback(val index: Int, val response: TtsResponse) : StreamEvent
+        data class Pcm(val index: Int, val part: TtsAudioPart.Pcm, val speed: Float) : StreamEvent
+        data class Fallback(val index: Int, val response: TtsResponse, val speed: Float = 1f) : StreamEvent
         data class Failed(val error: Exception) : StreamEvent
+    }
+
+    private sealed interface PrefetchedPart {
+        data class Part(val value: TtsAudioPart) : PrefetchedPart
+        data class Error(val error: Exception) : PrefetchedPart
     }
 
     private suspend fun playStreams(
         ticket: Long,
         model: StreamingTtsModel,
-        requests: List<TtsRequest>,
+        requests: Flow<TtsRequest>,
+        stopOnFallback: Boolean,
         onStarted: () -> Unit,
     ): StreamEvent.Fallback? {
         var playingIndex = -1
         var fallback: StreamEvent.Fallback? = null
-        streamRequests(model, requests).collect { event ->
+        var startedNotified = false
+        fun notifyStartedOnce() {
+            if (!startedNotified) {
+                startedNotified = true
+                onStarted()
+            }
+        }
+        streamRequests(model, requests, stopOnFallback).collect { event ->
             when (event) {
                 is StreamEvent.Pcm -> {
                     val part = event.part
@@ -144,14 +213,34 @@ class VoicePlayer(private val context: Context) {
                     if (event.index != playingIndex && current != null) {
                         if (current.sampleRate == part.sampleRate && current.channels == part.channels) {
                             current.writeSilence(SEGMENT_PAUSE_MS)
+                            current.setSpeed(event.speed)
                         } else {
                             drainPcm(VoicePlayback.Loading)
                         }
                     }
-                    playPcmChunk(ticket, part) { if (event.index == 0) onStarted() }
+                    playPcmChunk(ticket, part, event.speed, ::notifyStartedOnce)
                     playingIndex = event.index
                 }
-                is StreamEvent.Fallback -> fallback = event
+                is StreamEvent.Fallback -> {
+                    if (stopOnFallback) {
+                        fallback = event
+                    } else {
+                        drainPcm(VoicePlayback.Loading)
+                        val completion = CompletableDeferred<VoicePlayback>(currentCoroutineContext().job)
+                        prepareFile(
+                            ticket,
+                            event.response.bytes,
+                            event.response.mime,
+                            ::notifyStartedOnce,
+                            completion,
+                            hasNext = true,
+                            speed = event.speed,
+                        )
+                        val result = completion.await()
+                        if (result is VoicePlayback.Error) error(result.message)
+                        playingIndex = event.index
+                    }
+                }
                 is StreamEvent.Failed -> {
                     pcmTrack?.drain()
                     throw event.error
@@ -161,36 +250,85 @@ class VoicePlayer(private val context: Context) {
         return fallback
     }
 
-    private fun streamRequests(model: StreamingTtsModel, requests: List<TtsRequest>): Flow<StreamEvent> =
-        flow<StreamEvent> {
-            for ((index, request) in requests.withIndex()) {
+    private fun streamRequests(
+        model: StreamingTtsModel,
+        requests: Flow<TtsRequest>,
+        stopOnFallback: Boolean,
+    ): Flow<StreamEvent> = channelFlow {
+        val outerScope = this
+        // Prefetch the next sentence stream concurrently (`buffer(1)` across sentence streams) while
+        // the current sentence's PCM frames are still draining to AudioTrack, eliminating inter-sentence gaps.
+        val indexedRequests = flow {
+            var idx = 0
+            requests.collect { emit(idx++ to it) }
+        }
+        val prefetchedSentences = indexedRequests.map { (index, request) ->
+            val speed = request.speed ?: 1f
+            val partChannel = Channel<PrefetchedPart>(PCM_LOOKAHEAD_CHUNKS)
+            val producer = outerScope.launch {
+                try {
+                    model.streamAudio(request).collect { part ->
+                        partChannel.send(PrefetchedPart.Part(part))
+                    }
+                    partChannel.close()
+                } catch (e: CancellationException) {
+                    partChannel.close(e)
+                    throw e
+                } catch (e: Exception) {
+                    partChannel.trySend(PrefetchedPart.Error(e))
+                    partChannel.close()
+                }
+            }
+            partChannel.invokeOnClose { producer.cancel() }
+            Triple(index, speed, partChannel)
+        }.buffer(1)
+
+        var halted = false
+        try {
+            prefetchedSentences.collect { (index, speed, partChannel) ->
+                if (halted) {
+                    partChannel.cancel()
+                    return@collect
+                }
                 var complete: TtsResponse? = null
                 var receivedPcm = false
-                model.streamAudio(request).collect { part ->
-                    check(complete == null) { "unexpected audio after a complete response" }
-                    when (part) {
-                        is TtsAudioPart.Pcm -> {
-                            emit(StreamEvent.Pcm(index, part))
-                            receivedPcm = true
+                for (item in partChannel) {
+                    when (item) {
+                        is PrefetchedPart.Part -> {
+                            check(complete == null) { "unexpected audio after a complete response" }
+                            when (val part = item.value) {
+                                is TtsAudioPart.Pcm -> {
+                                    send(StreamEvent.Pcm(index, part, speed))
+                                    receivedPcm = true
+                                }
+                                is TtsAudioPart.Complete -> {
+                                    check(!receivedPcm) { "unexpected complete audio after PCM" }
+                                    complete = part.response
+                                }
+                            }
                         }
-                        is TtsAudioPart.Complete -> {
-                            check(!receivedPcm) { "unexpected complete audio after PCM" }
-                            complete = part.response
+                        is PrefetchedPart.Error -> {
+                            halted = true
+                            send(StreamEvent.Failed(item.error))
+                            return@collect
                         }
                     }
                 }
                 val response = complete
-                check(receivedPcm || response != null) { "empty audio stream" }
+                if (!receivedPcm && response == null) {
+                    halted = true
+                    send(StreamEvent.Failed(IllegalStateException("empty audio stream")))
+                    return@collect
+                }
                 if (response != null) {
-                    emit(StreamEvent.Fallback(index, response))
-                    return@flow
+                    if (stopOnFallback) halted = true
+                    send(StreamEvent.Fallback(index, response, speed))
                 }
             }
-        }.catch { error ->
-            // 播完已经收到的 PCM，再报告后续合成失败。
-            if (error is CancellationException || error !is Exception) throw error
-            emit(StreamEvent.Failed(error))
-        }.buffer(PCM_LOOKAHEAD_CHUNKS)
+        } finally {
+            outerScope.coroutineContext.cancelChildren()
+        }
+    }.buffer(PCM_LOOKAHEAD_CHUNKS)
 
     private suspend fun drainPcm(nextState: VoicePlayback = VoicePlayback.Idle) {
         val audio = pcmTrack ?: return
@@ -203,9 +341,10 @@ class VoicePlayer(private val context: Context) {
         _state.value = nextState
     }
 
-    private suspend fun playPcmChunk(ticket: Long, chunk: TtsAudioPart.Pcm, onStarted: () -> Unit) {
+    private suspend fun playPcmChunk(ticket: Long, chunk: TtsAudioPart.Pcm, speed: Float, onStarted: () -> Unit) {
         val first = pcmTrack == null
-        val audio = pcmTrack ?: PcmAudioTrack(attributes, chunk.sampleRate, chunk.channels).also { track ->
+        val elderClear = runCatching { FeatureFlags.get(context).elderClearVoice() }.getOrDefault(false)
+        val audio = pcmTrack ?: PcmAudioTrack(attributes, chunk.sampleRate, chunk.channels, speed, elderClear).also { track ->
             pcmTrack = track
             check(requestFocus { change ->
                 // 代次作废或换了新轨道后,旧轨道上的焦点回调一律忽略
@@ -224,6 +363,7 @@ class VoicePlayer(private val context: Context) {
             track.resume()
         }
         check(audio.sampleRate == chunk.sampleRate && audio.channels == chunk.channels) { "PCM format changed during playback" }
+        audio.setSpeed(speed)
         audio.write(chunk.bytes)
         if (first) {
             _state.value = VoicePlayback.Playing
@@ -238,6 +378,7 @@ class VoicePlayer(private val context: Context) {
         onStarted: () -> Unit = {},
         completion: CompletableDeferred<VoicePlayback>? = null,
         hasNext: Boolean = false,
+        speed: Float = 1f,
     ) {
         fun finishSegment(result: VoicePlayback) {
             // 中间段播完只收媒体资源,同轮后续段落还要继续用这个代次
@@ -271,6 +412,14 @@ class VoicePlayer(private val context: Context) {
                         if (requestFocus(ticket, prepared)) {
                             _state.value = VoicePlayback.Playing
                             onStarted()
+                            if (abs(speed - 1f) >= 0.005f) {
+                                runCatching {
+                                    prepared.playbackParams = PlaybackParams()
+                                        .allowDefaults()
+                                        .setSpeed(speed.coerceIn(0.5f, 2.0f))
+                                        .setPitch(1.0f)
+                                }
+                            }
                             prepared.start()
                         } else {
                             finishSegment(VoicePlayback.Error("audio focus is not available"))
@@ -374,6 +523,6 @@ class VoicePlayer(private val context: Context) {
     private companion object {
         // 每块最多 8 KiB，44.1 kHz 单声道大约可预读 2.2 秒。
         const val PCM_LOOKAHEAD_CHUNKS = 24
-        const val SEGMENT_PAUSE_MS = 90
+        const val SEGMENT_PAUSE_MS = 40
     }
 }

@@ -157,7 +157,7 @@ private fun RoutePreview(context: Context, s: RouteShare, labels: ToolLabels) {
         if (s.summary.isNotBlank()) Text(s.summary, Modifier.padding(16.dp), style = MikaType.Caption, color = MikaTheme.colors.ink2)
         ListRow(null, stringResource(R.string.routes_import_phrase), RouteImport.displayName(r.copy(title = null)), first = s.summary.isBlank())
         ListRow(null, stringResource(R.string.routes_import_apps),
-            r.packages.joinToString("\n") { pkg -> appName(context, pkg).let { if (it == pkg) pkg else "$it ($pkg)" } }.ifEmpty { "—" })
+            r.packages.joinToString("\n") { pkg -> appName(context, pkg).let { if (it == pkg) pkg else "$it ($pkg)" } }.ifEmpty { "-" })
         ListRow(null, stringResource(R.string.routes_step_count, r.steps.size),
             r.steps.withIndex().joinToString("\n") { (i, st) -> "${i + 1}. ${stepText(st, labels)}" })
     }

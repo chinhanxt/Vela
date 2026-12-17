@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,15 +50,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -76,6 +76,7 @@ import com.wangzan101.mika.task.SteerState
 import com.wangzan101.mika.task.unconsumed
 import com.wangzan101.mika.ui.components.floatShadow
 import com.wangzan101.mika.ui.theme.MikaIcons
+import com.wangzan101.mika.ui.theme.MikaRadius
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
@@ -89,11 +90,25 @@ import com.wangzan101.mika.ui.MarkdownText
 /** 跳转目标行的短暂高亮:一条全宽淡色底,约 1.8 秒后渐隐。 */
 @Composable
 internal fun JumpHighlight(active: Boolean, reduceMotion: Boolean, content: @Composable () -> Unit) {
-    val c = MikaTheme.colors
-    val alpha by animateFloatAsState(if (active) 1f else 0f, if (reduceMotion) snap() else tween(260), label = "jump-highlight")
+    val accent = MikaTheme.colors.accent
+    val alphaState = animateFloatAsState(
+        if (active) 1f else 0f,
+        if (reduceMotion) snap() else tween(260),
+        label = "jump-highlight",
+    )
     Box(
-        Modifier.fillMaxWidth()
-            .background(c.accent.copy(alpha = 0.12f * alpha), MikaShapes.Card),
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val a = alphaState.value
+                if (a > 0f) {
+                    val radius = MikaRadius.Card.toPx()
+                    drawRoundRect(
+                        color = accent.copy(alpha = 0.12f * a),
+                        cornerRadius = CornerRadius(radius, radius),
+                    )
+                }
+            },
     ) { content() }
 }
 
@@ -115,7 +130,7 @@ internal fun LazyListScope.exchange(
         deskExchange(index, ex, conversationId, reduceMotion, highlightKey, joinedAbove, joinedBelow, vm)
         return
     }
-    if (ex.goal.isNotEmpty()) item("u$index") {
+    if (ex.goal.isNotEmpty()) item("u$index", contentType = "user-bubble") {
         JumpHighlight(highlightKey == "u$index", reduceMotion) {
             UserBubble(ex.goal, conversationId, key = "u$index", edited = ex.edited, editHistory = ex.editHistory, turnIndex = index)
         }
@@ -129,29 +144,29 @@ internal fun LazyListScope.exchange(
     // 用户消息下面的一条弱化小字,和前面的主对话区分主从。撤回的插话不显示。
     val steers = ex.steers.filterNot { it.state == SteerState.Withdrawn }
     if (active && !answering) {
-        item("s$index") { WorkBlock(ex, steers.map { it.text }, reduceMotion, backgroundNote, vm::openConversation, openRun) }
+        item("s$index", contentType = "work-block") { WorkBlock(ex, steers.map { it.text }, reduceMotion, backgroundNote, vm::openConversation, openRun) }
     } else {
         steers.forEach { n ->
-            item("m$index-${n.id}") {
+            item("m$index-${n.id}", contentType = "steer-supplement") {
                 JumpHighlight(highlightKey == "m$index-${n.id}", reduceMotion) { SteerSupplement(n.text) }
             }
         }
     }
-    ex.draft?.takeIf(String::isNotBlank)?.let { draft -> item("d$index") { DraftText(draft, ex.waitingForModel) } }
-    item("r$index") {
+    ex.draft?.takeIf(String::isNotBlank)?.let { draft -> item("d$index", contentType = "draft-text") { DraftText(draft, ex.waitingForModel) } }
+    item("r$index", contentType = "status-card") {
         JumpHighlight(highlightKey == "r$index", reduceMotion) {
             StatusCard(ex.status, stage, vm, ex.recordedRun, "r$index", conversationId = conversationId, recover = recover)
         }
     }
     // 这一轮结束后留在后台运行的那一页:还开着是绿色一行(能关),关了是一句原因
     keptPageRow(index, ex, kept, vm::closeKeptPage)
-    if (ex.audios.isNotEmpty()) item("au$index") { GeneratedAudioCards(ex.audios, vm) }
-    if (ex.photos.isNotEmpty()) item("p$index") {
+    if (ex.audios.isNotEmpty()) item("au$index", contentType = "generated-audio") { GeneratedAudioCards(ex.audios, vm) }
+    if (ex.photos.isNotEmpty()) item("p$index", contentType = "generated-photos") {
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { GeneratedPhotos(ex.photos, conversationId, 292.dp) }
     }
-    if (ex.videos.isNotEmpty()) item("vi$index") { GeneratedVideoCards(ex.videos, vm) }
-    if (ex.miniapps.isNotEmpty()) item("ma$index") { com.wangzan101.mika.miniapp.ui.MiniAppCards(ex.miniapps) }
-    if (ex.files.isNotEmpty()) item("f$index") {
+    if (ex.videos.isNotEmpty()) item("vi$index", contentType = "generated-videos") { GeneratedVideoCards(ex.videos, vm) }
+    if (ex.miniapps.isNotEmpty()) item("ma$index", contentType = "miniapps") { com.wangzan101.mika.miniapp.ui.MiniAppCards(ex.miniapps) }
+    if (ex.files.isNotEmpty()) item("f$index", contentType = "files") {
         JumpHighlight(highlightKey == "f$index", reduceMotion) { FileCards(ex.files) }
     }
     learningNotes(index, ex, vm)
@@ -201,10 +216,29 @@ internal fun UserBubble(
     val quoted = remember(text) { QuoteMessage.parse(paged.words) }
     val attached = remember(text) { AttachmentMessage.parse(quoted.words) }
     var showEdits by remember(key, editHistory.size) { mutableStateOf(false) }
-    val maxHistoryHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.28f
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), contentAlignment = Alignment.CenterEnd) {
-        val max = maxWidth * 0.8f
-        Column(horizontalAlignment = Alignment.End) {
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val maxHistoryHeight = config.screenHeightDp.dp * 0.28f
+    val max = (config.screenWidthDp.dp - 32.dp).coerceAtLeast(120.dp) * 0.8f
+    Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), contentAlignment = Alignment.CenterEnd) {
+        Column(
+            modifier = Modifier.layout { measurable, constraints ->
+                val maxChildWidth = if (constraints.hasBoundedWidth) {
+                    (constraints.maxWidth * 0.8f).toInt()
+                } else {
+                    constraints.maxWidth
+                }
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minWidth = constraints.minWidth.coerceAtMost(maxChildWidth),
+                        maxWidth = maxChildWidth,
+                    ),
+                )
+                layout(placeable.width, placeable.height) {
+                    placeable.placeRelative(0, 0)
+                }
+            },
+            horizontalAlignment = Alignment.End,
+        ) {
             // 改过(还没重发,或重发后留着改前版本)就标「已编辑」,有改前版本时点开看
             val hasHistory = editHistory.isNotEmpty()
             if (edited || hasHistory) {
@@ -606,17 +640,16 @@ private fun StepDot(dot: Dot) {
 /** 转圈:淡色圆环,顶上一段实色。[spinning] 为假(关了动画、停下来等你)时停在原处。 */
 @Composable
 internal fun Spinner(modifier: Modifier, spinning: Boolean, track: Color, head: Color) {
-    val turn = if (!spinning) 0f else rememberInfiniteTransition(label = "spin").animateFloat(
+    val turnState = if (!spinning) null else rememberInfiniteTransition(label = "spin").animateFloat(
         0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "spin",
-    ).value
+    )
+    val headBrush = remember(head) {
+        Brush.sweepGradient(0f to Color.Transparent, 0.62f to Color.Transparent, 0.63f to head, 0.88f to head, 0.89f to Color.Transparent)
+    }
     Box(
-        modifier.graphicsLayer { rotationZ = turn }
+        modifier.graphicsLayer { rotationZ = turnState?.value ?: 0f }
             .border(2.dp, track, CircleShape)
-            .border(
-                2.dp,
-                Brush.sweepGradient(0f to Color.Transparent, 0.62f to Color.Transparent, 0.63f to head, 0.88f to head, 0.89f to Color.Transparent),
-                CircleShape,
-            ),
+            .border(2.dp, headBrush, CircleShape),
     )
 }
 
@@ -625,13 +658,16 @@ internal fun Spinner(modifier: Modifier, spinning: Boolean, track: Color, head: 
 private fun BreathingDot(paused: Boolean, reduceMotion: Boolean) {
     val c = MikaTheme.colors
     val active = !paused && !reduceMotion
-    val breathe = if (active) rememberInfiniteTransition(label = "breathe").animateFloat(
+    val breatheState = if (active) rememberInfiniteTransition(label = "breathe").animateFloat(
         0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe",
-    ).value else 1f
-    val scale = if (active) 0.8f + 0.38f * breathe else 1f
-    val alpha = if (active) 0.28f + 0.72f * breathe else 1f
+    ) else null
     Box(
-        Modifier.padding(top = 5.dp).size(9.dp).graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }
-            .background(if (paused) c.warnSolid else c.accent, CircleShape),
+        Modifier.padding(top = 5.dp).size(9.dp).graphicsLayer {
+            val breathe = breatheState?.value ?: 1f
+            val scale = if (active) 0.8f + 0.38f * breathe else 1f
+            scaleX = scale
+            scaleY = scale
+            alpha = if (active) 0.28f + 0.72f * breathe else 1f
+        }.background(if (paused) c.warnSolid else c.accent, CircleShape),
     )
 }

@@ -49,7 +49,7 @@ class SelfConfigImpl(
                 null
             }
             KEY_ACCENT -> {
-                val accent = ThemeAccent.entries.firstOrNull { it.name.equals(v, true) }
+                val accent = ACCENT_BY_NAME[v] ?: ThemeAccent.entries.firstOrNull { it.name.equals(v, true) }
                     ?: return "accent color is one of ${ACCENTS.joinToString(", ")}"
                 flags.setThemeAccent(accent)
                 null
@@ -74,7 +74,16 @@ class SelfConfigImpl(
         const val KEY_MUTE = "mute_apps"
         const val KEY_THEME = "appearance"
         const val KEY_ACCENT = "accent_color"
-        val ACCENTS = ThemeAccent.entries.map { it.name.lowercase() }
+        val ACCENT_BY_NAME = mapOf(
+            "ember" to ThemeAccent.Ember,
+            "blue" to ThemeAccent.Blue,
+            "indigo" to ThemeAccent.Indigo,
+            "purple" to ThemeAccent.Purple,
+            "pink" to ThemeAccent.Pink,
+            "teal" to ThemeAccent.Teal,
+            "graphite" to ThemeAccent.Graphite,
+        )
+        val ACCENTS = ACCENT_BY_NAME.keys.toList()
         const val KEY_CAPSULE = "capsule"
         const val KEY_KEEP_ON = "keep_screen_on"
     }

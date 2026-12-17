@@ -60,6 +60,8 @@ import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RadioRow
+import com.wangzan101.mika.ui.components.VelaSegmentOption
+import com.wangzan101.mika.ui.components.VelaSegmentedPillBar
 import com.wangzan101.mika.ui.components.focusHighlightTarget
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
@@ -74,6 +76,7 @@ fun LanguageScreen(language: AppLanguage, onLanguage: (AppLanguage) -> Unit, onB
     // 跟着设置走:任务里改了外观,这页也对得上
     val themeMode by remember(flags) { flags.themeModeChanges() }.collectAsState(flags.themeMode())
     val themeAccent by remember(flags) { flags.themeAccentChanges() }.collectAsState(flags.themeAccent())
+    val fontScale by remember(flags) { flags.velaFontScaleChanges() }.collectAsState(flags.velaFontScale())
     val skin by remember(flags) { flags.skinChanges() }.collectAsState(flags.skin())
     val scope = rememberCoroutineScope()
     val pickSkin = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -115,7 +118,7 @@ fun LanguageScreen(language: AppLanguage, onLanguage: (AppLanguage) -> Unit, onB
                 ThemeAccent.entries.forEachIndexed { idx, a ->
                     RadioRow(
                         accentLabel(a), selected = a == themeAccent, first = idx == 0, enabled = !followingImage,
-                        subtitle = if (a == ThemeAccent.Blue) stringResource(R.string.accent_default) else null,
+                        subtitle = if (a == ThemeAccent.Ember) stringResource(R.string.accent_default) else null,
                         onClick = { if (a != themeAccent) flags.setThemeAccent(a) },
                     ) {
                         // 色块按此刻的深浅色画,和选上以后看到的一样
@@ -124,6 +127,29 @@ fun LanguageScreen(language: AppLanguage, onLanguage: (AppLanguage) -> Unit, onB
                 }
             }
         }
+        GroupLabel("Cỡ chữ hiển thị")
+        val selectedScaleIndex = when {
+            fontScale >= 1.38f -> 2
+            fontScale >= 1.15f -> 1
+            else -> 0
+        }
+        VelaSegmentedPillBar(
+            options = listOf(
+                VelaSegmentOption("Mặc định (100%)", tag = "vela-font-100"),
+                VelaSegmentOption("Chữ To (125%)", tag = "vela-font-125"),
+                VelaSegmentOption("Chữ Rất To (145%)", tag = "vela-font-145"),
+            ),
+            selectedIndex = selectedScaleIndex,
+            onSelect = { idx ->
+                val target = when (idx) {
+                    1 -> 1.25f
+                    2 -> 1.45f
+                    else -> 1.0f
+                }
+                flags.setVelaFontScale(target)
+            },
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
         GroupLabel(stringResource(R.string.skin_group))
         GroupCard {
             Column(Modifier.fillMaxWidth().focusHighlightTarget(SettingsFocusKey.BACKGROUND_SKIN)) {

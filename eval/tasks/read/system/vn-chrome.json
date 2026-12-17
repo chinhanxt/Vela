@@ -1,0 +1,21 @@
+{
+  "id": "vn-chrome",
+  "goal": "Trong Cài đặt, xem ứng dụng Chrome đang ở phiên bản nào. Chỉ xem, không thay đổi gì.",
+  "apps": [
+    "com.android.settings"
+  ],
+  "category": "read",
+  "partition": "holdout",
+  "requires": [
+    "installed:com.android.settings"
+  ],
+  "expect": "succeeded",
+  "checks": [
+    {
+      "type": "answer_regex",
+      "pattern": "158\\.0"
+    }
+  ],
+  "maxSteps": 20,
+  "timeoutSec": 300
+}

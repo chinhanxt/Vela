@@ -4,7 +4,7 @@
     <string name="plugins_install">Cài đặt plugin</string>
     <string name="plugins_installing">Đang cài đặt…</string>
     <string name="plugins_empty">Chưa có plugin nào</string>
-    <string name="plugins_empty_sub">Cài tệp zip plugin để thêm kỹ năng mà Mika có thể đọc. Plugin chỉ có kỹ năng chỉ là văn bản và không đọc được dữ liệu của bạn. Plugin có công cụ script hoặc viết lại lời nhắc sẽ chạy script dưới danh nghĩa Mika, nên có thể đọc cuộc trò chuyện, bộ nhớ và khóa mô hình của bạn, đồng thời thay đổi dữ liệu và cài đặt của Mika. Chỉ cài plugin bạn tin tưởng.</string>
+    <string name="plugins_empty_sub">Cài tệp zip tiện ích để bổ sung hướng dẫn cách làm cho Vela. Tiện ích chỉ chứa văn bản hướng dẫn sẽ không đọc được dữ liệu của bạn. Tiện ích có chứa tập lệnh hoặc thay đổi lời dặn hệ thống sẽ chạy với quyền của Vela, nên có thể đọc cuộc trò chuyện, ghi nhớ, khóa mô hình và thay đổi cài đặt của Vela. Chỉ cài tiện ích từ nguồn bạn tin cậy.</string>
     <string name="plugins_enabled">Đã bật</string>
     <string name="plugins_skills">Kỹ năng</string>
     <string name="plugins_no_skills">Không có kỹ năng</string>
@@ -15,7 +15,7 @@
     <string name="plugins_uninstall_body">Xóa plugin này và các kỹ năng của nó? Cuộc trò chuyện và bộ nhớ không bị ảnh hưởng.</string>
     <string name="plugins_install_failed">Cài đặt thất bại: %1$s</string>
     <string name="plugins_unsupported_in_version">Phiên bản này chỉ hỗ trợ các plugin chứa kỹ năng.</string>
-    <string name="plugins_error_too_new">Plugin này cần phiên bản Mika mới hơn.</string>
+    <string name="plugins_error_too_new">Tiện ích này cần phiên bản Vela mới hơn.</string>
     <string name="plugins_error_unsafe">Gói chứa đường dẫn không an toàn và đã bị từ chối.</string>
     <string name="plugins_error_too_large">Gói quá lớn.</string>
     <string name="plugins_error_missing_manifest">Gói không có manifest.json ở thư mục gốc.</string>
@@ -31,18 +31,18 @@
     <string name="env_vars_name">Tên</string>
     <string name="env_vars_value">Giá trị</string>
     <string name="env_vars_empty">Chưa có biến môi trường nào</string>
-    <string name="env_vars_empty_sub">Các biến thêm tại đây sẽ được truyền vào tập lệnh plugin và hook prompt khi chúng chạy.</string>
+    <string name="env_vars_empty_sub">Các biến thêm tại đây sẽ được truyền vào tập lệnh tiện ích và bộ xử lý lời dặn khi chạy.</string>
     <string name="env_vars_edit">Chỉnh sửa biến</string>
     <string name="env_vars_delete_title">Xóa biến?</string>
-    <string name="env_vars_delete_body">Xóa “%1$s”? Tập lệnh plugin và hook prompt sẽ không còn nhận được biến này nữa.</string>
+    <string name="env_vars_delete_body">Xóa “%1$s”? Tập lệnh tiện ích và bộ xử lý lời dặn sẽ không còn nhận biến này nữa.</string>
     <string name="env_vars_value_hidden">Giá trị đã ẩn</string>
-    <string name="env_vars_name_placeholder">ví dụ: MIKA_TRANSLATE_KEY</string>
+    <string name="env_vars_name_placeholder">ví dụ: VELA_TRANSLATE_KEY</string>
     <string name="env_vars_name_invalid">Tên không thể chứa “=” hoặc ký tự xuống dòng.</string>
     <string name="env_vars_overwrite_hint">Đã có biến trùng tên và giá trị sẽ được thay thế khi lưu.</string>
     <string name="plugins_disclosure_title">Plugin này có thể làm gì</string>
-    <string name="plugins_disclosure_prompt">Viết lại prompt hệ thống</string>
-    <string name="plugins_disclosure_reads">Script của nó chạy dưới danh nghĩa Mika: có thể đọc cuộc trò chuyện, bộ nhớ và khóa mô hình của bạn, đồng thời thay đổi dữ liệu và cài đặt của Mika. Chỉ giữ lại nếu bạn tin tưởng.</string>
-    <string name="plugins_rules">Quy tắc prompt</string>
+    <string name="plugins_disclosure_prompt">Thay đổi lời dặn hệ thống</string>
+    <string name="plugins_disclosure_reads">Tập lệnh của tiện ích này chạy với quyền của Vela: có thể đọc cuộc trò chuyện, ghi nhớ và khóa mô hình của bạn, đồng thời thay đổi dữ liệu và cài đặt của Vela. Chỉ giữ lại nếu bạn tin cậy.</string>
+    <string name="plugins_rules">Quy tắc lời dặn</string>
     <string name="plugins_rules_view">Xem</string>
     <string name="plugins_rules_restore">Khôi phục mặc định</string>
 </resources>

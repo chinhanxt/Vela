@@ -5,7 +5,7 @@ packages: ["com.google.android.gm"]
 aliases: ["Gmail", "谷歌邮箱", "Google 邮箱", "gmail"]
 sites: ["mail.google.com"]
 open: Gmail
-description: 谷歌的邮件 App,收发邮件、按类别和标签整理,另有会议
+description: Email của Google: gửi, nhận, phân loại, gắn nhãn
 ---
 ## 是什么
 Gmail 是谷歌的邮件 App,包名 `com.google.android.gm`。也能添加其他邮箱账号一起管理。

@@ -4,7 +4,7 @@ display: Slack
 packages: ["com.Slack"]
 aliases: ["Slack", "slack"]
 open: Slack
-description: 工作区沟通与协作:工作区、频道、私信与线程回复
+description: Chat công việc: kênh, tin nhắn, chủ đề
 ---
 ## 是什么
 Slack 是企业与团队工作区沟通协作 App,包名 `com.Slack`。内容按工作区(Workspace)隔离,内部按公共/私密频道、私信(DM)和话题线程(Thread)组织。

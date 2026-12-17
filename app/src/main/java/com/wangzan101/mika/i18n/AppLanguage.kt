@@ -46,12 +46,45 @@ enum class AppLanguage(val tag: String?, val speechTag: String?) {
 
         /** 是否已经向用户展示过初次/更新语言选择提示。 */
         fun hasPrompted(context: Context): Boolean =
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PROMPTED, false)
+            (context.applicationContext ?: context).getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PROMPTED, false)
 
         /** 标记已提示或已设置，不再主动弹出询问。 */
         fun markPrompted(context: Context) {
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_PROMPTED, true).apply()
+            (context.applicationContext ?: context).getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_PROMPTED, true).apply()
         }
+
+        /**
+         * 首次冷启动尚未设置过语言时，同步设为越南语 ("vi")。
+         * Android 13+ 同时设置内存兜底标记，使 [wrap] 与 [resources] 在系统重建前首帧即输出 100% 越南语。
+         */
+        @Synchronized
+        fun ensureDefaultVietnamese(context: Context) {
+            val appCtx = context.applicationContext ?: context
+            if (hasPrompted(appCtx)) return
+            val viTag = Vietnamese.tag!!
+            if (systemManaged) {
+                coldStartFallbackTag = viTag
+                appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_PROMPTED, true).apply()
+                Locale.setDefault(Locale.forLanguageTag(viTag))
+                runCatching {
+                    appCtx.getSystemService(LocaleManager::class.java)?.applicationLocales = LocaleList.forLanguageTags(viTag)
+                }
+            } else {
+                appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_PROMPTED, true)
+                    .putString(KEY_TAG, viTag)
+                    .commit()
+                legacyTag = viTag
+                legacyLoaded = true
+                cached = null
+                applyDefaultLocale(appCtx)
+            }
+        }
+
+        /** Android 13+ 首次冷启动写入 LocaleManager 后的进程内即时兜底语言，避免首帧闪英文。 */
+        @Volatile
+        private var coldStartFallbackTag: String? = null
 
         /** 安卓 12 及以前选定的语言;null 表示跟随系统。进程里读一次,换的时候更新。 */
         @Volatile
@@ -67,7 +100,8 @@ enum class AppLanguage(val tag: String?, val speechTag: String?) {
 
         fun current(context: Context): AppLanguage = fromTag(
             if (systemManaged) {
-                context.getSystemService(LocaleManager::class.java).applicationLocales.takeUnless { it.isEmpty }?.get(0)?.toLanguageTag()
+                context.getSystemService(LocaleManager::class.java)?.applicationLocales?.takeUnless { it.isEmpty }?.get(0)?.toLanguageTag()
+                    ?: coldStartFallbackTag
             } else {
                 legacy(context)
             },
@@ -110,28 +144,30 @@ enum class AppLanguage(val tag: String?, val speechTag: String?) {
         /** 换语言并重建界面。安卓 13 起交给系统(系统自己重建);之前记在本地,重建 [context] 所在的界面。 */
         fun set(context: Context, language: AppLanguage) {
             markPrompted(context)
+            coldStartFallbackTag = null
+            cached = null
             if (systemManaged) {
                 context.getSystemService(LocaleManager::class.java).applicationLocales =
                     language.tag?.let(LocaleList::forLanguageTags) ?: LocaleList.getEmptyLocaleList()
                 return
             }
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_TAG, language.tag).commit()
+            (context.applicationContext ?: context).getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_TAG, language.tag).commit()
             legacyTag = language.tag
             legacyLoaded = true
-            cached = null
             applyDefaultLocale(context)
             context.activity()?.recreate()
         }
 
         /** 恢复备份时把备份里的语言标签写回系统(安卓 13+)或清掉内存缓存让下次启动重读旧配置。 */
         fun restoreTag(context: Context, tag: String?) {
+            coldStartFallbackTag = null
+            cached = null
             if (systemManaged) {
                 context.getSystemService(LocaleManager::class.java).applicationLocales =
                     tag?.let(LocaleList::forLanguageTags) ?: LocaleList.getEmptyLocaleList()
                 return
             }
             legacyLoaded = false
-            cached = null
         }
 
         /** App 启动时调:安卓 12 及以前选了语言时,把进程的默认 Locale(日期、数字的格式)也换成它。 */
@@ -141,9 +177,13 @@ enum class AppLanguage(val tag: String?, val speechTag: String?) {
             Locale.setDefault(locales[0])
         }
 
-        /** 套上 App 语言的 Context:在 Activity 的 attachBaseContext 和非 Activity 建界面的地方用。安卓 13 起原样返回。 */
+        /** 套上 App 语言的 Context:在 Activity 的 attachBaseContext 和非 Activity 建界面的地方用。安卓 13 起冷启动兜底同样生效。 */
         fun wrap(base: Context): Context {
-            val locales = legacyLocales(base) ?: return base
+            val locales = if (systemManaged) {
+                coldStartFallbackTag?.let(LocaleList::forLanguageTags) ?: return base
+            } else {
+                legacyLocales(base) ?: return base
+            }
             return base.createConfigurationContext(Configuration().apply { setLocales(locales) })
         }
 
@@ -153,7 +193,8 @@ enum class AppLanguage(val tag: String?, val speechTag: String?) {
          */
         fun resources(app: Context): Resources {
             val tag = if (systemManaged) {
-                app.getSystemService(LocaleManager::class.java).applicationLocales.takeUnless { it.isEmpty }?.toLanguageTags()
+                app.getSystemService(LocaleManager::class.java)?.applicationLocales?.takeUnless { it.isEmpty }?.toLanguageTags()
+                    ?: coldStartFallbackTag
             } else {
                 legacy(app)
             }
@@ -169,7 +210,7 @@ enum class AppLanguage(val tag: String?, val speechTag: String?) {
 
         private fun legacy(context: Context): String? {
             if (!legacyLoaded) {
-                legacyTag = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TAG, null)
+                legacyTag = (context.applicationContext ?: context).getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TAG, null)
                 legacyLoaded = true
             }
             return legacyTag

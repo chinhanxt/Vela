@@ -28,7 +28,10 @@ internal data class DeveloperOptionsProfile(
  * 认不出的品牌按原生安卓(AOSP)的设置页试,点不到时引导页退回手动步骤。
  */
 internal object DeveloperOptionsProfiles {
-    private val buildNumberLabels = setOf("Build number", "版本号", "版本號", "版本號碼", "版本編號")
+    private val buildNumberLabels = setOf(
+        "Build number", "版本号", "版本號", "版本號碼", "版本編號",
+        "Số bản dựng", "Số hiệu bản tạo", "Phiên bản bản dựng",
+    )
     private val aosp = DeveloperOptionsProfile(
         start = DeveloperOptionsStart.AboutPhone,
         targetLabels = buildNumberLabels,
@@ -38,20 +41,25 @@ internal object DeveloperOptionsProfiles {
         wirelessLayout = WirelessSetupLayout.Standard,
     )
     // 三星 One UI:「版本号」在「关于手机」下的「软件信息」里
-    private val oneUi = aosp.copy(intermediateLabels = setOf("Software information", "软件信息", "軟體資訊", "軟件資訊"))
+    private val oneUi = aosp.copy(
+        intermediateLabels = setOf("Software information", "软件信息", "軟體資訊", "軟件資訊", "Thông tin phần mềm"),
+    )
     private val hyperOs = DeveloperOptionsProfile(
         start = DeveloperOptionsStart.AboutPhone,
-        targetLabels = setOf("OS version", "OS版本", "OS 版本"),
+        targetLabels = setOf("OS version", "OS版本", "OS 版本", "Phiên bản hệ điều hành", "Phiên bản OS", "Phiên bản Xiaomi HyperOS"),
         action = DeveloperOptionsAction.TapVersion,
     )
     private val miui = DeveloperOptionsProfile(
         start = DeveloperOptionsStart.AboutPhone,
-        targetLabels = setOf("MIUI version", "MIUI版本", "MIUI 版本"),
+        targetLabels = setOf("MIUI version", "MIUI版本", "MIUI 版本", "Phiên bản MIUI"),
         action = DeveloperOptionsAction.TapVersion,
     )
     private val colorOs = DeveloperOptionsProfile(
         start = DeveloperOptionsStart.AboutPhone,
-        intermediateLabels = setOf("Version", "Version information", "Version info", "版本信息", "版本資訊", "版本資料"),
+        intermediateLabels = setOf(
+            "Version", "Version information", "Version info", "版本信息", "版本資訊", "版本資料",
+            "Phiên bản", "Thông tin phiên bản",
+        ),
         targetLabels = buildNumberLabels,
         action = DeveloperOptionsAction.TapVersion,
         targetResourceNames = setOf("build_number"),
@@ -64,7 +72,10 @@ internal object DeveloperOptionsProfiles {
     )
     private val originOs = DeveloperOptionsProfile(
         start = DeveloperOptionsStart.DeveloperOptions,
-        targetLabels = setOf("Developer options", "开发者选项", "开发人员选项", "開發者選項", "開發人員選項"),
+        targetLabels = setOf(
+            "Developer options", "开发者选项", "开发人员选项", "開發者選項", "開發人員選項",
+            "Tùy chọn nhà phát triển", "Tuỳ chọn nhà phát triển", "Cài đặt cho nhà phát triển", "Tùy chọn cho nhà phát triển",
+        ),
         action = DeveloperOptionsAction.EnableSwitch,
         targetResourceNames = setOf("development_settings_title"),
     )

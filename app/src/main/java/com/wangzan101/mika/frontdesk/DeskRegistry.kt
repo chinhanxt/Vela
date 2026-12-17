@@ -1,5 +1,8 @@
 package com.wangzan101.mika.frontdesk
 
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.chat.AndroidBranchWorkspace
@@ -20,10 +23,18 @@ import com.wangzan101.mika.core.frontdesk.deskBackground
 import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.miniapp.MiniApps
+import com.wangzan101.mika.reflex.ReflexCoordinator
+import com.wangzan101.mika.settings.ConnectionWarmer
+import com.wangzan101.mika.settings.VietnameseModelSeed
 import com.wangzan101.mika.task.SteerNote
 import com.wangzan101.mika.task.SteerState
 import com.wangzan101.mika.task.TaskRun
 import com.wangzan101.mika.task.TaskService
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,7 +44,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 
 /** 把前台会话 [parent] 工作区 inbox/ 里的文件复制进子会话 [child],返回复制成的 (沙箱路径, 字节数)。 */
@@ -56,6 +66,8 @@ class DeskRegistry(
     private val miniApps: suspend (String) -> String? = { null },
     private val clock: () -> Long = System::currentTimeMillis,
     context: CoroutineContext = Dispatchers.Default,
+    /** 每次调模型前注入的一行实时设备上下文（本地时钟、星期、电量），仅进未缓存附注。 */
+    private val liveStatus: () -> String? = { formatLiveClockLine(clock()) },
 ) {
     constructor(app: MikaApp) : this(app, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
@@ -80,7 +92,13 @@ class DeskRegistry(
             { app.memory.store().let { it.reloadIfNeeded(); it.items.value } },
         )::recall,
         miniApps = { said -> withContext(Dispatchers.IO) { MiniApps.get(app).deskIndex(said) } },
-    )
+        liveStatus = { formatLiveDeviceStatus(app) },
+    ) {
+        appInstance = app
+        appReflex = app.reflex
+        VietnameseModelSeed.seedIfEmpty(app, app.providers, app.appScope)
+        ConnectionWarmer.warmAll(app)
+    }
 
     private val root = SupervisorJob()
     private val scope = CoroutineScope(root + context)
@@ -105,9 +123,15 @@ class DeskRegistry(
         return DeskToolExecutor(tasks, entry.ledger, words, clock, conversationId) { entry.desk.track(it.taskId, it.title) }
     }
 
-    /** 每次调模型前给前台备的背景:这条会话的任务板、这句话的相关记忆和用户的小应用。 */
-    fun background(conversationId: String): DeskBackground =
-        deskBackground({ desk(conversationId).active.value }, memory, miniApps)
+    /** 每次调模型前给前台备的背景:实时时间与电量、这条会话的任务板、这句话的相关记忆和用户的小应用。 */
+    fun background(conversationId: String): DeskBackground {
+        val base = deskBackground({ desk(conversationId).active.value }, memory, miniApps)
+        return DeskBackground { lastUserText ->
+            val live = runCatching { liveStatus()?.takeIf { it.isNotBlank() } }.getOrNull()
+            val rest = base.render(lastUserText)
+            listOfNotNull(live, rest).takeIf { it.isNotEmpty() }?.joinToString("\n\n")
+        }
+    }
 
     /**
      * 运行 [runKey] 以 [end] 收尾时,是不是有一个前台此刻正跟着这次运行、会把这个结局说出来(页面开着在聊天里说,
@@ -158,6 +182,62 @@ class DeskRegistry(
         }
     }
 
+    companion object {
+        private val VIETNAM_ZONE: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
+        private val GENERIC_UTC_ZONES = setOf("UTC", "GMT", "Etc/UTC", "Etc/GMT", "Z")
+        private val LIVE_CLOCK_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+        @Volatile internal var appInstance: MikaApp? = null
+        @Volatile internal var appReflex: ReflexCoordinator? = null
+
+        internal fun formatLiveClockLine(nowMs: Long): String {
+            val sysZone = ZoneId.systemDefault()
+            val primaryZone = if (sysZone.id in GENERIC_UTC_ZONES) VIETNAM_ZONE else sysZone
+            val zdt = Instant.ofEpochMilli(nowMs).atZone(primaryZone)
+            val vnDay = when (zdt.dayOfWeek) {
+                DayOfWeek.MONDAY -> "Thứ hai"
+                DayOfWeek.TUESDAY -> "Thứ ba"
+                DayOfWeek.WEDNESDAY -> "Thứ tư"
+                DayOfWeek.THURSDAY -> "Thứ năm"
+                DayOfWeek.FRIDAY -> "Thứ sáu"
+                DayOfWeek.SATURDAY -> "Thứ bảy"
+                DayOfWeek.SUNDAY -> "Chủ nhật"
+            }
+            val enDay = zdt.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }
+            val extraVn = if (primaryZone != VIETNAM_ZONE) {
+                val vnNow = Instant.ofEpochMilli(nowMs).atZone(VIETNAM_ZONE)
+                " (Vietnam: ${vnNow.format(LIVE_CLOCK_FORMAT)} Asia/Ho_Chi_Minh)"
+            } else {
+                ""
+            }
+            val vnDate = Instant.ofEpochMilli(nowMs).atZone(VIETNAM_ZONE).toLocalDate()
+            val lunarVi = com.wangzan101.mika.core.reflex.VietnameseLunarAndMath.formatLunarVi(vnDate)
+            return "Live device context: ${zdt.format(LIVE_CLOCK_FORMAT)} ${primaryZone.id}$extraVn, $enDay / $vnDay, $lunarVi"
+        }
+
+        internal fun formatLiveDeviceStatus(app: MikaApp, nowMs: Long = System.currentTimeMillis()): String {
+            val clockPart = formatLiveClockLine(nowMs)
+            val batteryPart = runCatching {
+                val bm = app.getSystemService(BatteryManager::class.java)
+                val sticky = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val propPct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+                val pct = if (propPct in 1..100) {
+                    propPct
+                } else {
+                    val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                    val scale = sticky?.getIntExtra(BatteryManager.EXTRA_SCALE, 100)?.takeIf { it > 0 } ?: 100
+                    if (level >= 0) (level * 100) / scale else -1
+                }
+                if (pct !in 0..100) return@runCatching null
+                val status = sticky?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                val charging = bm?.isCharging == true ||
+                    status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL
+                if (charging) "battery $pct% (charging)" else "battery $pct%"
+            }.getOrNull()
+            return if (batteryPart != null) "$clockPart, $batteryPart" else clockPart
+        }
+    }
 }
 
 /**

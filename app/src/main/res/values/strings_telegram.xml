@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="telegram_title">Telegram</string>
-    <string name="telegram_intro">Chat with Mika from Telegram on any device using your own private bot. Nothing goes through a shared server.</string>
+    <string name="telegram_intro">Chat with Vela from Telegram on any device using your own private bot. Nothing goes through a shared server.</string>
 
     <string name="telegram_status_connected">Connected</string>
     <string name="telegram_status_connecting">Connecting</string>
@@ -22,7 +22,7 @@
     <string name="telegram_setup_guide_label">Quick setup</string>
     <string name="telegram_setup_guide_note">Each user runs their own private Telegram bot so messages stay encrypted and never pass through a shared server.</string>
     <string name="telegram_step1_title">1. Create a bot with @BotFather</string>
-    <string name="telegram_step1_sub">Tap Open (copies /newbot for you), send /newbot to @BotFather, pick a display name, then pick a unique username ending in _bot (for example: my_mika_bot).</string>
+    <string name="telegram_step1_sub">Tap Open (copies /newbot for you), send /newbot to @BotFather, pick a display name, then pick a unique username ending in _bot (for example: my_vela_bot).</string>
     <string name="telegram_open_botfather">Open</string>
     <string name="telegram_step2_title">2. Copy the HTTP API token</string>
     <string name="telegram_step2_sub">Copy the API token @BotFather replies with, paste it below, and tap Verify &amp; pair.</string>
@@ -41,18 +41,18 @@
     <string name="telegram_open_in_telegram">Open in Telegram</string>
     <string name="telegram_copy_pair_link">Copy link</string>
     <string name="telegram_pair_failed">Pairing failed or timed out. Please try again.</string>
-    <string name="telegram_pair_welcome">Connected to Mika! Send any task, question, or image here.</string>
+    <string name="telegram_pair_welcome">Connected to Vela! Send any task, question, or image here.</string>
 
     <string name="telegram_connection">Connection</string>
     <string name="telegram_receive">Receive Telegram messages</string>
     <string name="telegram_allow_unlock">Allow remote unlock</string>
-    <string name="telegram_allow_unlock_sub">Off by default. If your phone is locked when you text Mika on Telegram, let Mika wake and unlock your screen using your saved PIN or password.</string>
+    <string name="telegram_allow_unlock_sub">Off by default. If your phone is locked when you text Vela on Telegram, let Vela wake and unlock your screen using your saved PIN or password.</string>
     <string name="telegram_allow_unlock_foot">Save a screen-lock PIN or password in %1$s › %2$s › %3$s before turning on remote unlock.</string>
     <string name="telegram_bot_label">Bot</string>
     <string name="telegram_owner_label">Paired owner</string>
     <string name="telegram_test_send">Send test</string>
     <string name="telegram_open_bot_chat">Open chat</string>
-    <string name="telegram_test_message">Hello from Mika! Telegram delivery is working.</string>
+    <string name="telegram_test_message">Hello from Vela! Telegram delivery is working.</string>
     <string name="telegram_test_ok">Test message sent to Telegram</string>
     <string name="telegram_unbind">Unbind bot</string>
     <string name="telegram_unbind_confirm">Remove the saved bot token and unpair your Telegram account? You can re-pair anytime.</string>
@@ -64,9 +64,9 @@
     <string name="telegram_cap_images">Send &amp; receive images</string>
     <string name="telegram_cap_long_replies">Auto-split long replies (4096+ chars)</string>
     <string name="telegram_cap_phone">Phone automation &amp; remote unlock</string>
-    <string name="telegram_footer">Private chats: only your paired Telegram account can talk to Mika here. Group chats and other people are ignored unless you turn on Servers &amp; groups.</string>
+    <string name="telegram_footer">Private chats: only your paired Telegram account can talk to Vela here. Group chats and other people are ignored unless you turn on Servers &amp; groups.</string>
 
-    <string name="telegram_notif_title">Mika Telegram active</string>
+    <string name="telegram_notif_title">Vela Telegram active</string>
     <string name="telegram_notif_body">Listening for private commands from your paired Telegram account</string>
     <string name="telegram_turn_off">Turn off</string>
     <string name="telegram_image_receive_failed">The images could not be received. No task was started. Please resend fewer or smaller images.</string>
@@ -75,5 +75,5 @@
     <string name="telegram_group_step2_title">2. Let the bot see @mentions</string>
     <string name="telegram_group_step2_sub">Send /setprivacy to @BotFather, pick your bot and choose Disable. Or make the bot an admin of the group instead.</string>
     <string name="telegram_group_step3_title">3. @mention the bot</string>
-    <string name="telegram_group_step3_sub">Write @your_bot and what you need, or reply to one of its messages. Mika replies in the group.</string>
+    <string name="telegram_group_step3_sub">Write @your_bot and what you need, or reply to one of its messages. Vela replies in the group.</string>
 </resources>

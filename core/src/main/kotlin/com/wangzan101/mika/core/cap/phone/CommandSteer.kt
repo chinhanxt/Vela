@@ -10,13 +10,17 @@ package com.wangzan101.mika.core.cap.phone
  */
 internal object CommandSteer {
     enum class Purpose(val feedbackKey: String) {
-        Gesture("system_command.use_tap"), Type("system_command.use_type"), Key("system_command.use_key"), Launch("system_command.use_launch"),
+        Gesture("system_command.use_tap"),
+        Type("system_command.use_type"),
+        NonAsciiType("system_command.use_type"),
+        Key("system_command.use_key"),
+        Launch("system_command.use_launch"),
         Share("system_command.use_share"),
     }
 
-    /** [purpose] 的命令这回不执行:分享一律不执行;其余在本任务已提醒过([steered])之后不执行——打字([Type])例外,允许多次。 */
+    /** [purpose] 的命令这回不执行:分享和非 ASCII `input text`(如越南语 UTF-8,shell 会报错或乱码)一律不执行;其余在本任务已提醒过([steered])之后不执行——纯 ASCII 打字([Type])例外,允许多次。 */
     fun refuses(purpose: Purpose?, steered: Boolean): Boolean =
-        purpose == Purpose.Share || (purpose != null && purpose != Purpose.Type && steered)
+        purpose == Purpose.Share || purpose == Purpose.NonAsciiType || (purpose != null && purpose != Purpose.Type && steered)
 
     /** 命令里每一段 `input …` 的子命令(前面可带输入源和 -d 屏号)。 */
     private val INPUT = Regex("""(?:^|[;&|(\s])input\s+(?:(?:touchscreen|touchpad|keyboard|mouse|stylus|trackball|dpad|gamepad|joystick|rotaryencoder|touchnavigation)\s+)?(?:-d\s+\S+\s+)?([a-z]+)""")
@@ -29,18 +33,52 @@ internal object CommandSteer {
 
     /**
      * 命令在模仿哪一类专门工具;都不是为 null。打字和点同在一条命令里时按打字算(要说的是打字该用什么);
-     * 分享文字排在最前:它一律不执行。
+     * 分享文字排在最前:它一律不执行;含非 ASCII 字符的 `input text` 也一律不执行,引导改用 Unicode 安全的 `phone_type_text`。
      */
     fun purpose(command: String): Purpose? {
-        val subs = INPUT.findAll(command).map { it.groupValues[1] }.toSet()
+        val matches = INPUT.findAll(command).toList()
+        val subs = matches.map { it.groupValues[1] }.toSet()
         val launches = LAUNCH.containsMatchIn(command)
         return when {
             launches && SHARE.containsMatchIn(command) && STREAM !in command -> Purpose.Share
-            "text" in subs -> Purpose.Type
+            "text" in subs -> if (hasNonAsciiInputText(command, matches)) Purpose.NonAsciiType else Purpose.Type
             subs.any { it in GESTURES } -> Purpose.Gesture
             subs.any { it == "keyevent" || it == "keycombination" } -> Purpose.Key
             launches -> Purpose.Launch
             else -> null
         }
+    }
+
+    private fun hasNonAsciiInputText(command: String, matches: List<MatchResult>): Boolean {
+        for (m in matches) {
+            if (m.groupValues[1] != "text") continue
+            var i = m.range.last + 1
+            var quote = '\u0000'
+            var escaped = false
+            while (i < command.length) {
+                val c = command[i++]
+                if (escaped) {
+                    if (c.code > 127) return true
+                    escaped = false
+                    continue
+                }
+                if (c == '\\' && quote != '\'') {
+                    escaped = true
+                    continue
+                }
+                if (quote != '\u0000') {
+                    if (c == quote) quote = '\u0000'
+                    else if (c.code > 127) return true
+                    continue
+                }
+                if (c == '\'' || c == '"') {
+                    quote = c
+                    continue
+                }
+                if (c == ';' || c == '&' || c == '|' || c == ')' || c == '\n') break
+                if (c.code > 127) return true
+            }
+        }
+        return false
     }
 }

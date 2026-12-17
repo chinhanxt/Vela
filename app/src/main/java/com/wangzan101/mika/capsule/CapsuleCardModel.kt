@@ -57,7 +57,7 @@ sealed interface CardView {
     data class Kept(val page: KeptPage) : CardView
 }
 
-/** 卡片底部输入框里的话交给谁:插话给在跑的任务、回答 Mika 的提问、同一个对话接着说、空闲时开始说。 */
+/** 卡片底部输入框里的话交给谁:插话给在跑的任务、回答 Vela 的提问、同一个对话接着说、空闲时开始说。 */
 enum class CardInputKind { Steer, Answer, Continue, Start }
 
 data class CardInput(val hint: String, val kind: CardInputKind)
@@ -77,7 +77,7 @@ sealed interface CardContent {
     /** [taskWide] 时多给「这次任务内同类都允许」。 */
     data class Confirm(val title: String, val body: String, val key: Int, val taskWide: Boolean = false) : CardContent
 
-    /** Mika 问你:给了 [options] 就列成按钮;没有选项的回答在 Mika 里打字(卡片里的输入下一步再做)。 */
+    /** Vela 问你:给了 [options] 就列成按钮;没有选项的回答在 Vela 里打字(卡片里的输入下一步再做)。 */
     data class Question(val prompt: String, val options: List<String>) : CardContent
 
     /** 等条件:为什么停;[resumable] 时给「继续」。 */
@@ -213,7 +213,7 @@ object CapsuleCards {
         CapsuleKind.Cancelled -> tr(R.string.capsule_stopped)
         CapsuleKind.KeptPage -> tr(R.string.kept_capsule)
         CapsuleKind.Notice -> tr(R.string.notice_hint_title)
-        CapsuleKind.Idle -> "Mika"
+        CapsuleKind.Idle -> "Vela"
     }
 
     /** 这种内容旁边放不放虚拟屏小画面(还要那件事真有画面):干活中、要你接管、等条件时放。 */

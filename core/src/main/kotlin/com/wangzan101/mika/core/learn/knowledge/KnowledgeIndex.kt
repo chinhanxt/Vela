@@ -38,6 +38,15 @@ data class IndexEntry(
  */
 object KnowledgeIndex {
     const val RESOURCE = "knowledge/index.json"
+
+    /** Hướng dẫn app và trang web Trung Quốc mà bản tiếng Việt không dùng; file vẫn giữ để dễ gộp bản gốc. */
+    val NOT_FOR_VIETNAM: Set<String> = (
+        "alibaba-1688 alipay baidu baijiahao bilibili boss-zhipin dedao dianping douyin feishu jd jike kuaishou meituan meituan-waimai pinduoduo qq qqmail qqmusic taobao toutiao uber uber-eats wechat weibo xianyu xiaoheihe xiaohongshu zhihu " +
+        "12306.cn 1688.com baidu.com bilibili.com ctrip.com dianping.com douban.com douyin.com jd.com meituan.com taobao.com tieba.baidu.com top.baidu.com weibo.com weixin.sogou.com xiaohongshu.com xiaoyuzhoufm.com y.qq.com zhihu.com zhipin.com"
+    ).split(' ').toSet()
+
+    /** Tên mục bị ẩn khỏi danh mục kèm sẵn; app đặt lúc khởi động, rỗng thì giữ hết. */
+    @Volatile var hidden: Set<String> = emptySet()
     const val BODY_LIMIT = 2500
     const val DESCRIPTION_LIMIT = 60
     const val APP = "app"

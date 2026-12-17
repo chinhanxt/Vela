@@ -149,6 +149,10 @@ internal fun Composer(
     onTaskDetail: (String) -> Unit = {},
     /** 进度条里等手机座位的那一行:跳到占着手机的对话。 */
     onTaskJump: (String) -> Unit = {},
+    /** Hoisted VoiceHold shared with Vela Voice Hub & Hands-Free Mode; created locally when null. */
+    voiceHold: com.wangzan101.mika.voice.ui.VoiceHold? = null,
+    /** Optional quick action row rendered directly above the composer pill (e.g. 1-tap scam check chip). */
+    quickAccessory: (@Composable () -> Unit)? = null,
 ) {
     val c = MikaTheme.colors
     var fieldFocused by remember { mutableStateOf(false) }
@@ -164,8 +168,13 @@ internal fun Composer(
     val field = remember { FocusRequester() }
     val ime = WindowInsets.ime
     val nav = WindowInsets.navigationBars
+    // Pre-warm network connections once when draft transitions from empty to non-empty.
+    val hasDraftText = text.isNotBlank()
+    LaunchedEffect(hasDraftText) {
+        if (hasDraftText) com.wangzan101.mika.settings.ConnectionWarmer.warmAll(context)
+    }
     // 「松开 发送」和发送键一样直接发出
-    val vh = androidx.compose.runtime.key(draftKey) { rememberVoiceHold(voice, onVoiceText, onVoiceSend?.let { send -> { text -> send(text) } }) }
+    val vh = voiceHold ?: androidx.compose.runtime.key(draftKey) { rememberVoiceHold(voice, onVoiceText, onVoiceSend?.let { send -> { text -> send(text) } }) }
     val vState = voiceState(vh)
     val voiceHolding = vh?.holding == true
     LaunchedEffect(voiceHolding) { onVoiceHolding(voiceHolding) }
@@ -208,6 +217,7 @@ internal fun Composer(
             )
             editing?.let { EditMessageBanner(it, onCancelEdit, Modifier.padding(bottom = 6.dp)) }
             quote?.let { QuoteChip(it, onRemoveQuote, Modifier.padding(bottom = 6.dp)) }
+            quickAccessory?.invoke()
             if (attachments.isNotEmpty()) PendingTray(attachments, onRemove, Modifier.padding(bottom = 2.dp))
             if (importing || rejected.isNotEmpty() || overLimit > 0) {
                 Column(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -299,7 +309,9 @@ internal fun Composer(
                         if (vh != null) {
                             val hint = stringResource(R.string.voice_hold_to_talk)
                             Box(
-                                Modifier.size(MikaSize.IconButton).testTag("composer-mic").holdToTalk(vh) { if (vh.engineUsable) vh.toast = hint else vh.explainUnavailable() },
+                                Modifier.size(MikaSize.IconButton).testTag("composer-mic").holdToTalk(vh) {
+                                    if (vh.engineUsable) vh.onMicTap() else vh.explainUnavailable()
+                                },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(MikaIcons.Mic, hint, Modifier.size(MikaSize.Icon), tint = c.ink)

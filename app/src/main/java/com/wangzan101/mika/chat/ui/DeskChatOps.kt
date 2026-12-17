@@ -1,5 +1,6 @@
 package com.wangzan101.mika.chat.ui
 
+import android.os.Looper
 import com.wangzan101.mika.R
 import com.wangzan101.mika.chat.BranchWorkspace
 import com.wangzan101.mika.chat.RetryAttachmentStatus
@@ -17,11 +18,16 @@ import com.wangzan101.mika.core.frontdesk.DeskTools
 import com.wangzan101.mika.core.frontdesk.DeskWords
 import com.wangzan101.mika.core.frontdesk.FrontDesk
 import com.wangzan101.mika.core.frontdesk.ReplyContext
+import com.wangzan101.mika.core.reflex.ReflexOutcome
+import com.wangzan101.mika.core.reflex.VietnameseReflexClassifier
 import com.wangzan101.mika.frontdesk.DeskNotifier
+import com.wangzan101.mika.frontdesk.DeskRegistry
 import com.wangzan101.mika.frontdesk.TaskOutput
 import com.wangzan101.mika.i18n.tr
+import com.wangzan101.mika.settings.ConnectionWarmer
 import com.wangzan101.mika.settings.ModelChoice
 import com.wangzan101.mika.settings.Problem
+import com.wangzan101.mika.voice.StreamingAutoReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -61,6 +67,8 @@ class DeskChatDeps(
     val brain: (conversationId: String, mainOverride: ModelChoice?) -> DeskBrain?,
     /** 给还没有标题、也还没存过一轮的会话按第一句话起标题(见 [com.wangzan101.mika.chat.ConversationTitler.ensure])。 */
     val title: suspend (conversationId: String, first: String) -> Unit = { _, _ -> },
+    /** 可选的 System 1 本机快反射钩子（< 50ms）；未显式注入时在真实 App 进程内自动走 [DeskRegistry.appReflex]。 */
+    val reflex: (suspend (userText: String) -> ReflexOutcome)? = null,
 )
 
 /**
@@ -72,6 +80,23 @@ internal class ChatDesk(private val vm: ChatViewModel, private val session: Chat
     private val lines = HashMap<String, DeskChatOps>()
     private val shown = MutableStateFlow(false)
     private val children = ConcurrentHashMap<String, Boolean>()
+    @Volatile private var activeStreamingReader: StreamingAutoReader? = null
+
+    internal fun cancelStreamingReader() {
+        activeStreamingReader?.cancel()
+        activeStreamingReader = null
+    }
+
+    internal fun setStreamingReader(reader: StreamingAutoReader?) {
+        activeStreamingReader?.cancel()
+        activeStreamingReader = reader
+    }
+
+    internal fun clearStreamingReader(reader: StreamingAutoReader?) {
+        if (reader != null && activeStreamingReader === reader) {
+            activeStreamingReader = null
+        }
+    }
 
     /** 聊天页在不在屏上(界面按生命周期报);默认不在,汇报都交给兜底。 */
     fun pageShown(value: Boolean) {
@@ -178,10 +203,16 @@ internal class DeskChatOps(
     /** 还没回完的话(含汇报、排队回复)和附件派发;输入框的停止键一起停掉。 */
     private val replies = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
 
+    private val uiCoalesceNs: Long =
+        if (runCatching { Looper.getMainLooper() }.getOrNull() != null) UI_COALESCE_NS else 0L
+
     private class Stopped : CancellationException("Chat stopped")
 
     /** 停下这条会话的前台工作,不取消常驻前台的汇报投递循环。 */
-    fun stopReplies() { replies.toList().forEach { it.cancel(Stopped()) } }
+    fun stopReplies() {
+        replies.toList().forEach { it.cancel(Stopped()) }
+        page.cancelStreamingReader()
+    }
 
     private fun <T : Job> tracked(job: T): T = job.also {
         replies += job
@@ -214,12 +245,31 @@ internal class DeskChatOps(
         editHistory: List<String> = emptyList(),
         beforeSend: (() -> Boolean)? = null,
     ): Boolean {
+        val plainWords = UserWords.saidToDesk(text).trim()
+        val pureUtterance = plainWords.isNotEmpty() && plainWords == text.trim()
+        val customReflex = deps.reflex
+        val matchedIntent = if (pureUtterance && customReflex == null) {
+            VietnameseReflexClassifier.classify(plainWords)
+        } else {
+            null
+        }
+        val appCoordinator = if (matchedIntent != null) {
+            DeskRegistry.appReflex ?: run {
+                runCatching { deps.desk(conversationId) }
+                DeskRegistry.appReflex
+            }
+        } else {
+            null
+        }
+        val canTryReflex = pureUtterance && (customReflex != null || (matchedIntent != null && appCoordinator != null))
+
         val brain = deps.brain(conversationId, vm.effectiveMainModelChoice(conversationId))
-        if (brain == null) {
+        if (brain == null && !canTryReflex) {
             _ui.update { it.copy(blocked = listOf(Problem.NoModel)) }
             return false
         }
         if (beforeSend?.invoke() == false) return false
+        DeskRegistry.appInstance?.let(ConnectionWarmer::warmAll)
         remember(text)
         vm.flushPendingMainModel(conversationId)
         name(text)
@@ -239,6 +289,7 @@ internal class DeskChatOps(
             if (it.conversationId != null && it.conversationId != conversationId) it
             else it.copy(conversationId = conversationId, exchanges = it.exchanges + row, blocked = null)
         }
+        var blockedSynchronously = false
         val job = vm.scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val replyContext = currentCoroutineContext()
             // 先按发送顺序排上队;停止只取消回话,不取消等待落库的位置。
@@ -249,7 +300,40 @@ internal class DeskChatOps(
                         // 模型仍在原来的可取消上下文里运行。
                         withContext(replyContext) {
                             answering = true
-                            answer(brain, text, runId, startedAt)
+                            val reflexOutcome = if (canTryReflex) {
+                                customReflex?.invoke(plainWords)
+                                    ?: matchedIntent?.let { appCoordinator?.execute(it, speakFeedback = true) }
+                                    ?: ReflexOutcome.PassToSystem2
+                            } else {
+                                ReflexOutcome.PassToSystem2
+                            }
+                            when (reflexOutcome) {
+                                is ReflexOutcome.Handled -> {
+                                    val spoken = reflexOutcome.displayReply
+                                    update(runId) {
+                                        it.copy(deskReply = spoken, status = ExchangeStatus.Done(spoken, null))
+                                    }
+                                    if (customReflex != null) {
+                                        autoRead(runId)
+                                    }
+                                    persist(Turn(text, spoken, DeskTurn.STATUS, runId = runId, atMs = startedAt))
+                                }
+                                ReflexOutcome.PassToSystem2 -> {
+                                    if (brain != null) {
+                                        answer(brain, text, runId, startedAt)
+                                    } else {
+                                        blockedSynchronously = true
+                                        remove(runId)
+                                        _ui.update { cur ->
+                                            if (cur.conversationId != conversationId) cur
+                                            else cur.copy(
+                                                blocked = listOf(Problem.NoModel),
+                                                input = cur.input.ifBlank { text },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     } catch (e: CancellationException) {
                         if (!answering) {
@@ -260,6 +344,7 @@ internal class DeskChatOps(
                 }
             }
         }
+        if (blockedSynchronously) return false
         replies += job
         job.invokeOnCompletion { cause ->
             replies -= job
@@ -432,14 +517,25 @@ internal class DeskChatOps(
         val reply = StringBuilder()
         val tasks = mutableListOf<String>()
         var failure: String? = null
+        page.cancelStreamingReader()
+        val streamingReader = if (vm.autoRead.value) {
+            DeskRegistry.appInstance?.let { app ->
+                runCatching { StreamingAutoReader(app, vm.scope) }.getOrNull()
+            }
+        } else {
+            null
+        }
+        page.setStreamingReader(streamingReader)
         try {
             prepare(brain)
             current = UserWords.saidToDesk(text).ifBlank { null }
             withContext(vm.store.meter(conversationId)) {
-                brain.reply(text, context(runId, reply, tasks, executor(words)))
+                brain.reply(text, context(runId, reply, tasks, executor(words), streamingReader))
             }
         } catch (e: CancellationException) {
             current = null
+            streamingReader?.cancel()
+            page.clearStreamingReader(streamingReader)
             // 被停下:已经说出来的留着,这一轮收尾
             val spoken = reply.toString()
             update(runId) { it.copy(deskReply = spoken, status = ExchangeStatus.Done(spoken, null)) }
@@ -447,26 +543,63 @@ internal class DeskChatOps(
             withContext(NonCancellable) { persist(Turn(text, reply.toString(), DeskTurn.STATUS, runId = runId, atMs = startedAt, deskTasks = tasks)) }
             throw e
         } catch (e: Exception) {
+            streamingReader?.cancel()
+            page.clearStreamingReader(streamingReader)
             failure = (e as? com.wangzan101.mika.core.model.ModelError)?.let { com.wangzan101.mika.core.agent.FailureTexts.text(com.wangzan101.mika.core.agent.FailureCode.of(it)) }
                 ?: e.message ?: e::class.simpleName ?: "error"
         }
         current = null
         val spoken = reply.toString()
+        val spokenLive = if (failure == null && streamingReader != null) {
+            streamingReader.finish()
+            streamingReader.hasSpoken
+        } else {
+            false
+        }
         update(runId) {
             it.copy(deskReply = spoken, status = failure?.let(ExchangeStatus::Failed) ?: ExchangeStatus.Done(spoken, null))
         }
-        autoRead(runId)
-        persist(Turn(text, spoken, DeskTurn.STATUS, note = failure, runId = runId, atMs = startedAt, deskTasks = tasks))
+        if (spokenLive) {
+            vm.scope.launch { vm.live.markAutoReadDone(runId) }
+        } else {
+            autoRead(runId)
+        }
+        withContext(NonCancellable) {
+            persist(Turn(text, spoken, DeskTurn.STATUS, note = failure, runId = runId, atMs = startedAt, deskTasks = tasks))
+        }
     }
 
-    private fun context(runId: String, reply: StringBuilder, tasks: MutableList<String>, exec: DeskToolExecutor) = object : ReplyContext {
+    private fun context(
+        runId: String,
+        reply: StringBuilder,
+        tasks: MutableList<String>,
+        exec: DeskToolExecutor,
+        streamingReader: StreamingAutoReader? = null,
+    ) = object : ReplyContext {
+        private var lastUiFlushNs = 0L
+        private var pendingUiFlush = false
+
         override suspend fun say(delta: String) {
             reply.append(delta)
-            val now = reply.toString()
-            update(runId) { it.copy(deskReply = now) }
+            if (delta.isNotEmpty()) streamingReader?.onDelta(delta)
+            val nowNs = System.nanoTime()
+            if (uiCoalesceNs == 0L || lastUiFlushNs == 0L || nowNs - lastUiFlushNs >= uiCoalesceNs) {
+                lastUiFlushNs = nowNs
+                pendingUiFlush = false
+                val now = reply.toString()
+                update(runId) { it.copy(deskReply = now) }
+            } else {
+                pendingUiFlush = true
+            }
         }
 
         override suspend fun callTool(name: String, arguments: JsonObject): JsonObject {
+            if (pendingUiFlush) {
+                lastUiFlushNs = System.nanoTime()
+                pendingUiFlush = false
+                val now = reply.toString()
+                update(runId) { it.copy(deskReply = now) }
+            }
             val result = exec.execute(name, arguments)
             val status = result.string("status")
             val taskId = result.string("task_id")
@@ -574,6 +707,8 @@ internal class DeskChatOps(
     private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 
     companion object {
+        private const val UI_COALESCE_NS = 24_000_000L
+
         /** 前台那一轮的编号前缀(见 [DeskTurn.RUN_PREFIX]):只用来认这一轮,没有运行记录可看。 */
         const val RUN_PREFIX = DeskTurn.RUN_PREFIX
     }

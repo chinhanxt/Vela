@@ -164,4 +164,13 @@ class KnowledgeStoreTest {
         assertTrue(zhihu.matchTask("看看 nzhihu.com").none { it.name == "zhihu" })
         assertTrue(zhihu.matchTask("打开 https://www.zhihu.com/question/1").any { it.name == "zhihu" })
     }
+
+    @Test fun vietnameseWordBoundariesAndGenericVerbGuard() {
+        val store = KnowledgeStore(bundled)
+        // "cài đặt" 当动词("设置闹钟")时不误命中系统设置;明确说 "mở cài đặt" 才命中
+        assertTrue(store.matchTask("cài đặt báo thức 6 giờ sáng", 5).none { it.name == "android-settings" })
+        assertTrue(store.matchTask("mở cài đặt kiểm tra pin", 5).any { it.name == "android-settings" })
+        // NFD 越南语声调边界: "Be" 不命中 "be\u0302\u0301n"(bến)
+        assertTrue(store.matchTask("đi tới be\u0302\u0301n xe", 5).none { it.name == "be-app" })
+    }
 }

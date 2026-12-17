@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,8 +66,11 @@ import com.wangzan101.mika.ui.components.ActivitySizedDialog
 import com.wangzan101.mika.ui.components.BarIconButton
 import com.wangzan101.mika.ui.components.MikaButton
 import com.wangzan101.mika.ui.components.MikaLogo
+import com.wangzan101.mika.ui.components.VelaSegmentOption
+import com.wangzan101.mika.ui.components.VelaSegmentedPillBar
 import com.wangzan101.mika.ui.components.cardSurface
 import com.wangzan101.mika.ui.components.floatShadow
+import com.wangzan101.mika.ui.components.velaElevatedCard
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaSpace
@@ -204,7 +208,7 @@ fun PersonalAgentScreen(
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("personal-timeline"),
                 contentPadding = PaddingValues(horizontal = MikaSpace.Page, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (messages.isEmpty()) item("welcome") {
+                if (messages.isEmpty()) item(key = "welcome", contentType = "welcome") {
                     Column(Modifier.fillMaxWidth().padding(top = 60.dp, bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.personal_welcome_title), style = MikaType.LargeTitle, color = c.ink, textAlign = TextAlign.Center)
                         Text(stringResource(R.string.personal_welcome_body),
@@ -212,7 +216,7 @@ fun PersonalAgentScreen(
                         TextButton(onClick = onModels, Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.personal_view_model)) }
                     }
                 }
-                itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                itemsIndexed(messages, key = { _, message -> message.id }, contentType = { _, message -> message.role }) { index, message ->
                     val date = Instant.ofEpochMilli(message.at).atZone(zone).toLocalDate()
                     val priorDate = messages.getOrNull(index - 1)?.let {
                         Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate()
@@ -240,7 +244,7 @@ fun PersonalAgentScreen(
                         if (task != null) TextButton(onClick = { selectedTask = task.id }) { Text(stringResource(R.string.personal_view_task), style = MikaType.Hint) }
                     }
                 }
-                item("bottom") { Spacer(Modifier.height(4.dp)) }
+                item(key = "bottom", contentType = "bottom") { Spacer(Modifier.height(4.dp)) }
             }
             if (!followLatest && messages.isNotEmpty()) TextButton(
                 onClick = { followLatest = true; scope.launch { list.scrollToItem(messages.size) } },
@@ -357,7 +361,7 @@ internal fun PersonalProfileDialog(
             Column(
                 Modifier.widthIn(max = 460.dp).fillMaxWidth()
                     .onGloballyPositioned { panelBounds = it.boundsInRoot() }
-                    .cardSurface(c, shape).clip(shape).testTag("personal-profile-dialog")
+                    .velaElevatedCard(c, shape).clip(shape).testTag("personal-profile-dialog")
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = MikaSpace.S12, vertical = if (compact) MikaSpace.S12 else MikaSpace.S16),
                 verticalArrangement = Arrangement.spacedBy(if (compact) MikaSpace.S8 else MikaSpace.S12),
@@ -370,13 +374,13 @@ internal fun PersonalProfileDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             MikaLogo(36.dp, corner = 18.dp)
-                            Text("Mika", style = MikaType.Title.copy(fontWeight = WordmarkWeight), color = c.ink, maxLines = 1)
+                            Text("Vela", style = MikaType.Title.copy(fontWeight = WordmarkWeight), color = c.ink, maxLines = 1)
                         }
                     } else {
                         Column(Modifier.align(Alignment.TopCenter).padding(top = MikaSpace.S4),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             MikaLogo(52.dp, corner = 26.dp)
-                            Text("Mika", Modifier.padding(top = MikaSpace.S8), style = MikaType.Title.copy(fontWeight = WordmarkWeight), color = c.ink)
+                            Text("Vela", Modifier.padding(top = MikaSpace.S8), style = MikaType.Title.copy(fontWeight = WordmarkWeight), color = c.ink)
                         }
                     }
                     Box(Modifier.align(Alignment.TopEnd)) {
@@ -394,7 +398,7 @@ internal fun PersonalProfileDialog(
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = MikaSpace.S8),
                                 verticalArrangement = Arrangement.spacedBy(MikaSpace.S12),
                             ) {
-                                items(tasks.asReversed(), key = { it.id }) { task -> PersonalTaskCard(task) { onTask(task) } }
+                                items(tasks.asReversed(), key = { it.id }, contentType = { "personal-task" }) { task -> PersonalTaskCard(task) { onTask(task) } }
                             }
                         }
                     } else {
@@ -427,44 +431,73 @@ internal fun PersonalProfileDialog(
 @Composable
 internal fun PersonalProfileTabs(selected: PersonalProfileTab, showIcons: Boolean, onSelect: (PersonalProfileTab) -> Unit) {
     val c = MikaTheme.colors
-    val labels = PersonalProfileTab.entries.map { stringResource(it.label) }
+    val entries = PersonalProfileTab.entries
+    val labels = entries.map { stringResource(it.label) }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Long translations at large font scales don't fit three equal slots; stack them instead of clipping or shrinking text.
-        val widest = with(density) {
-            labels.maxOf { measurer.measure(it, MikaType.Label, maxLines = 1).size.width }.toDp()
+        val barLabelStyle = MikaType.Body.copy(fontWeight = FontWeight.SemiBold)
+        val widestBody = with(density) {
+            labels.maxOf { measurer.measure(it, barLabelStyle, maxLines = 1).size.width }.toDp()
         }
-        val slot = (maxWidth - 6.dp - 4.dp) / 3
-        val stacked = widest + MikaSpace.S4 * 2 + (if (showIcons) 20.dp else 0.dp) > slot
-        val item: @Composable (PersonalProfileTab, String, Modifier) -> Unit = { tab, label, modifier ->
-            val active = tab == selected
-            val ink = if (active) c.ink else c.ink2
-            Row(
-                modifier.heightIn(min = 42.dp)
-                    .then(if (active) Modifier.cardSurface(c, CircleShape) else Modifier)
-                    .clip(CircleShape).selectable(selected = active, role = Role.Tab) { onSelect(tab) }
-                    .padding(horizontal = MikaSpace.S4),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (showIcons) Icon(tab.icon, null, Modifier.size(16.dp), tint = ink)
-                Text(label, style = MikaType.Label, color = ink, maxLines = 1)
+        val slot = (maxWidth - 16.dp) / 3
+        val fitsWithIcons = widestBody + 20.dp + (if (showIcons) 24.dp else 0.dp) <= slot
+        val fitsWithoutIcons = widestBody + 20.dp <= slot
+        if (fitsWithIcons || fitsWithoutIcons) {
+            val includeIcons = showIcons && fitsWithIcons
+            val options = remember(labels, includeIcons) {
+                entries.mapIndexed { i, tab ->
+                    VelaSegmentOption(
+                        label = labels[i],
+                        icon = if (includeIcons) tab.icon else null,
+                        tag = "personal-tab-${tab.name.lowercase()}",
+                    )
+                }
             }
-        }
-        if (stacked) {
-            Column(
-                Modifier.fillMaxWidth().selectableGroup().clip(MikaShapes.Sheet).background(c.fill).padding(3.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                PersonalProfileTab.entries.forEachIndexed { i, tab -> item(tab, labels[i], Modifier.fillMaxWidth()) }
-            }
+            VelaSegmentedPillBar(
+                options = options,
+                selectedIndex = selected.ordinal,
+                onSelect = { index -> onSelect(entries[index]) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         } else {
-            Row(
-                Modifier.fillMaxWidth().selectableGroup().clip(CircleShape).background(c.fill).padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .selectableGroup()
+                    .clip(MikaShapes.SegmentOuter)
+                    .background(c.fill, MikaShapes.SegmentOuter)
+                    .border(0.5.dp, c.edge, MikaShapes.SegmentOuter)
+                    .padding(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                PersonalProfileTab.entries.forEachIndexed { i, tab -> item(tab, labels[i], Modifier.weight(1f)) }
+                entries.forEachIndexed { i, tab ->
+                    val active = tab == selected
+                    val ink = if (active) c.ink else c.ink2
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .then(
+                                if (active) {
+                                    Modifier
+                                        .background(c.activeSegment, MikaShapes.SegmentInner)
+                                        .border(0.75.dp, c.edge, MikaShapes.SegmentInner)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clip(MikaShapes.SegmentInner)
+                            .selectable(selected = active, role = Role.Tab) { onSelect(tab) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (showIcons) Icon(tab.icon, null, Modifier.size(18.dp), tint = if (active) c.accentInk else ink)
+                        Text(labels[i], style = MikaType.Label, color = ink, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -506,7 +539,7 @@ internal fun PersonalHeader(
                     ) {
                         MikaLogo(52.dp, corner = 26.dp)
                     }
-                    Text("Mika", Modifier.padding(top = 7.dp), style = MikaType.Title.copy(fontWeight = WordmarkWeight), color = c.ink)
+                    Text("Vela", Modifier.padding(top = 7.dp), style = MikaType.Title.copy(fontWeight = WordmarkWeight), color = c.ink)
                 }
                 if (frame != null) {
                     Image(
@@ -577,7 +610,7 @@ private fun PersonalTaskCard(task: PersonalTask, onClick: () -> Unit) {
     val summary = task.displayResult(context)?.takeIf { it.isNotBlank() } ?: task.displayDetail(context).ifBlank { task.goal }
     val description = remember(summary) { MarkdownModel.toPlainText(summary).lineSequence().firstOrNull().orEmpty() }
     Row(
-        Modifier.fillMaxWidth().testTag("personal-task-" + task.id).cardSurface(c).clip(MikaShapes.Card)
+        Modifier.fillMaxWidth().testTag("personal-task-" + task.id).velaElevatedCard(c, MikaShapes.Card).clip(MikaShapes.Card)
             .clickable(onClickLabel = stringResource(R.string.personal_task_details), role = Role.Button, onClick = onClick)
             .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -651,7 +684,7 @@ private fun PersonalTaskSheet(
 @Composable
 private fun PersonalTaskSection(label: String, body: String) {
     val c = MikaTheme.colors
-    Column(Modifier.fillMaxWidth().background(c.fill, MikaShapes.Card).padding(MikaSpace.S16),
+    Column(Modifier.fillMaxWidth().velaElevatedCard(c, MikaShapes.Card).padding(MikaSpace.S16),
         verticalArrangement = Arrangement.spacedBy(MikaSpace.S8)) {
         Text(label, style = MikaType.Label, color = c.ink2)
         MarkdownText(body, style = MikaType.Body.copy(color = c.ink))

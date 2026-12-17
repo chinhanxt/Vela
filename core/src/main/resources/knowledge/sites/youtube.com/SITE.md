@@ -6,7 +6,7 @@ aliases: ["YouTube", "油管"]
 apps: ["youtube"]
 open: youtube.com
 mode: desktop
-description: 视频平台,可搜视频和频道,看说明、评论与字幕文字
+description: Tìm video, kênh, xem mô tả, bình luận, phụ đề
 ---
 ## 是什么
 视频平台。

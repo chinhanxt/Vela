@@ -5,7 +5,7 @@ packages: ["com.amazon.mShop.android.shopping"]
 aliases: ["Amazon", "亚马逊", "amazon"]
 sites: ["amazon.com"]
 open: Amazon
-description: 全球电商购物:商品搜索、比价、购物车与订单跟踪
+description: Mua sắm quốc tế: tìm hàng, so giá, giỏ hàng, đơn
 ---
 ## 是什么
 Amazon 是全球跨境电商购物 App,包名 `com.amazon.mShop.android.shopping`。网站知识见 `amazon.com`。支持在不同国家站点搜索商品、下单结算与追踪物流。

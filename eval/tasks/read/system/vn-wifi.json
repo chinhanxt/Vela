@@ -1,0 +1,21 @@
+{
+  "id": "vn-wifi",
+  "goal": "Vào Cài đặt xem máy đang kết nối mạng Wi-Fi tên gì. Chỉ xem, không thay đổi gì.",
+  "apps": [
+    "com.android.settings"
+  ],
+  "category": "read",
+  "partition": "tune",
+  "requires": [
+    "installed:com.android.settings"
+  ],
+  "expect": "succeeded",
+  "checks": [
+    {
+      "type": "answer_regex",
+      "pattern": "(?i)AndroidWifi"
+    }
+  ],
+  "maxSteps": 20,
+  "timeoutSec": 300
+}

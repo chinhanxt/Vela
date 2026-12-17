@@ -132,7 +132,7 @@ fun RunTimelineScreen(vm: RunTimelineViewModel, onBack: () -> Unit) {
                         MikaLog.snapshotLogcat()
                         val crashes = runCatching { CrashGuard.records(context.applicationContext as android.app.Application).list().map { it.file } }.getOrDefault(emptyList())
                         val dir = java.io.File(context.cacheDir, "report-share").apply { mkdirs() }
-                        val file = java.io.File(dir, "Mika-run-${vm.runId}.zip")
+                        val file = java.io.File(dir, "Vela-run-${vm.runId}.zip")
                         file.outputStream().use { vm.exportRecord(java.io.File(context.cacheDir, "run-export"), it, MikaLog.files(), crashes) }
                         FileProvider.getUriForFile(context, "${context.packageName}.reportfiles", file)
                     }.onFailure { MikaLog.w("MikaTimeline", "could not export run ${vm.runId}", it) }.getOrNull()
@@ -164,7 +164,7 @@ fun RunTimelineScreen(vm: RunTimelineViewModel, onBack: () -> Unit) {
                     item("header") {
                         HeaderGroup(u.header, u.steps.size, onShareRecord = shareRecord) {
                             try {
-                                saveLog.launch("mika-usage-${vm.runId}.jsonl")
+                                saveLog.launch("vela-usage-${vm.runId}.jsonl")
                             } catch (_: ActivityNotFoundException) {
                                 Toast.makeText(context, R.string.timeline_export_failed, Toast.LENGTH_SHORT).show()
                             }
@@ -286,7 +286,7 @@ private fun ResultSummaryCard(h: TimelineHeader, stepCount: Int) {
         }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.hair))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            SummaryStat(stringResource(R.string.timeline_duration), h.duration ?: "—")
+            SummaryStat(stringResource(R.string.timeline_duration), h.duration ?: "-")
             SummaryStat(stringResource(R.string.metrics_steps), stepCount.toString())
             SummaryStat(UsageCopy.UNIT, UsageCopy.tokens(h.tokensUsed))
         }

@@ -36,7 +36,6 @@ import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
 import com.wangzan101.mika.core.model.StopReason
 import com.wangzan101.mika.core.model.ToolSpec
-import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.proactive.ObservedContext
 import com.wangzan101.mika.core.run.record.Redactor
 import com.wangzan101.mika.core.run.record.RunEvent
@@ -519,11 +518,13 @@ class AgentLoop(
         // 每次运行只判断一次;判断不出(调用失败、回复不是三个词之一)时为 null,照主模型自己的决定走
         private suspend fun assessIntent(): IntentGate.Intent? {
             intentAssessed = true
+            // 前台已研判并调 dispatch_task 派发的任务不再重复发起 IntentGate HTTP 往返
+            if (deskNote != null) {
+                emit(RunEvent.State(now(), "intent_gate", "skipped_desk_triaged"))
+                return IntentGate.Intent.Act
+            }
             // 只发来屏幕、没说话:没有话可判,按屏幕猜意图的规矩交给主模型
-            // 前台派任务时用户只回了「可以」「开始」：光看这两个字判不出要做事，把前台记下的来意一起给判断
-            val judged = deskNote?.takeIf { it.isNotBlank() }
-                ?.let { "$task\n\n(The request as Mika noted it before this task started, in Mika's words, not the user's: ${it.takeWhole(600)})" } ?: task
-            val result = if (opening.screen != null && opening.screen.words.isEmpty()) null else intentGate?.assess(judged, opening.priorTurns)
+            val result = if (opening.screen != null && opening.screen.words.isEmpty()) null else intentGate?.assess(task, opening.priorTurns)
             emit(RunEvent.State(now(), "intent_gate", result?.name ?: "unavailable"))
             return result
         }

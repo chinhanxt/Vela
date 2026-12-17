@@ -4,7 +4,7 @@ display: Netflix
 packages: ["com.netflix.mediaclient"]
 aliases: ["Netflix", "netflix", "网飞", "奈飞"]
 open: Netflix
-description: 影视剧流媒体:影片搜索、剧集选集与我的片单
+description: Xem phim trực tuyến: tìm phim, chọn tập, danh sách
 ---
 ## 是什么
 Netflix 是全球影视流媒体播放平台 App,包名 `com.netflix.mediaclient`。提供电影、电视剧、纪录片与动漫在线播放与离线下载。

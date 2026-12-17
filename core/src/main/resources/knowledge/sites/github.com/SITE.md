@@ -1,7 +1,7 @@
 ---
 name: github.com
 display: GitHub
-description: 代码托管与协作网站，可浏览仓库、代码、问题和拉取请求
+description: Xem kho mã, code, issue và pull request
 domains: ["github.com"]
 aliases: ["GitHub", "github"]
 apps: ["github"]

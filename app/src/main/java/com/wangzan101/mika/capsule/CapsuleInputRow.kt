@@ -93,7 +93,8 @@ private fun CameraKey(onClick: () -> Unit, onRegion: () -> Unit) {
     val region = rememberUpdatedState(onRegion)
     val view = LocalView.current
     Box(
-        Modifier.testTag("capsule-camera").size(38.dp).clip(MikaShapes.Pill).background(c.ink.copy(alpha = 0.05f))
+        Modifier.testTag("capsule-camera").size(48.dp).clip(MikaShapes.Pill)
+            .background(c.surfaceElevated).border(0.75.dp, c.glassEdge, MikaShapes.Pill)
             .pressOrHold(view, onClick = { click.value() }, onLongPress = { region.value() })
             .semantics {
                 role = Role.Button
@@ -103,7 +104,7 @@ private fun CameraKey(onClick: () -> Unit, onRegion: () -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(MikaIcons.Camera, null, Modifier.size(18.dp), tint = c.ink2)
+        Icon(MikaIcons.Camera, null, Modifier.size(19.dp), tint = c.ink2)
     }
 }
 
@@ -113,8 +114,8 @@ private fun ScreenChip(p: PendingScreen, onRemove: () -> Unit) {
     val c = MikaTheme.colors
     val s = p.shot.screen
     Row(
-        Modifier.testTag("capsule-attachment").padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(c.ink.copy(alpha = 0.05f)).padding(6.dp),
+        Modifier.testTag("capsule-attachment").padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(c.surfaceElevated).border(0.75.dp, c.glassEdge, RoundedCornerShape(14.dp)).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (s.blocked) Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { Icon(MikaIcons.Lock, null, Modifier.size(16.dp), tint = c.ink2) }
@@ -124,12 +125,12 @@ private fun ScreenChip(p: PendingScreen, onRemove: () -> Unit) {
             Text(ScreenCopy.detail(s), style = Sub, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(
-            Modifier.testTag("capsule-attachment-remove").size(26.dp).clip(MikaShapes.Pill)
+            Modifier.testTag("capsule-attachment-remove").size(48.dp).clip(MikaShapes.Pill)
                 .clickable(role = Role.Button, onClickLabel = ScreenCopy.REMOVE, onClick = onRemove)
                 .semantics { contentDescription = ScreenCopy.REMOVE },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(MikaIcons.Close, null, Modifier.size(15.dp), tint = c.ink3)
+            Icon(MikaIcons.Close, null, Modifier.size(16.dp), tint = c.ink2)
         }
     }
 }
@@ -152,18 +153,19 @@ private fun SendKey(enabled: Boolean, onSend: () -> Unit, start: Dp = 0.dp) {
 @Composable
 private fun InputField(field: CardInput, ui: CardInputUi, actions: CardActions, stop: (() -> Unit)?) {
     val c = MikaTheme.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(18.dp)
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     if (!ui.open) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(shape).background(c.ink.copy(alpha = 0.05f))
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
+                .background(c.surfaceElevated).border(0.75.dp, c.glassEdge, shape)
                 .padding(end = if (stop != null || ui.screen != null) 4.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.testTag("capsule-input").weight(1f).heightIn(min = 42.dp)
-                    .clickable(role = Role.Button, onClickLabel = field.hint, onClick = actions::openInput).padding(horizontal = 12.dp),
+                Modifier.testTag("capsule-input").weight(1f).heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClickLabel = field.hint, onClick = actions::openInput).padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(ui.draft.ifEmpty { field.hint }, style = Body, color = if (ui.draft.isEmpty()) c.ink3 else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -182,8 +184,8 @@ private fun InputField(field: CardInput, ui: CardInputUi, actions: CardActions, 
     var fieldValue by remember { mutableStateOf(TextFieldValue(ui.draft, TextRange(ui.draft.length))) }
     val shownValue = if (fieldValue.text == ui.draft) fieldValue else TextFieldValue(ui.draft, TextRange(ui.draft.length))
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(shape).background(c.ink.copy(alpha = 0.05f))
-            .border(1.dp, c.accent.copy(alpha = 0.5f), shape).padding(start = 12.dp, end = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(c.surfaceElevated)
+            .border(1.dp, c.accentVivid.copy(alpha = 0.72f), shape).padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
@@ -216,10 +218,11 @@ private fun CapsuleModePill(value: FollowUpMode, selected: FollowUpMode, onMode:
     val c = MikaTheme.colors
     val on = value == selected
     Box(
-        Modifier.testTag(tag).heightIn(min = 26.dp).clip(MikaShapes.Pill)
-            .background(if (on) c.accent else c.fill)
+        Modifier.testTag(tag).heightIn(min = 48.dp).clip(MikaShapes.Pill)
+            .background(if (on) c.accent else c.surfaceElevated)
+            .border(0.75.dp, if (on) c.accentVivid else c.glassEdge, MikaShapes.Pill)
             .clickable(role = Role.Tab, onClickLabel = label) { onMode(value) }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = Sub, color = if (on) c.onAccent else c.ink2, maxLines = 1)
@@ -232,13 +235,14 @@ internal fun QueuedLine(count: Int, onClick: (() -> Unit)?) {
     if (count <= 0) return
     val c = MikaTheme.colors
     Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp).clip(MikaShapes.Pill).background(c.fill)
+        Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp).clip(MikaShapes.Pill)
+            .background(c.surfaceElevated).border(0.75.dp, c.glassEdge, MikaShapes.Pill)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 5.dp).testTag("capsule-queued"),
+            .padding(horizontal = 12.dp, vertical = 6.dp).testTag("capsule-queued"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(MikaIcons.Clock, null, Modifier.size(14.dp), tint = c.ink3)
+        Icon(MikaIcons.Clock, null, Modifier.size(15.dp), tint = c.ink3)
         Text(
             tr(R.string.follow_up_count, count) + " · " + tr(R.string.follow_up_queue_hint),
             Modifier.weight(1f), style = Sub, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -260,6 +264,6 @@ internal fun StopKey(onStop: () -> Unit) {
     }
 }
 
-internal val KeySize = 34.dp
+internal val KeySize = 48.dp
 
 internal const val TITLE_MAX = 12

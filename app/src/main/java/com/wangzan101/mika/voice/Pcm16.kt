@@ -19,9 +19,10 @@ object Pcm16 {
         return ShortArray(n) { i -> ((bytes[2 * i].toInt() and 0xFF) or (bytes[2 * i + 1].toInt() shl 8)).toShort() }
     }
 
-    /** Linear-interpolation resampling; good enough for speech between 8 and 48 kHz. */
+    /** Linear-interpolation resampling with a 3-tap [0.25, 0.5, 0.25] anti-aliasing low-pass kernel when downsampling. */
     fun resample(samples: ShortArray, from: Int, to: Int): ShortArray {
         if (from == to || samples.isEmpty()) return samples
+        val downsampling = to < from && samples.size >= 3
         val outSize = (samples.size.toLong() * to / from).toInt().coerceAtLeast(1)
         val step = from.toDouble() / to
         return ShortArray(outSize) { i ->
@@ -29,8 +30,18 @@ object Pcm16 {
             val left = pos.toInt().coerceAtMost(samples.size - 1)
             val right = (left + 1).coerceAtMost(samples.size - 1)
             val frac = pos - left
-            (samples[left] * (1 - frac) + samples[right] * frac).toInt().coerceIn(-32768, 32767).toShort()
+            val leftVal = if (downsampling) lowPassSample(samples, left) else samples[left].toDouble()
+            val rightVal = if (downsampling) lowPassSample(samples, right) else samples[right].toDouble()
+            (leftVal * (1.0 - frac) + rightVal * frac).toInt().coerceIn(-32768, 32767).toShort()
         }
+    }
+
+    private fun lowPassSample(samples: ShortArray, index: Int): Double {
+        val last = samples.size - 1
+        val prev = samples[(index - 1).coerceAtLeast(0)].toDouble()
+        val cur = samples[index].toDouble()
+        val next = samples[(index + 1).coerceAtMost(last)].toDouble()
+        return 0.25 * prev + 0.5 * cur + 0.25 * next
     }
 
     /** Averages interleaved channels down to mono. */

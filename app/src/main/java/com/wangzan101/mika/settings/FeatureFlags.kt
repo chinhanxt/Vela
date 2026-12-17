@@ -228,8 +228,8 @@ class FeatureFlags(private val prefs: SharedPreferences) {
             }
         }
 
-    /** 界面配色:跟随系统、一直浅色、一直深色(见 [ThemeMode])。界面跟着 [themeModeChanges] 当场换,不用重建。 */
-    fun themeMode(): ThemeMode = ThemeMode.parse(prefs.getString(THEME_MODE, null))
+    /** 界面配色:默认一直深色(Smoked Obsidian,[ThemeMode.Dark]),也可跟随系统或一直浅色。界面跟着 [themeModeChanges] 当场换,不用重建。 */
+    fun themeMode(): ThemeMode = ThemeMode.parse(prefs.getString(THEME_MODE, ThemeMode.Dark.name))
 
     /** 外观的当前值,之后每次改动再发一次(设置页改的、任务里改的都一样)。 */
     fun themeModeChanges(): Flow<ThemeMode> = callbackFlow {
@@ -245,8 +245,37 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         prefs.edit().putString(THEME_MODE, mode.name).commit()
     }
 
-    /** 强调色(见 [ThemeAccent]),默认蓝色。和外观一样跟着 [themeAccentChanges] 当场换,不用重建。 */
-    fun themeAccent(): ThemeAccent = ThemeAccent.parse(prefs.getString(THEME_ACCENT, null))
+    /** 强调色(见 [ThemeAccent]),默认余烬橙([ThemeAccent.Ember])。和外观一样跟着 [themeAccentChanges] 当场换,不用重建。 */
+    fun themeAccent(): ThemeAccent = ThemeAccent.parse(prefs.getString(THEME_ACCENT, ThemeAccent.Ember.name))
+
+    /** 全局字号缩放倍率(长辈大字模式:1.0 标准 / 1.25 大字 / 1.45 特大字),范围 0.9f..1.55f,跟着 [velaFontScaleChanges] 实时刷新。 */
+    fun velaFontScale(): Float =
+        prefs.getFloat(VELA_FONT_SCALE, DEFAULT_VELA_FONT_SCALE)
+            .takeIf { it.isFinite() }
+            ?.coerceIn(MIN_VELA_FONT_SCALE, MAX_VELA_FONT_SCALE)
+            ?: DEFAULT_VELA_FONT_SCALE
+
+    fun setVelaFontScale(scale: Float) {
+        val clamped = (if (scale.isFinite()) scale else DEFAULT_VELA_FONT_SCALE)
+            .coerceIn(MIN_VELA_FONT_SCALE, MAX_VELA_FONT_SCALE)
+        prefs.edit().putFloat(VELA_FONT_SCALE, clamped).commit()
+    }
+
+    fun velaFontScaleChanges(): kotlinx.coroutines.flow.Flow<Float> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == VELA_FONT_SCALE) trySend(velaFontScale())
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        send(velaFontScale())
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
+
+    /** 长辈清晰慢速语音朗读模式:默认关。 */
+    fun elderClearVoice(): Boolean = prefs.getBoolean(ELDER_CLEAR_VOICE, false)
+
+    fun setElderClearVoice(enabled: Boolean) {
+        prefs.edit().putBoolean(ELDER_CLEAR_VOICE, enabled).commit()
+    }
 
     /** 强调色的当前值,之后每次改动再发一次。 */
     fun themeAccentChanges(): Flow<ThemeAccent> = callbackFlow {
@@ -560,7 +589,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
          * v5 打开界面元素压成表(重复字段首屏压成列,省 token)。
          */
         private val SPEED_UPGRADES: List<Pair<String, (SpeedFlags) -> SpeedFlags>> = listOf(
-            "speed_defaults_applied_v2" to { f -> f.copy(inlineScreen = true, batchSteps = true, adaptiveVision = true) },
+            "speed_defaults_applied_v2" to { f -> f.copy(inlineScreen = true, batchSteps = true, adaptiveVision = true, deepLinks = true) },
             "speed_defaults_applied_v3" to { f -> f.copy(replay = true) },
             "speed_defaults_applied_v4" to { f -> f.copy(lightSteps = true) },
             "speed_defaults_applied_v5" to { f -> f.copy(tablesAtBirth = true) },
@@ -593,6 +622,11 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val PERSONAL_START = "personal_start"
         private const val SPLASH_SKIP = "splash_skip"
         private const val THEME_ACCENT = "theme_accent"
+        private const val VELA_FONT_SCALE = "vela_font_scale"
+        private const val ELDER_CLEAR_VOICE = "elder_clear_voice"
+        const val DEFAULT_VELA_FONT_SCALE = 1.0f
+        const val MIN_VELA_FONT_SCALE = 0.9f
+        const val MAX_VELA_FONT_SCALE = 1.55f
         private const val SKIN_VERSION = "skin_version"
         private const val SKIN_SCRIM = "skin_scrim"
         private const val SKIN_BLUR = "skin_blur"

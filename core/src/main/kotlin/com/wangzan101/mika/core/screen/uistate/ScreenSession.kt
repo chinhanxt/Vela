@@ -107,6 +107,8 @@ internal class ScreenSession(
     fun clearLocated() { located.clear(); locatedInfo.clear(); described = false }
 
     private var accessRevision = screen.appAccess.current().revision
+    /** 真实无障碍端口都会产出窗口树([ScreenSnapshot.windows]);此类端口在写操作返回 `r.changed != null` 时已在动作内完成稳定等待。 */
+    private var hasWindowTrees = false
 
     suspend fun checkAppAccess(current: Boolean = true) {
         val state = screen.appAccess.current()
@@ -119,6 +121,7 @@ internal class ScreenSession(
             shown = null
             chain.clear()
             stale = true
+            hasWindowTrees = false
             accessRevision = state.revision
         }
         if (current) screen.checkAppAccess()
@@ -156,6 +159,7 @@ internal class ScreenSession(
         }
     }.also {
         reads++
+        if (it.windows.isNotEmpty()) hasWindowTrees = true
         if (!internal) stale = false
         lastSnapshot = it
         recentSnapshots.addLast(it)
@@ -301,7 +305,10 @@ internal class ScreenSession(
      */
     suspend fun withScreen(r: ToolExecution): ToolExecution {
         val cur = try {
-            StepTimer.settle { screen.waitStable(INLINE_SETTLE_MS) }
+            val portSettled = (hasWindowTrees && r.changed != null) || "settled" in r.content
+            if (!portSettled) {
+                StepTimer.settle { screen.waitStable(INLINE_SETTLE_MS) }
+            }
             snapshot()
             stabilizer!!.latest!!
         } catch (e: CancellationException) {
@@ -399,6 +406,7 @@ internal class ScreenSession(
         val ready = primed?.takeIf { it.first == snapshotId }?.second
         primed = null
         if (ready != null) {
+            if (ready.windows.isNotEmpty()) hasWindowTrees = true
             var frame: FrameGrid? = null
             withTimeoutOrNull(EffectTuning.PROBE_MS) { frame = grid() }
             return EffectProbe(ready, frame).also { pendingProbe = it }
@@ -406,6 +414,7 @@ internal class ScreenSession(
         var before: ScreenSnapshot? = null
         var frame: FrameGrid? = null
         withTimeoutOrNull(EffectTuning.PROBE_MS) { before = peek(); frame = grid() }
+        if (before?.windows?.isNotEmpty() == true) hasWindowTrees = true
         return EffectProbe(before, frame).also { pendingProbe = it }
     }
 

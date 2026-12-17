@@ -5,5 +5,5 @@
     <string name="phone_data_grant_sub">%1$d of %2$d data groups ready</string>
     <string name="phone_data_grant_done">All granted</string>
     <string name="phone_data_grant_missing">Not granted: %1$s</string>
-    <string name="phone_data_footer">Lets Mika read and change SMS, call log, contacts, calendar, health, files, location, usage and settings directly. The built-in helper grants the permissions once; without them Mika still works through the apps\' screens.</string>
+    <string name="phone_data_footer">Lets Vela read and change SMS, call log, contacts, calendar, health, files, location, usage and settings directly. The built-in helper grants the permissions once; without them Vela still works through the apps\' screens.</string>
 </resources>

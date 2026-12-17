@@ -71,9 +71,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -210,7 +210,7 @@ private fun ClosedPip(needsYou: Boolean, reduceMotion: Boolean, modifier: Modifi
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (needsYou) Box(Modifier.size(7.dp).alpha(breath).background(c.warnSolid, CircleShape))
+        if (needsYou) Box(Modifier.size(7.dp).graphicsLayer { alpha = breath }.background(c.warnSolid, CircleShape))
         else Icon(MikaIcons.Screens, null, Modifier.size(14.dp), tint = c.ink2)
         Text(label, style = MikaType.Hint, color = if (needsYou) c.warn else c.ink2)
     }
@@ -482,13 +482,13 @@ private fun PipWindow(
         if (pip.mode == PipMode.NeedsYou && !operate) {
             // 橙色光晕:比窗口大一圈,模糊后透出边缘(安卓 12 以下不模糊,只是一圈淡橙色)
             Box(
-                Modifier.offset((-5).dp, (-5).dp).size(w + 10.dp, h + 10.dp).alpha(breath)
+                Modifier.offset((-5).dp, (-5).dp).size(w + 10.dp, h + 10.dp).graphicsLayer { alpha = breath }
                     .blur(10.dp).background(MikaTheme.colors.warnSolid.copy(alpha = 0.55f), outer),
             )
         }
         Box(
             Modifier.testTag("pip-window").size(w, h)
-                .alpha(if (pip.mode == PipMode.Done) 0.85f else 1f)
+                .graphicsLayer { alpha = if (pip.mode == PipMode.Done) 0.85f else 1f }
                 .floatShadow(MikaTheme.colors, outer)
                 .background(MikaTheme.colors.glass, outer)
                 .border(0.5.dp, MikaTheme.colors.glassEdge, outer)
@@ -696,7 +696,7 @@ private fun PipButton(
     val tint = if (active) MikaTheme.colors.onAccent else MikaTheme.colors.ink
     Box(
         Modifier.size(size)
-            .alpha(if (enabled || loading) 1f else 0.5f)
+            .graphicsLayer { alpha = if (enabled || loading) 1f else 0.5f }
             .floatShadow(MikaTheme.colors, CircleShape).background(bg, CircleShape).clip(CircleShape)
             .combinedClickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .then(if (tag == null) Modifier else Modifier.testTag(tag)),

@@ -8,10 +8,13 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Path
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inputmethod.EditorInfo
 import com.wangzan101.mika.calls.onCallerLabelEvent
 import com.wangzan101.mika.core.screen.uistate.ScreenEvent
 import kotlinx.coroutines.channels.BufferOverflow
@@ -34,8 +37,12 @@ open class ScreenAccessibility : AccessibilityService() {
         // 不少 App 把显示结果的文字控件标成「对无障碍不重要」,不读它们就看不到结果;配置文件里已声明,
         // 这里再按运行时补一次,防止系统沿用旧的服务配置
         serviceInfo?.let { info ->
-            if (info.flags and AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS == 0) {
-                info.flags = info.flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+            var desiredFlags = info.flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                desiredFlags = desiredFlags or AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR
+            }
+            if (info.flags != desiredFlags) {
+                info.flags = desiredFlags
                 serviceInfo = info
             }
         }
@@ -62,6 +69,7 @@ open class ScreenAccessibility : AccessibilityService() {
 
     private fun clearInstance() {
         _instance.compareAndSet(this, null)
+        lastContentEventAtMap.clear()
         overlayHost?.closeAll()
         overlayHost = null
         splash?.close()
@@ -87,18 +95,26 @@ open class ScreenAccessibility : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (instance.value !== this) return
+        val eventDisplayId = if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            Display.INVALID_DISPLAY
+        } else {
+            displayOf(event)
+        }
+        if (eventDisplayId != Display.INVALID_DISPLAY && event.eventType and AndroidScreen.IGNORED_EVENTS == 0) {
+            lastContentEventAtMap[eventDisplayId] = SystemClock.uptimeMillis()
+        }
         // 只数主屏上的用户交互,不留文字等内容;回锁义务据此判断用户有没有接着用手机
-        if (event.eventType in MAIN_INTERACTIONS && displayOf(event) == Display.DEFAULT_DISPLAY) {
+        if (event.eventType in MAIN_INTERACTIONS && eventDisplayId == Display.DEFAULT_DISPLAY) {
             mainInteractions.incrementAndGet()
             // 用户在主屏上点了能开出 App 的地方(通知栏、桌面、最近任务):只有这几处开的 App 会落到焦点所在的 Mika 屏上。
             // 用户在自己的 App 里点来点去不算,不然任务这时开的 App 会被当成用户开的(挪到主屏、不静音)
-            if (event.eventType in MAIN_TAPS && event.packageName?.toString() in launchSurfaces) lastMainTapAt = android.os.SystemClock.uptimeMillis()
+            if (event.eventType in MAIN_TAPS && event.packageName?.toString() in launchSurfaces) lastMainTapAt = SystemClock.uptimeMillis()
         }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) windowChanges.tryEmit(Unit)
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             windowGeneration.incrementAndGet()
         }
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && splash != null && displayOf(event) == Display.DEFAULT_DISPLAY) splash?.onWindowState()
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && splash != null && eventDisplayId == Display.DEFAULT_DISPLAY) splash?.onWindowState()
         val app = application as? com.wangzan101.mika.MikaApp
         // Do not copy local consent fields or privately filled code events into teaching/observers.
         if (app != null && (app.appAccess.sensitiveUi && event.packageName?.toString() == app.packageName ||
@@ -108,9 +124,8 @@ open class ScreenAccessibility : AccessibilityService() {
         if (access != null && access.denial(event.packageName?.toString()) != null) return
         app?.runningCalls?.onCallerLabelEvent(this, event)
         if (app != null && app.teachReady && app.teach.wantsEvents()) {
-            val displayId = displayOf(event)
-            if (displayId != Display.INVALID_DISPLAY) {
-                com.wangzan101.mika.teach.TeachEvents.capture(event, displayId)?.let(app.teach::offer)
+            if (eventDisplayId != Display.INVALID_DISPLAY) {
+                com.wangzan101.mika.teach.TeachEvents.capture(event, eventDisplayId)?.let(app.teach::offer)
             }
         }
         if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED && notifications.subscriptionCount.value > 0) {
@@ -122,11 +137,10 @@ open class ScreenAccessibility : AccessibilityService() {
         }
         // 没人订阅就不复制、不查屏号,事件很密
         if (events.subscriptionCount.value == 0) return
-        val displayId = displayOf(event)
-        if (displayId == Display.INVALID_DISPLAY) return
+        if (eventDisplayId == Display.INVALID_DISPLAY) return
         // API 33 以下系统会在回调返回后回收事件对象,订阅方异步读取前先复制一份
         val copy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) AccessibilityEvent(event) else @Suppress("DEPRECATION") AccessibilityEvent.obtain(event)
-        events.tryEmit(DisplayEvent(displayId, copy))
+        events.tryEmit(DisplayEvent(eventDisplayId, copy))
     }
 
     override fun onInterrupt() = Unit
@@ -245,6 +259,96 @@ open class ScreenAccessibility : AccessibilityService() {
     /** 窗口变了的信号(见 [windowChanges]);通道跨服务实例保留。 */
     fun windowChanges(): Flow<Unit> = windowChanges
 
+    fun lastContentEventAt(displayId: Int): Long = Companion.lastContentEventAt(displayId)
+
+    fun quietForMs(displayId: Int): Long = Companion.quietForMs(displayId)
+
+    /**
+     * 通过 API 33+ 无障碍输入法通道直接向当前焦点输入框提交 UTF-8 文本(含越南语声调与组合字符),
+     * 无需经过剪贴板或 ASCII `input text`。当前没有活动输入连接或包名不匹配时返回 false。
+     */
+    fun commitUnicodeText(
+        text: String,
+        replaceExisting: Boolean = true,
+        expectedPackage: String? = null,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val service = instance.value ?: return false
+        return runCatching {
+            val im = service.inputMethod ?: return false
+            if (expectedPackage != null) {
+                val editorPkg = im.currentInputEditorInfo?.packageName
+                if (!editorPkg.isNullOrEmpty() && editorPkg != expectedPackage) return false
+            }
+            val ic = im.currentInputConnection ?: return false
+            if (replaceExisting) {
+                ic.performContextMenuAction(android.R.id.selectAll)
+                val surrounding = ic.getSurroundingText(10_000, 10_000, 0)
+                if (surrounding != null) {
+                    val totalLen = surrounding.text.length
+                    if (totalLen > 0) {
+                        val selStart = surrounding.selectionStart
+                        val selEnd = surrounding.selectionEnd
+                        val beforeSel = if (selStart >= 0) selStart else totalLen
+                        val afterSel = if (selEnd >= 0) (totalLen - selEnd).coerceAtLeast(0) else 0
+                        if (beforeSel > 0 || afterSel > 0) {
+                            ic.deleteSurroundingText(beforeSel, afterSel)
+                        }
+                    }
+                }
+            }
+            ic.commitText(text, 1, null)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** 通过 API 33+ 无障碍输入法通道向当前输入连接发送编辑动作或按键(供无助手降级模式使用)。 */
+    internal fun sendImeKey(keyCode: Int, expectedPackage: String? = null): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val service = instance.value ?: return false
+        return runCatching {
+            val im = service.inputMethod ?: return false
+            val editorInfo = im.currentInputEditorInfo
+            if (expectedPackage != null) {
+                val editorPkg = editorInfo?.packageName
+                if (!editorPkg.isNullOrEmpty() && editorPkg != expectedPackage) return false
+            }
+            val ic = im.currentInputConnection ?: return false
+            when (keyCode) {
+                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    val action = (editorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+                    if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                        ic.performEditorAction(action)
+                    } else {
+                        val now = SystemClock.uptimeMillis()
+                        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+                        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+                    }
+                }
+                KeyEvent.KEYCODE_DEL -> {
+                    val surrounding = ic.getSurroundingText(1, 0, 0)
+                    if (surrounding != null && (surrounding.selectionEnd > surrounding.selectionStart || surrounding.text.isNotEmpty())) {
+                        if (surrounding.selectionEnd > surrounding.selectionStart) {
+                            ic.commitText("", 1, null)
+                        } else {
+                            ic.deleteSurroundingText(1, 0)
+                        }
+                    } else {
+                        val now = SystemClock.uptimeMillis()
+                        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+                        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+                    }
+                }
+                else -> {
+                    val now = SystemClock.uptimeMillis()
+                    ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+                    ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+                }
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     /**
      * 事件所在的屏。API 33 起事件自带屏号;更早的系统按事件的窗口号去各屏窗口里找,
      * 找不到(如没有窗口号的通知类事件)就丢弃。
@@ -306,6 +410,17 @@ open class ScreenAccessibility : AccessibilityService() {
         /** 用户最近一次在主屏上点通知栏、桌面或最近任务的时刻(uptime 毫秒);没点过为 0。 */
         @Volatile var lastMainTapAt = 0L
             private set
+
+        private val lastContentEventAtMap = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+
+        /** 指定屏最近一次非忽略界面内容事件的时刻(uptime 毫秒);未见过为 0。 */
+        fun lastContentEventAt(displayId: Int): Long = lastContentEventAtMap[displayId] ?: 0L
+
+        /** 指定屏距最近一次界面内容事件已安静了多久(毫秒);从未收到过该屏事件时返回 [Long.MAX_VALUE]。 */
+        fun quietForMs(displayId: Int): Long {
+            val last = lastContentEventAtMap[displayId] ?: return Long.MAX_VALUE
+            return (SystemClock.uptimeMillis() - last).coerceAtLeast(0L)
+        }
         private val notifications = MutableSharedFlow<ScreenEvent>(
             extraBufferCapacity = EVENT_BUFFER,
             onBufferOverflow = BufferOverflow.DROP_OLDEST,

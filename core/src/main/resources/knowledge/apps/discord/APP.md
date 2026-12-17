@@ -4,7 +4,7 @@ display: Discord
 packages: ["com.discord"]
 aliases: ["Discord", "discord", "DC", "开黑"]
 open: Discord
-description: 社群与语音文字聊天:服务器、频道、私信与好友
+description: Cộng đồng chat: máy chủ, kênh, tin nhắn riêng
 ---
 ## 是什么
 Discord 是社群通讯 App,包名 `com.discord`。内容按服务器(Guild)和频道(Channel)组织,也支持私信(DM)和语音通话。

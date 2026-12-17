@@ -50,10 +50,10 @@ class AppPacing(
         val idleScroll: Boolean = false,
     ) {
         companion object {
-            /** 限制浏览快慢的 App(和「像人」时所有 App):停得更久,按字数读,停留里轻轻滚几下。 */
+            /** 限制浏览快慢的 App(和「像人」时所有 App):保留自然阅读节奏但把单屏停留封顶在快速响应区间内。 */
             val CAREFUL = Limits(
-                sameScreenMs = 900L..2_200L, newScreenMs = 2_500L..5_000L, readMsPerChar = 15L, maxReadMs = 8_000L,
-                pauseChance = 0.1, pauseMs = 2_000L..5_000L, maxDwellMs = 15_000L, idleScroll = true,
+                sameScreenMs = 450L..900L, newScreenMs = 2_800L..3_400L, readMsPerChar = 5L, maxReadMs = 1_200L,
+                pauseChance = 0.05, pauseMs = 400L..800L, maxDwellMs = 4_800L, idleScroll = true,
             )
         }
     }

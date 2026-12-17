@@ -106,4 +106,22 @@ class AppCandidatesTest {
         val line = AppCandidates.line(AppCandidates.resolve("用计算器算一下", phone, system))!!
         assertTrue(line, line.endsWith("计算器 (com.hihonor.calculator, calculator)"))
     }
+
+    @Test fun vietnameseDiacriticWordBoundariesAndAppKinds() = runTest {
+        val vnPhone = listOf(
+            "com.android.settings" to "Cài đặt",
+            "com.sec.android.app.popupcalculator" to "Máy tính",
+            "com.samsung.android.calendar" to "Lịch",
+            "com.sec.android.app.clockpackage" to "Đồng hồ",
+            "xyz.be.customer" to "Be",
+            "com.gsm.customer" to "Xanh SM",
+        )
+        // "cài đặt báo thức" 说的是闹钟种类,不把泛词 "Cài đặt"(系统设置)当成点名的 App
+        assertEquals(listOf("com.sec.android.app.clockpackage"), AppCandidates.resolve("cài đặt báo thức 7 giờ sáng", vnPhone, null).map { it.pkg })
+        // 越南语声调边界: "Be" 不误命中 "bến" / "bếp",也支持 NFD 组合音标输入
+        assertEquals(emptyList<String>(), AppCandidates.resolve("đi ra bến xe hoặc vào bếp", vnPhone, null).map { it.pkg })
+        assertEquals(emptyList<String>(), AppCandidates.resolve("đi ra be\u0302\u0301n xe", vnPhone, null).map { it.pkg })
+        assertEquals(listOf("xyz.be.customer", "com.gsm.customer"), AppCandidates.resolve("so sánh giá Be và Xanh SM", vnPhone, null).map { it.pkg })
+        assertEquals(listOf("com.sec.android.app.popupcalculator"), AppCandidates.resolve("mở máy tính tính tiền", vnPhone, null).map { it.pkg })
+    }
 }

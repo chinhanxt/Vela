@@ -120,4 +120,19 @@ class CommandSteerTest {
         assertTrue(both, Feedback["system_command.use_key"] in both && Feedback["system_command.failed_again"] in both)
         assertFalse(Feedback["system_command.use_type"] in both)
     }
+
+    @Test fun nonAsciiInputTextIsRefusedImmediatelyAndSteeredToTypeText() = runTest {
+        assertEquals(CommandSteer.Purpose.NonAsciiType, CommandSteer.purpose("input -d 7 text 'Xin chào Việt Nam'"))
+        assertEquals(CommandSteer.Purpose.NonAsciiType, CommandSteer.purpose("input text phở"))
+        assertEquals(CommandSteer.Purpose.Type, CommandSteer.purpose("echo 'Xin chào' && input -d 7 text ascii_only"))
+        assertTrue(CommandSteer.refuses(CommandSteer.Purpose.NonAsciiType, steered = false))
+
+        val screen = Counting()
+        val d = toolDispatcher(screen)
+        val r = d.run("input -d 7 text \"Nguyễn Văn Đồng\"")
+        assertFalse(r.ok())
+        assertEquals("use_phone_tool", r.error())
+        assertTrue(r.hint().orEmpty().contains(Feedback["system_command.use_type"]))
+        assertTrue(screen.ran.isEmpty())
+    }
 }

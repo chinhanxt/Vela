@@ -18,6 +18,7 @@ internal object ClickFallback {
     private val CONFIRM_WORDS = setOf(
         "确认", "确定", "完成", "好", "好的", "允许", "同意",
         "ok", "okay", "confirm", "done", "yes", "allow", "agree",
+        "xácnhận", "đồngý", "xong", "chophép", "chấpnhận", "có",
     )
     private val OUTWARD_ID_WORDS = setOf(
         "send", "submit", "pay", "payment", "checkout", "order",
@@ -33,6 +34,15 @@ internal object ClickFallback {
         "follow", "following", "unfollow", "like", "liked", "favorite", "favourite",
         "subscribe", "subscribed", "mute", "muted",
     )
+    private val STATEFUL_VI = setOf(
+        "theo dõi", "đang theo dõi", "đã theo dõi", "bỏ theo dõi",
+        "thích", "đã thích", "bỏ thích", "yêu thích",
+        "lưu", "đã lưu", "bỏ lưu",
+        "đăng ký", "đã đăng ký", "hủy đăng ký", "huỷ đăng ký",
+        "tắt tiếng", "bật tiếng", "im lặng",
+        "nghe máy", "trả lời", "từ chối", "kết thúc", "gọi",
+    )
+    private val COUNT_SUFFIX = Regex("\\s*[(\\[]?[\\d.,kKmM]+\\+?[)\\]]?$")
     private val ID_SPLIT = Regex("(?=[A-Z])|[/_\\-.:]+")
 
     /** 包含一点的可点候选:[item] 调用方对象,[left]/[top]/[right]/[bottom] 为裁剪到屏幕内的像素边界。 */
@@ -72,6 +82,8 @@ internal object ClickFallback {
             val norm = Hant.fold(trimmed).filterNot(Char::isWhitespace).lowercase().trimEnd { !it.isLetterOrDigit() }
             if (norm in CONFIRM_WORDS) return true
             if (STATEFUL_CJK.any { it in norm } || norm in STATEFUL_EN) return true
+            val viNorm = trimmed.lowercase().replace(Regex("\\s+"), " ").replace(COUNT_SUFFIX, "").trimEnd { !it.isLetterOrDigit() }
+            if (viNorm in STATEFUL_VI) return true
         }
         if (!resourceId.isNullOrBlank()) {
             val tail = resourceId.substringAfterLast('/')

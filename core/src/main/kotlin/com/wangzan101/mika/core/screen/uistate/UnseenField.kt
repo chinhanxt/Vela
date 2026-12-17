@@ -1,6 +1,7 @@
 package com.wangzan101.mika.core.screen.uistate
 
 import com.wangzan101.mika.core.prompt.Feedback
+import java.text.Normalizer
 
 /**
  * 往树里看不到的输入框里打字(App 自己画界面,树里没有输入框,但它可能拿着焦点):
@@ -69,7 +70,18 @@ object UnseenField {
     private fun joined(lines: List<VisibleTextLine>): String =
         lines.sortedWith(compareBy({ it.bounds.getOrElse(1) { 0 } }, { it.bounds.getOrElse(0) { 0 } })).joinToString("") { key(it.text) }
 
-    private fun key(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
+    /** 小写并折叠越南语声调/横杠 d (`đ -> d` + NFD 去组合音标),避免 OCR 漏认声调时把已打进框的越南语误判成未输入。 */
+    internal fun key(s: String): String {
+        val folded = s.lowercase().replace('đ', 'd')
+        val decomposed = Normalizer.normalize(folded, Normalizer.Form.NFD)
+        return buildString(decomposed.length) {
+            for (c in decomposed) {
+                if (Character.getType(c) != Character.NON_SPACING_MARK.toInt() && c.isLetterOrDigit()) {
+                    append(c)
+                }
+            }
+        }
+    }
 
     private fun count(hay: String, needle: String): Int {
         var n = 0; var i = hay.indexOf(needle)

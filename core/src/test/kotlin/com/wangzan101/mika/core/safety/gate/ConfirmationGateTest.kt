@@ -234,5 +234,22 @@ class ConfirmationGateTest {
         assertEquals(Permit.Allowed, approved(order("88")).permits(Irreversible(IrrevAction.order, "提交订单"), p, 2))
         assertTrue(approved(order("10")).permits(Irreversible(IrrevAction.order, "提交订单"), p, 2) is Permit.Mismatch)
     }
+
+    @Test fun vietnameseDongDotThousandsAndTotalLabelsMatch() {
+        val shopeePage = page(
+            at("Giảm 15.000₫", 0, 820, 450, 880),
+            at("Tổng thanh toán: 185.000₫", 0, 900, 620, 960),
+            at("Đặt hàng", 700, 900, 999, 960),
+        )
+        assertEquals(Permit.Allowed, approved(order("185.000₫")).permits(Irreversible(IrrevAction.order, "Đặt hàng"), shopeePage, 2))
+        assertEquals(Permit.Allowed, approved(order("185000")).permits(Irreversible(IrrevAction.order, "Đặt hàng"), shopeePage, 2))
+        assertTrue(approved(order("15.000₫")).permits(Irreversible(IrrevAction.order, "Đặt hàng"), shopeePage, 2) is Permit.Mismatch)
+
+        val vndPage = page(
+            at("Thành tiền 1.250.000 VNĐ", 0, 900, 650, 960),
+            at("Mua ngay", 700, 900, 999, 960),
+        )
+        assertEquals(Permit.Allowed, approved(order("1.250.000 VNĐ")).permits(Irreversible(IrrevAction.order, "Mua ngay"), vndPage, 2))
+    }
 }
 

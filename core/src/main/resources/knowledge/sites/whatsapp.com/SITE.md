@@ -6,7 +6,7 @@ aliases: ["WhatsApp", "Whats App", "whatsapp", "WA"]
 apps: ["whatsapp"]
 open: whatsapp.com
 mode: desktop
-description: 即时通讯,网页版可读会话和历史、发消息,需手机扫码关联
+description: Đọc và gửi tin trên web, cần quét QR để liên kết
 ---
 ## 是什么
 全球通用的即时通讯服务。网页版 `web.whatsapp.com` 与手机、桌面端共用同一账号。

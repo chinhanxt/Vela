@@ -1,11 +1,11 @@
 ---
 name: android-settings
-display: Android 设置
+display: Cài đặt Android
 packages: ["com.android.settings"]
-aliases: ["系统设置", "手机设置", "Android Settings", "Settings", "设置"]
+aliases: ["Cài đặt", "Cài đặt Android", "Cài đặt hệ thống", "Android Settings", "Settings", "系统设置", "手机设置", "设置"]
 sites: []
-open: 设置
-description: 安卓系统设置,管理网络、显示、权限、账号和系统信息
+open: Cài đặt
+description: Cài đặt hệ thống: mạng, màn hình, quyền, tài khoản
 ---
 ## 是什么
 安卓系统自带的设置,包名 `com.android.settings`。

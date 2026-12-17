@@ -12,13 +12,13 @@
     <string name="routes_import_pick_file">Pick file</string>
     <string name="routes_import_read_failed">Couldn’t read this file</string>
     <string name="routes_import_clipboard_empty">The clipboard has no text</string>
-    <string name="routes_import_not_route">This isn’t a route shared from Mika. Paste the whole shared text, or pick the shared file.</string>
-    <string name="routes_import_unsupported">This route comes from a different version of Mika that this version can’t read. Update Mika and try again.</string>
+    <string name="routes_import_not_route">This isn’t a route shared from Vela. Paste the whole shared text, or pick the shared file.</string>
+    <string name="routes_import_unsupported">This route comes from a different version of Vela that this version can’t read. Update Vela and try again.</string>
     <string name="routes_import_invalid">This route is incomplete or was changed, so it can’t be imported:\n%1$s</string>
     <string name="routes_import_add">Add this route</string>
     <string name="routes_import_phrase">When it’s used</string>
     <string name="routes_import_apps">Apps involved</string>
-    <string name="routes_import_privacy">A route only records which app and what to tap. Once added, Mika follows it when you ask for the same thing, still checking the screen at every step.</string>
+    <string name="routes_import_privacy">A route only records which app and what to tap. Once added, Vela follows it when you ask for the same thing, still checking the screen at every step.</string>
     <string name="routes_import_duplicate_title">You already have this route</string>
     <string name="routes_import_duplicate_body">“%1$s” is already in your routes. Replace it, or save a copy?</string>
     <string name="routes_import_overwrite">Replace</string>

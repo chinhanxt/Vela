@@ -143,7 +143,7 @@ fun ChatDrawer(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             MikaLogo(32.dp, corner = 9.dp)
-            Text("Mika", Modifier.weight(1f), style = MikaType.Title.copy(fontWeight = WordmarkWeight), color = c.ink)
+            Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MikaType.Title.copy(fontWeight = WordmarkWeight), color = c.ink)
             // 新对话放在标题右边;搜索、多选、归档时收起
             if (!searchActive && !selecting && !archivedView) NewConversationButton(onNew)
             // 多选从长按菜单进;进去以后这里换成「取消」,返回键同样能退出
@@ -194,25 +194,25 @@ fun ChatDrawer(
                 }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f).lazyListScrollbar(list), state = list) {
                     if (searchActive) {
-                        item("h-search") { SectionLabel(stringResource(R.string.drawer_search_results)) }
+                        item(key = "h-search", contentType = "section-label") { SectionLabel(stringResource(R.string.drawer_search_results)) }
                         // 扫正文期间一直提示;标题命中已经列出来时也提示,表示结果还会补全
-                        if (search?.searching != false) item("searching") { SearchHint(stringResource(R.string.drawer_searching)) }
-                        items(search?.hits.orEmpty(), key = { "s-${it.id}" }) {
+                        if (search?.searching != false) item(key = "searching", contentType = "search-hint") { SearchHint(stringResource(R.string.drawer_searching)) }
+                        items(search?.hits.orEmpty(), key = { "s-${it.id}" }, contentType = { "conversation" }) {
                             // 「只看已归档」时每一行都是归档的,不用再标;其余筛选用归档小图标把收起来的对话标出来
                             ConversationEntry(it, onOpen, onActions, terms, showArchivedMark = searchFilter != SearchArchiveFilter.Archived, showProjectMark = true)
                         }
                         if (search != null && !search.searching && search.hits.isEmpty()) {
-                            item("search-empty") { SearchEmpty(query) }
+                            item(key = "search-empty", contentType = "search-empty") { SearchEmpty(query) }
                         }
                         if (search?.truncated == true) {
-                            item("search-more") { SearchHint(stringResource(R.string.drawer_search_truncated, ConversationSearch.MAX_HITS)) }
+                            item(key = "search-more", contentType = "search-hint") { SearchHint(stringResource(R.string.drawer_search_truncated, ConversationSearch.MAX_HITS)) }
                         }
                     } else if (archivedView) {
-                        item("h-archive") { ArchiveHeader(archived.size, onExitArchive) }
-                        if (archived.isEmpty()) item("archive-empty") { ArchiveEmpty() }
+                        item(key = "h-archive", contentType = "archive-header") { ArchiveHeader(archived.size, onExitArchive) }
+                        if (archived.isEmpty()) item(key = "archive-empty", contentType = "archive-empty") { ArchiveEmpty() }
                         archiveGrouping.forEach { group ->
-                            item("h-archive-${group.period.name}") { SectionLabel(archivePeriodLabel(group.period)) }
-                            items(group.rows, key = { "a-${it.id}" }) {
+                            item(key = "h-archive-${group.period.name}", contentType = "section-label") { SectionLabel(archivePeriodLabel(group.period)) }
+                            items(group.rows, key = { "a-${it.id}" }, contentType = { "conversation" }) {
                                 ConversationEntry(
                                     it, onOpen, onActions, showArchivedMark = false, showProjectMark = true,
                                     selecting = selecting, selected = it.id in selected, onToggleSelect = onToggleSelect,
@@ -222,16 +222,16 @@ fun ChatDrawer(
                     } else {
                         if (sections.running.isNotEmpty()) {
                             // 「进行中」这一段的右边进「后台屏」页:看每个在跑的任务正在用哪个 App、实时画面
-                            item("h-running") { RunningLabel(onScreens) }
-                            items(sections.running, key = { "r-${it.id}" }) {
+                            item(key = "h-running", contentType = "running-header") { RunningLabel(onScreens) }
+                            items(sections.running, key = { "r-${it.id}" }, contentType = { "conversation" }) {
                                 ConversationEntry(it, onOpen, onActions, selecting = selecting, selected = it.id in selected, onToggleSelect = onToggleSelect, showProjectMark = true)
                             }
                         }
                         if (showProjectsSection) {
-                            item("h-projects") { ProjectsHeader(onNewProject = onNewProject) }
+                            item(key = "h-projects", contentType = "projects-header") { ProjectsHeader(onNewProject = onNewProject) }
                             sections.projects.forEach { group ->
                                 val collapsed = group.project.id in collapsedProjects
-                                item("proj-h-${group.project.id}") {
+                                item(key = "proj-h-${group.project.id}", contentType = "project-group-header") {
                                     ProjectGroupHeader(
                                         project = group.project,
                                         count = group.rows.size,
@@ -243,7 +243,7 @@ fun ChatDrawer(
                                 }
                                 if (!collapsed) {
                                     if (group.rows.isEmpty()) {
-                                        item("proj-empty-${group.project.id}") {
+                                        item(key = "proj-empty-${group.project.id}", contentType = "project-empty") {
                                             Text(
                                                 stringResource(R.string.drawer_project_empty),
                                                 Modifier.padding(start = 36.dp, end = 20.dp, top = 2.dp, bottom = 6.dp),
@@ -251,7 +251,7 @@ fun ChatDrawer(
                                             )
                                         }
                                     } else {
-                                        items(group.rows, key = { "proj-${group.project.id}-${it.id}" }) {
+                                        items(group.rows, key = { "proj-${group.project.id}-${it.id}" }, contentType = { "conversation" }) {
                                             ConversationEntry(
                                                 it, onOpen, onActions, selecting = selecting, selected = it.id in selected,
                                                 onToggleSelect = onToggleSelect,
@@ -262,8 +262,8 @@ fun ChatDrawer(
                             }
                         }
                         if (sections.pinned.isNotEmpty()) {
-                            item("h-pinned") { SectionLabel(stringResource(R.string.drawer_pinned)) }
-                            items(sections.pinned, key = { "p-${it.id}" }) {
+                            item(key = "h-pinned", contentType = "section-label") { SectionLabel(stringResource(R.string.drawer_pinned)) }
+                            items(sections.pinned, key = { "p-${it.id}" }, contentType = { "conversation" }) {
                                 ConversationEntry(
                                     it, onOpen, onActions, selecting = selecting, selected = it.id in selected,
                                     onToggleSelect = onToggleSelect,
@@ -271,8 +271,8 @@ fun ChatDrawer(
                             }
                         }
                         if (sections.recent.isNotEmpty()) {
-                            item("h-recent") { SectionLabel(stringResource(R.string.drawer_recent)) }
-                            items(sections.recent, key = { "c-${it.id}" }) {
+                            item(key = "h-recent", contentType = "section-label") { SectionLabel(stringResource(R.string.drawer_recent)) }
+                            items(sections.recent, key = { "c-${it.id}" }, contentType = { "conversation" }) {
                                 ConversationEntry(
                                     it, onOpen, onActions, selecting = selecting, selected = it.id in selected,
                                     onToggleSelect = onToggleSelect,
@@ -281,9 +281,9 @@ fun ChatDrawer(
                         }
                     }
                     if (!searchActive && !selecting && !archivedView && archived.isNotEmpty()) {
-                        item("archive-entry") { ArchiveEntry(archived.size, onOpenArchive) }
+                        item(key = "archive-entry", contentType = "archive-entry") { ArchiveEntry(archived.size, onOpenArchive) }
                     }
-                    item(DRAWER_END_KEY) { Box(Modifier.height(12.dp)) }
+                    item(key = DRAWER_END_KEY, contentType = "spacer") { Box(Modifier.height(12.dp)) }
                 }
             }
         } else {

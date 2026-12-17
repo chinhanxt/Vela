@@ -4,7 +4,7 @@ display: X
 packages: ["com.twitter.android"]
 aliases: ["X", "Twitter", "推特", "twitter", "小蓝鸟"]
 open: X
-description: 社交平台:帖子、趋势与私信
+description: Mạng xã hội: bài đăng, xu hướng, tin nhắn
 ---
 ## 是什么
 X 是社交平台,包名 `com.twitter.android`。内容按帖子组织,可以关注账号、发帖、转帖、私信,也有 Grok 对话。网页版是 x.com。

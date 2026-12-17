@@ -101,6 +101,9 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     /** 手机能力的服务:内置助手、共用的 shell 连接、配对、「去设置」提示。 */
     override val phone: PhoneServices by lazy { PhoneServices(this) }
 
+    /** System 1 本地快速反射与意图分流协调器。 */
+    val reflex: com.wangzan101.mika.reflex.ReflexCoordinator by lazy { com.wangzan101.mika.reflex.ReflexCoordinator(this) }
+
     /** 网页标签的 DevTools 会话入口:整个进程一份;连不上时经内置助手代连。 */
     override val webDevtools: WebDevtools by lazy { WebDevtools(phone.hub::openDevtoolsSocket) }
 
@@ -704,8 +707,15 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             onTeachingBlocked = {
                 android.widget.Toast.makeText(app, tr(R.string.teach_blocked_task), android.widget.Toast.LENGTH_LONG).show()
             },
-            voiceReady = voiceSettings.state.map { it.enabled && it.choice != null }
-                .stateIn(scope, SharingStarted.Eagerly, voiceSettings.state.value.enabled && voiceSettings.state.value.choice != null),
+            voiceReady = voiceSettings.state.map {
+                it.enabled && (it.choice != null || com.wangzan101.mika.voice.model.VoiceModelEnvironment.get(app).tts.migrated)
+            }.stateIn(
+                scope,
+                SharingStarted.Eagerly,
+                voiceSettings.state.value.let {
+                    it.enabled && (it.choice != null || com.wangzan101.mika.voice.model.VoiceModelEnvironment.get(app).tts.migrated)
+                },
+            ),
             autoRead = voiceSettings.state.map { it.enabled && it.autoRead }
                 .stateIn(scope, SharingStarted.Eagerly, voiceSettings.state.value.let { it.enabled && it.autoRead }),
             voicePlayback = voicePlayer.state,
@@ -727,12 +737,18 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
                     com.wangzan101.mika.frontdesk.deskModel(app,
                         com.wangzan101.mika.core.model.ModelSession.of(id), mainOverride,
                         conversations.runReasoningEffort(id))?.let { model ->
+                        val basePrompt = com.wangzan101.mika.core.frontdesk.DeskPrompt.user(
+                            spoken = false, persona = com.wangzan101.mika.frontdesk.deskPersona(app),
+                            toolIndex = com.wangzan101.mika.core.assembly.DeskToolIndex.text,
+                        )
+                        val systemPrompt = if (AppLanguage.resolved(app) == AppLanguage.Vietnamese) {
+                            basePrompt + "\n\n" + VIETNAMESE_DESK_DIRECTIVE
+                        } else {
+                            basePrompt
+                        }
                         com.wangzan101.mika.core.frontdesk.LlmBrain(
                             model,
-                            com.wangzan101.mika.core.frontdesk.DeskPrompt.user(
-                                spoken = false, persona = com.wangzan101.mika.frontdesk.deskPersona(app),
-                                toolIndex = com.wangzan101.mika.core.assembly.DeskToolIndex.text,
-                            ),
+                            systemPrompt,
                             com.wangzan101.mika.core.frontdesk.DeskTools.specs(com.wangzan101.mika.core.frontdesk.DeskToolSet.User)
                                 .map(com.wangzan101.mika.core.frontdesk.LlmBrain::toolSpec),
                             background = desks.background(id),
@@ -768,6 +784,9 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
 
     override fun onCreate() {
         super.onCreate()
+        DeskRegistry.appInstance = this
+        AppLanguage.ensureDefaultVietnamese(this)
+        com.wangzan101.mika.core.learn.knowledge.KnowledgeIndex.run { hidden = NOT_FOR_VIETNAM }
         // 冷启动度量:主线程上每一步的耗时,走完记进诊断信息(见 StartupTimer)
         val t = com.wangzan101.mika.diag.StartupTimer()
         // 最先装上:之后的启动工作出错也有记录;顺带补记系统记下的上次退出(ANR、native 崩溃、低内存),数一下是不是连着崩
@@ -839,13 +858,21 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         }
         // 上次异常退出时留下的改动(App 被静音)在这里恢复
         scope.launch { taskRecovery.recover() }
-        // 上次进程被杀时没结束的运行:现在就标为中断并告知,不等任务服务起来
-        if (!quit) t.step("run recovery") { runRecovery.recover() }.let { if (it.isNotEmpty()) MikaLog.w("MikaTask", "${it.size} runs interrupted by process restart") }
+        // 上次进程被杀时没结束的运行:在主线程同步标为中断并告知,避免与紧随其后的 TaskService 竞态
+        if (!quit) t.step("run recovery") {
+            runCatching {
+                val interrupted = runRecovery.recover()
+                if (interrupted.isNotEmpty()) MikaLog.w("MikaTask", "${interrupted.size} runs interrupted by process restart")
+            }.onFailure { MikaLog.w("MikaTask", "Could not recover interrupted runs", it) }
+        }
+        val startupIo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         // 用户已绑定并打开微信渠道时恢复监听；完全退出期间由各运行入口统一拒绝补起
         // 短时间里连着崩:先不自动拉起渠道和主动能力(它们常是被拉起后又崩的那一环);用户亲手打开 Mika 时再补上(见 [resumeSkippedAutoStart])
         if (com.wangzan101.mika.diag.CrashGuard.crashLoop) skippedAutoStart = true
         else {
-            t.step("channels") { channels.ensureRunning() }
+            startupIo.launch {
+                runCatching { channels.ensureRunning() }.onFailure { MikaLog.w("MikaChannel", "Could not start channels", it) }
+            }
             if (flags.proactive()) t.step("proactive") { proactive.start(paused = quit) }
         }
         // 小应用的通知数据来源开着时启用监听、请系统绑上(不看主动能力);退出期间不绑,重新打开时再对一遍
@@ -878,7 +905,11 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         // 更新已经装上后,关于页下好的安装包
         scope.launch(Dispatchers.IO) { runCatching { apkUpdater.dropInstalled() } }
         // 运行环境没准备好(首次启动、Mika 升级后)就在后台准备,不联网、对用户不可见
-        if (!quit) t.step("runtime preparer") { RuntimePreparer.ensure(this) }
+        if (!quit) {
+            startupIo.launch {
+                runCatching { RuntimePreparer.ensure(this@MikaApp) }.onFailure { MikaLog.w("MikaSandbox", "Could not prepare runtime", it) }
+            }
+        }
         // 导入的技能的文件跟打包的脚本一起同步进沙箱
         SkillsSync.imported = { memory.skills().importedFiles() }
         // 沙箱就绪(启动时已就绪,或刚装好)就把技能目录核对一次:App 更新带来的脚本马上能用
@@ -923,6 +954,10 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             )
         }
         environment.migrateLegacy(source)
+        runCatching { com.wangzan101.mika.voice.seedVietnameseVoice(environment, voiceSettings, scope) }
+            .onFailure { MikaLog.w("MikaVoice", "could not seed Vietnamese voice", it) }
+        runCatching { com.wangzan101.mika.settings.VietnameseModelSeed.seedIfEmpty(this, providers, scope) }
+            .onFailure { MikaLog.w("MikaModel", "could not seed Vietnamese model", it) }
     }
 
     /** 这次进程起来时因为连着崩跳过了自动拉起;用户亲手打开 Mika 后由 [resumeSkippedAutoStart] 补上。 */
@@ -959,3 +994,7 @@ private const val VIDEO_PLAY_DIR = "videoplay"
 
 /** 环形日志多久落一次盘。 */
 private const val LOG_FLUSH_MS = 5 * 60_000L
+
+/** 越南语前台响应语音与可读性补充指令（静态尾部，保持前缀提示词缓存命中）。 */
+private const val VIETNAMESE_DESK_DIRECTIVE =
+    "Khi trả lời bằng tiếng Việt: diễn đạt tự nhiên, ấm áp, ngắn gọn, đi thẳng vào trọng tâm để đọc giọng nói rõ ràng cho người Việt và người lớn tuổi; viết số tiền, giờ giấc dễ đọc, không dùng dấu gạch ngang dài hay thuật ngữ khó hiểu khi không cần thiết."

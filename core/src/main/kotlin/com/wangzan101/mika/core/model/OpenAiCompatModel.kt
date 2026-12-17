@@ -419,6 +419,7 @@ private class OpenAiStream(
     private var done = false
     private var chunks = 0
     private var refused = false
+    private var mayHaveMarkup = false
 
     fun accept(data: String): Boolean {
         if (data == "[DONE]") { done = true; return true }
@@ -466,8 +467,18 @@ private class OpenAiStream(
     private fun appendVisible(t: String) {
         if (t.isEmpty()) return
         visible.append(t)
+        if (!mayHaveMarkup) {
+            for (i in 0 until t.length) {
+                val c = t[i]
+                if (c == '<' || c == '[' || c == '\uFF5C') {
+                    mayHaveMarkup = true
+                    break
+                }
+            }
+        }
         // 预览也先剥一遍:模型把工具调用标记吐进正文时,别让用户看着乱码流过去
-        onText(LeakedToolMarkup.stripMarkup(visible.toString()))
+        val text = visible.toString()
+        onText(if (mayHaveMarkup) LeakedToolMarkup.stripMarkup(text) else text)
     }
 
     fun finish(): ModelReply {

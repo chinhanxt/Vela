@@ -49,16 +49,16 @@ internal enum class UpdateGlassMaterial(
     val darkBackdrop: Color,
     val scrim: Float = 0f,
 ) {
-    Capsule(207, 48, 40, 4, 0.42f, 20, 1.35f, 0.18f, 1.45f, 1.08f, 0.30f, Color(0xFF172C29)),
-    Confirmation(236, 178, 35, 12, 0.55f, 31, 1.40f, 0.17f, 1.40f, 1.06f, 0.35f, Color(0xFF202D35), 0.28f),
+    Capsule(207, 48, 40, 4, 0.42f, 20, 1.35f, 0.18f, 1.45f, 1.08f, 0.30f, Color(0xFF1A1D22)),
+    Confirmation(236, 178, 35, 12, 0.55f, 31, 1.40f, 0.17f, 1.40f, 1.06f, 0.35f, Color(0xFF1A1D22), 0.28f),
 }
 
 internal val UpdateGlassInk: Color
     @Composable get() = if (MikaTheme.colors.isDark) Color.White.copy(alpha = 0.94f) else MikaTheme.colors.ink
 internal val UpdateGlassSecondaryInk: Color
-    @Composable get() = if (MikaTheme.colors.isDark) Color(0xFFEBEBF5).copy(alpha = 0.62f) else MikaTheme.colors.ink2
-internal val UpdateGlassScrim = Color(0xFF16221B)
-private val NightTint = Color(0xFF0C1028)
+    @Composable get() = if (MikaTheme.colors.isDark) Color(0xFFD6DAE2).copy(alpha = 0.76f) else MikaTheme.colors.ink2
+internal val UpdateGlassScrim = Color(0xFF111316)
+private val NightTint = Color(0xFF1A1D22)
 
 @Composable
 internal fun UpdateGlassSurface(
@@ -72,6 +72,9 @@ internal fun UpdateGlassSurface(
     val tint = if (dark) NightTint else Color.White
     val shape = RoundedCornerShape(material.radius.dp)
     var origin by remember { mutableStateOf(Offset.Zero) }
+    val glassShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createGlassRuntimeShader() else null
+    }
     Box(
         modifier.shadow(20.dp, shape, clip = false,
             ambientColor = Color.Black.copy(alpha = material.shadow),
@@ -87,8 +90,8 @@ internal fun UpdateGlassSurface(
         if (backdrop != null) {
             Box(Modifier.matchParentSize()
                 .graphicsLayer {
-                    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && size.width > 0f && size.height > 0f) {
-                        refractedEffect(material, size.width, size.height, density, base, dark)
+                    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && glassShader != null && size.width > 0f && size.height > 0f) {
+                        refractedEffect(glassShader, material, size.width, size.height, density, base, dark)
                     } else {
                         val blur = material.blur.dp.toPx()
                         BlurEffect(blur, blur, TileMode.Clamp)
@@ -114,7 +117,11 @@ internal fun UpdateGlassSurface(
 }
 
 @RequiresApi(33)
+private fun createGlassRuntimeShader(): RuntimeShader = RuntimeShader(GLASS_SHADER)
+
+@RequiresApi(33)
 private fun refractedEffect(
+    shader: RuntimeShader,
     material: UpdateGlassMaterial,
     width: Float,
     height: Float,
@@ -122,7 +129,7 @@ private fun refractedEffect(
     base: Color,
     dark: Boolean,
 ): androidx.compose.ui.graphics.RenderEffect {
-    val shader = RuntimeShader(GLASS_SHADER).apply {
+    shader.apply {
         setFloatUniform("extent", width, height)
         setFloatUniform("lens", material.radius * density, material.rim * density, material.refraction, material.dispersion)
         setFloatUniform("filter", material.saturation, material.brightness)

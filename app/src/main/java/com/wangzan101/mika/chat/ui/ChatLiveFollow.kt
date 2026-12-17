@@ -21,6 +21,7 @@ import com.wangzan101.mika.settings.ui.models.refresh
 /** 跟着屏上这个对话的任务:状态、步骤、文件、插话的去向,切走时停到一边,切回来接上。 */
 internal class ChatLiveFollow(private val vm: ChatViewModel, private val session: ChatSession) {
     private var autoReadKey by session::autoReadKey
+    private val liveSpokenRunIds = HashSet<String>()
     private val _ui = session._ui
     private val _deleted = session._deleted
     private val parked = session.parked
@@ -53,12 +54,19 @@ internal class ChatLiveFollow(private val vm: ChatViewModel, private val session
     private val clock = vm.clock
     private val autoRead = vm.autoRead
 
+    /** 标记 [runId] 已通过流式朗读完成播报，避免收尾时整段重读。 */
+    internal fun markAutoReadDone(runId: String) {
+        autoReadKey = runId
+        if (liveSpokenRunIds.size >= 128) liveSpokenRunIds.clear()
+        liveSpokenRunIds += runId
+    }
+
     /** 开了自动朗读时读一条完成的回答;同一条只读一次。前台路径说完一句也走这里(见 [DeskChatOps])。 */
     internal fun maybeAutoRead(ex: Exchange) {
         if (!autoRead.value) return
         val status = ex.status as? ExchangeStatus.Done ?: return
         val key = ex.runId ?: "${ex.startedAt}-${status.answer.hashCode()}"
-        if (key == autoReadKey) return
+        if (key == autoReadKey || key in liveSpokenRunIds) return
         autoReadKey = key
         vm.speak(status.answer)
     }

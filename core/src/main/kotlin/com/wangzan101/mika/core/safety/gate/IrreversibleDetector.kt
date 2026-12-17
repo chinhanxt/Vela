@@ -104,19 +104,43 @@ object IrreversibleDetector {
         "place order" to IrrevAction.order, "buy now" to IrrevAction.order, "checkout" to IrrevAction.order,
     )
 
+    /** 越南语付款、转账、充值、下单、打车、删除/撤回动作词(按单词边界匹配,排除状态/方式名词前缀)。 */
+    val VIETNAMESE_ACTIONS: Map<String, IrrevAction> = linkedMapOf(
+        "thanh toán" to IrrevAction.pay,
+        "chuyển tiền" to IrrevAction.pay,
+        "chuyển khoản" to IrrevAction.pay,
+        "nạp tiền" to IrrevAction.pay,
+        "đặt hàng" to IrrevAction.order,
+        "mua ngay" to IrrevAction.order,
+        "đặt xe" to IrrevAction.order,
+        "xóa" to IrrevAction.delete,
+        "xoá" to IrrevAction.delete,
+        "thu hồi" to IrrevAction.delete,
+    )
+    private val VIETNAMESE_ACTION_PREFIXES = listOf("", "xác nhận ", "tiến hành ", "tiếp tục ", "đồng ý ")
+    private val VIETNAMESE_NOUN_PREFIXES = listOf(
+        "đã ", "chờ ", "lịch sử ", "phương thức ", "hình thức ", "cài đặt ", "chi tiết ", "trạng thái ", "điều khoản ", "chính sách ",
+    )
+    private const val VIETNAMESE_STRONG_MAX_LEN = 36
+
     /** 弹窗、底部面板上的通用确认:同一屏上有强词或金额时才算。 */
-    val GENERIC = listOf("确认", "确定", "ok", "完成", "confirm")
-    private val AMOUNT = Regex("[¥￥$＄]\\s*\\d|\\d+(\\.\\d+)?\\s*元")
+    val GENERIC = listOf("确认", "确定", "ok", "完成", "confirm", "xácnhận", "đồngý")
+    private val AMOUNT = Regex(
+        "[¥￥$＄₫]\\s*\\d|" +
+            "(?<![\\p{L}\\p{N}])(?:vnđ|vnd)\\s*\\d|" +
+            "\\d(?:[\\d.,]*\\d)?\\s*(?:元|₫|(?:vnđ|vnd)(?![\\p{L}\\p{N}]))",
+        RegexOption.IGNORE_CASE,
+    )
     /** 带这些字的金额是合计,不论在不在可滚动区里都算上下文。 */
-    val TOTAL_LABELS = listOf("合计", "实付", "应付", "总计")
+    val TOTAL_LABELS = listOf("合计", "实付", "应付", "总计", "tổng cộng", "tổng tiền", "tổng thanh toán", "thành tiền")
     /** 同屏有金额时,这些字说明是付款面板(付款方式、收银台、验密)。 */
-    val PAY_SHEET_WORDS = listOf("支付方式", "付款方式", "支付宝", "银行卡", "收银台", "免密")
+    val PAY_SHEET_WORDS = listOf("支付方式", "付款方式", "支付宝", "银行卡", "收银台", "免密", "phươngthứcthanhtoán", "xácnhậnthanhtoán", "mãpin")
     /** 这几个字在普通页面上也常见(账户余额、登录密码):只在下半屏、同一区域有确认/支付一类按钮时才算付款面板。 */
-    val WEAK_PAY_SHEET_WORDS = listOf("余额", "密码", "指纹", "零钱")
+    val WEAK_PAY_SHEET_WORDS = listOf("余额", "密码", "指纹", "零钱", "sốdư", "mậtkhẩu", "vântay")
     /** 介绍付款方式的字样(商品页、规格面板上常见),不是付款动作,先去掉再判。 */
-    private val PAYMENT_ADS = Regex("支持[^\\s，,。]{0,8}?(?:付款|支付)|货到付款|先用后付|花呗|分期|付款方式说明")
+    private val PAYMENT_ADS = Regex("支持[^\\s，,。]{0,8}?(?:付款|支付)|货到付款|先用后付|花呗|分期|付款方式说明|thanh toán khi nhận hàng", RegexOption.IGNORE_CASE)
     /** 页面上有这些下单按钮时,是商品页或规格面板:不按付款面板字样判。 */
-    private val ORDER_CONTEXT = listOf("立即购买", "加入购物车", "立即下单")
+    private val ORDER_CONTEXT = listOf("立即购买", "加入购物车", "立即下单", "muangay", "thêmvàogiỏ")
     /** 0–999 里这条线以下算屏幕底部区域(付款面板、底部弹层)。 */
     private const val BOTTOM_REGION = 500
     private val PAY_SHEET_ENGLISH = Regex("(?<![A-Za-z0-9_])(pay|payment|checkout total)(?![A-Za-z0-9_])", RegexOption.IGNORE_CASE)
@@ -140,8 +164,8 @@ object IrreversibleDetector {
     )
 
     /** 输入框明确是搜索框才不算发送:其余输入框里回车一律按发送拦。提示语里找这些字,资源 ID 里按单词找 search。 */
-    private val SEARCH_FIELD = listOf("search", "搜索", "搜寻")
-    private val SEARCH_BUTTONS = setOf("搜索", "搜寻", "search")
+    private val SEARCH_FIELD = listOf("search", "搜索", "搜寻", "tìm kiếm", "tìm")
+    private val SEARCH_BUTTONS = setOf("搜索", "搜寻", "search", "tìmkiếm", "tìm")
 
     private const val KEY_ENTER = 66
     private const val KEY_NUMPAD_ENTER = 160
@@ -300,7 +324,7 @@ object IrreversibleDetector {
     fun paymentPage(s: ScreenSnapshot): String? {
         ScreenDiagnosis.paymentText(s.elements.map { it.name })?.let { return it }
         val shown = s.elements.filter { !it.editable && !it.hint }
-        val amount = shown.any { e -> TOTAL_LABELS.any { it in Hant.fold(e.name) } || AMOUNT.containsMatchIn(rowText(e, shown)) }
+        val amount = shown.any { e -> hasTotalLabel(e.name) || AMOUNT.containsMatchIn(rowText(e, shown)) }
         return if (amount && paySheet(shown)) "payment sheet with an amount" else null
     }
 
@@ -312,8 +336,13 @@ object IrreversibleDetector {
         val shown = s.elements.filter { !it.editable && !it.hint }
         val amount = shown.any { AMOUNT.containsMatchIn(rowText(it, shown)) }
         if (!amount) return false
-        return shown.any { e -> TOTAL_LABELS.any { it in Hant.fold(e.name) } } ||
+        return shown.any { e -> hasTotalLabel(e.name) } ||
             ScreenDiagnosis.paymentText(shown.map { it.name }) != null || paySheet(shown)
+    }
+
+    private fun hasTotalLabel(name: String): Boolean {
+        val folded = Hant.fold(name).lowercase()
+        return TOTAL_LABELS.any { it in folded }
     }
 
     /** 点击找不到作用在哪个元素上(读屏缺失、编号不属于这次读屏、坐标处没有元素);供运行记录留痕。 */
@@ -344,7 +373,37 @@ object IrreversibleDetector {
         for ((w, action) in ENGLISH) {
             if (lower.startsWith(w) && lower.getOrNull(w.length)?.isLetter() != true) return action
         }
+        vietnameseAction(lower)?.let { return it }
         if (screen != null && n.trimEnd { !it.isLetterOrDigit() } in GENERIC) return contextAction(screen, hit)
+        return null
+    }
+
+    private fun vietnameseAction(lower: String): IrrevAction? {
+        val collapsed = lower.replace(Regex("\\s+"), " ").trim()
+        if (collapsed.isEmpty()) return null
+        for ((phrase, action) in VIETNAMESE_ACTIONS) {
+            for (prefix in VIETNAMESE_ACTION_PREFIXES) {
+                val candidate = prefix + phrase
+                if (collapsed.startsWith(candidate) && collapsed.getOrNull(candidate.length)?.isLetter() != true) {
+                    return action
+                }
+            }
+        }
+        val cleaned = collapsed.replace(PAYMENT_ADS, " ").trim()
+        if (cleaned.isEmpty() || cleaned.length > VIETNAMESE_STRONG_MAX_LEN) return null
+        for ((phrase, action) in VIETNAMESE_ACTIONS) {
+            var idx = cleaned.indexOf(phrase)
+            while (idx >= 0) {
+                val beforeOk = idx == 0 || !cleaned[idx - 1].isLetter()
+                val afterIdx = idx + phrase.length
+                val afterOk = afterIdx >= cleaned.length || !cleaned[afterIdx].isLetter()
+                if (beforeOk && afterOk) {
+                    val beforeText = cleaned.substring(0, idx)
+                    if (VIETNAMESE_NOUN_PREFIXES.none { beforeText.endsWith(it) }) return action
+                }
+                idx = cleaned.indexOf(phrase, idx + 1)
+            }
+        }
         return null
     }
 
@@ -380,6 +439,7 @@ object IrreversibleDetector {
             if (t.isEmpty() || t.length > STRONG_MAX_LEN) continue
             STRONG.entries.firstOrNull { (w, _) -> occurrences(t, w).any { actionAt(t, w, it) } }?.let { return it.value }
         }
+        vietnameseAction(folded.lowercase())?.let { return it }
         return null
     }
 
@@ -406,7 +466,7 @@ object IrreversibleDetector {
         val scrollables = screen.elements.filter { it.scrollable }
         val amount = shown.any { e ->
             // 合计一类字样总算(金额可能拆在后面几段里,也可能还没加载出数);别的按整行拼起来认金额
-            TOTAL_LABELS.any { it in Hant.fold(e.name) } ||
+            hasTotalLabel(e.name) ||
                 (AMOUNT.containsMatchIn(rowText(e, shown)) && scrollables.none { s -> inside(e, s) && hit != null && !inside(hit, s) })
         }
         if (amount && paySheet(shown)) return IrrevAction.pay
@@ -419,16 +479,17 @@ object IrreversibleDetector {
      * 余额、密码、指纹、零钱只在下半屏、且下半屏有确认/支付一类按钮时才算。
      */
     private fun paySheet(shown: List<UiElement>): Boolean {
-        if (shown.any { e -> ORDER_CONTEXT.any { it in Hant.fold(e.name).filterNot(Char::isWhitespace) } }) return false
+        if (shown.any { e -> ORDER_CONTEXT.any { it in Hant.fold(e.name).filterNot(Char::isWhitespace).lowercase() } }) return false
         val bottomButton = shown.any { b ->
             b.clickable && top(b) >= BOTTOM_REGION && withoutFinancialJobTerms(Hant.fold(b.name)).filterNot(Char::isWhitespace).lowercase().let { n ->
-                n.trimEnd { !it.isLetterOrDigit() } in GENERIC || "支付" in n || "付款" in n
+                n.trimEnd { !it.isLetterOrDigit() } in GENERIC || "支付" in n || "付款" in n || "thanhtoán" in n
             }
         }
         return shown.any { e ->
-            val t = withoutFinancialJobTerms(Hant.fold(e.name)).filterNot(Char::isWhitespace).replace(PAYMENT_ADS, "")
+            val t = withoutFinancialJobTerms(Hant.fold(e.name)).filterNot(Char::isWhitespace).replace(PAYMENT_ADS, "").lowercase()
             PAY_SHEET_WORDS.any { it in t } || PAY_SHEET_ENGLISH.containsMatchIn(e.name) ||
                 listOf("支付", "付款").any { w -> occurrences(t, w).any { actionAt(t, w, it) } } ||
+                vietnameseAction(e.name.lowercase()) == IrrevAction.pay ||
                 (bottomButton && top(e) >= BOTTOM_REGION && WEAK_PAY_SHEET_WORDS.any { it in t })
         }
     }
@@ -579,11 +640,12 @@ object IrreversibleDetector {
         }
     }
 
-    /** 按钮上是发送一类的字(发送、发布、发表、send)。 */
+    /** 按钮上是发送一类的字(发送、发布、发表、send、gửi、đăng)。 */
     private fun sendLike(name: String): Boolean {
         val n = Hant.fold(name).filterNot(Char::isWhitespace).lowercase()
         if (n.isEmpty()) return false
-        return PREFIX_WORDS.getValue(IrrevAction.send).any { n.startsWith(it) && n.length <= it.length + PREFIX_SLACK } || n == "send" || n == "post"
+        return PREFIX_WORDS.getValue(IrrevAction.send).any { n.startsWith(it) && n.length <= it.length + PREFIX_SLACK } ||
+            n == "send" || n == "post" || n == "gửi" || n == "đăng"
     }
 
     /**

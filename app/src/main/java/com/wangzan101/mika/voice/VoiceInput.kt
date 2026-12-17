@@ -47,6 +47,8 @@ class VoiceInput(
     private val autoPack: (speechTag: String?) -> String? = { tag -> OnDeviceAuto.installedPack(voiceModels, tag) },
     /** 没指定识别语言时用的语言:跟 App 界面语言。 */
     private val appSpeechTag: () -> String = { SystemSpeech.speechTag(AppLanguage.current(context)) },
+    /** Pre-flight reachability check for `vn-voice` PhoWhisper host; non-blocking on main thread. */
+    private val vnHostReachable: (endpoint: String) -> Boolean = VnVoiceHostProber::isEndpointReachable,
 ) : VoiceSource {
     private val context = context.applicationContext
 
@@ -117,12 +119,21 @@ class VoiceInput(
             return FailedSession(SpeechFailure.NoPermission)
         }
         val selection = voiceModels.stt.current()
+        var effectiveTag = tag
         val ref = when (selection) {
             // 自动退到语音包时用 spec 挑好的那个(同一个识别语言挑的),否则是手机自带识别
             SttSelection.Auto -> (spec as? SpeechEngineSpec.OnDevice)?.let { OnDeviceCatalog.ref(it.packId) }
                 ?: SttSelectionController.SYSTEM_STT_REF
             SttSelection.Off -> return FailedSession(SpeechFailure.Unavailable(SpeechEngineSpec.Why.Off))
-            is SttSelection.Model -> selection.ref
+            is SttSelection.Model -> {
+                val chosen = selection.ref
+                if (chosen.serviceId == VN_VOICE_SERVICE && shouldFallbackVnSttToSystem(chosen)) {
+                    effectiveTag = language?.takeIf { it.isNotBlank() } ?: "vi-VN"
+                    SttSelectionController.SYSTEM_STT_REF
+                } else {
+                    chosen
+                }
+            }
         }
         val hooks = if (ref == SttSelectionController.SYSTEM_STT_REF) {
             SttHooks(
@@ -137,14 +148,30 @@ class VoiceInput(
             SttHooks()
         }
         return try {
-            // 自动不用备援链:它自己在自带识别和语音包之间挑
-            val backups = if (selection == SttSelection.Auto) emptyList() else voiceModels.stt.backupsFor(ref)
-            voiceModels.stt.start(context, ref, tag, hooks, backups)
+            // 自动或预检已退回系统识别时不用备援链
+            val backups = if (selection == SttSelection.Auto || ref == SttSelectionController.SYSTEM_STT_REF) {
+                emptyList()
+            } else {
+                voiceModels.stt.backupsFor(ref)
+            }
+            voiceModels.stt.start(context, ref, effectiveTag, hooks, backups)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             FailedSession(SpeechFailure.Provider(VoiceModelError.from(error)))
         }
+    }
+
+    private fun shouldFallbackVnSttToSystem(vnRef: com.wangzan101.mika.voice.model.VoiceModelRef): Boolean {
+        val endpoint = runCatching { voiceModels.stt.requireModel(vnRef).model.stt?.endpoint.orEmpty() }.getOrDefault("")
+        if (vnHostReachable(endpoint)) return false
+        wireInstalledOnDeviceSttFallback(voiceModels)
+        val hasRunnableOnDeviceBackup = voiceModels.stt.backupsFor(vnRef).any { backup ->
+            OnDeviceCatalog.isOnDevice(backup) &&
+                runCatching { voiceModels.stt.spec(backup) }.getOrNull() is SpeechEngineSpec.OnDevice
+        }
+        val hasInstalledViPack = autoPack("vi-VN") != null
+        return !hasRunnableOnDeviceBackup && !hasInstalledViPack
     }
 
     private fun startLegacy(language: String?): SpeechSession {

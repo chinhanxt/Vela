@@ -1,7 +1,7 @@
 ---
 name: telegram.org
 display: Telegram
-description: 读取会话和历史消息,发送消息
+description: Đọc hội thoại, lịch sử và gửi tin nhắn
 domains: ["telegram.org", "web.telegram.org"]
 aliases: ["Telegram", "电报", "TG"]
 apps: ["telegram"]

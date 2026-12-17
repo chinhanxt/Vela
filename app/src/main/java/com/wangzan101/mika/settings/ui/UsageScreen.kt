@@ -44,15 +44,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
@@ -399,7 +400,10 @@ fun UsageContent(
     }
 }
 
-private fun seriesColor(c: MikaColors, p: ProviderUsage): Color = UsageCopy.colorSlot(p)?.let { c.series.getOrNull(it) } ?: c.seriesOther
+private val VelaUsageSeries = listOf(Color(0xFFF05A1A), Color(0xFF8690A2), Color(0xFF3ED57F))
+
+private fun seriesColor(c: MikaColors, p: ProviderUsage): Color =
+    UsageCopy.colorSlot(p)?.let { VelaUsageSeries.getOrNull(it) ?: c.series.getOrNull(it) } ?: c.seriesOther
 
 /** 总用量卡:大字是输入加输出,下面一排输入、输出、缓存命中、调用次数。 */
 @Composable
@@ -484,7 +488,7 @@ private fun RankRow(
     Row(
         Modifier.fillMaxWidth()
             .then(if (onClick != null) Modifier.clip(RowShape).clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .alpha(if (dim) 0.4f else 1f)
+            .graphicsLayer { alpha = if (dim) 0.4f else 1f }
             .padding(vertical = 8.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
@@ -495,16 +499,30 @@ private fun RankRow(
             style = (if (mono) RankMono else RankText).let { if (bold) it.copy(fontWeight = FontWeight.SemiBold) else it },
             color = if (muted) c.ink3 else c.ink,
         )
-        Box(Modifier.weight(1f).height(14.dp)) {
-            Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
-                val w = (size.width * fraction.coerceIn(0f, 1f)).coerceAtLeast(2.dp.toPx())
-                val r = 4.dp.toPx().coerceAtMost(w / 2)
-                val path = Path().apply {
-                    addRoundRect(RoundRect(0f, 0f, w, size.height, topRightCornerRadius = CornerRadius(r), bottomRightCornerRadius = CornerRadius(r)))
-                }
-                drawPath(path, color)
-            }
-        }
+        Spacer(
+            Modifier
+                .weight(1f)
+                .height(14.dp)
+                .drawWithCache {
+                    val w = (size.width * fraction.coerceIn(0f, 1f)).coerceAtLeast(2.dp.toPx())
+                    val r = 4.dp.toPx().coerceAtMost(w / 2f)
+                    val barPath = Path().apply {
+                        addRoundRect(
+                            RoundRect(
+                                0f,
+                                0f,
+                                w,
+                                size.height,
+                                topRightCornerRadius = CornerRadius(r),
+                                bottomRightCornerRadius = CornerRadius(r),
+                            ),
+                        )
+                    }
+                    onDrawBehind {
+                        drawPath(barPath, color)
+                    }
+                },
+        )
         Column(Modifier.width(74.dp), horizontalAlignment = Alignment.End) {
             Text(UsageCopy.tokens(tokens), style = RankValue, color = c.ink, maxLines = 1)
             Text(UsageCopy.percent(share), style = RankShare, color = c.ink3, maxLines = 1)
@@ -557,26 +575,30 @@ private fun TrendChart(report: UsageReport, selected: String?, today: LocalDate)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val series = report.series
     if (series.isEmpty()) return
-    val byId = report.providers.associateBy { it.id }
-    val colored = report.providers.filter { UsageCopy.colorSlot(it) != null }.sortedBy { it.order }
-    val hasOthers = report.providers.any { UsageCopy.colorSlot(it) == null && it.totals.tokens > 0 }
+    val byId = remember(report) { report.providers.associateBy { it.id } }
+    val colored = remember(report) { report.providers.filter { UsageCopy.colorSlot(it) != null }.sortedBy { it.order } }
+    val hasOthers = remember(report) { report.providers.any { UsageCopy.colorSlot(it) == null && it.totals.tokens > 0 } }
     val selectedSlot = selected?.let(byId::get)?.let { UsageCopy.colorSlot(it) ?: -1 }
     // 自下而上:有颜色的按先后,「其他」在最上
-    val slots: List<Int?> = colored.map(UsageCopy::colorSlot) + if (hasOthers) listOf(null) else emptyList()
-    val stacks = series.map { b ->
-        val bySlot = b.byProvider.entries.groupBy { byId[it.key]?.let(UsageCopy::colorSlot) }
-        slots.map { s -> StackPart(s, bySlot[s].orEmpty().sumOf { it.value }) }.filter { it.tokens > 0 }
+    val slots: List<Int?> = remember(colored, hasOthers) {
+        colored.map(UsageCopy::colorSlot) + if (hasOthers) listOf(null) else emptyList()
     }
-    val nice = UsageCopy.niceMax(series.maxOf { it.tokens })
+    val stacks = remember(series, byId, slots) {
+        series.map { b ->
+            val bySlot = b.byProvider.entries.groupBy { byId[it.key]?.let(UsageCopy::colorSlot) }
+            slots.map { s -> StackPart(s, bySlot[s].orEmpty().sumOf { it.value }) }.filter { it.tokens > 0 }
+        }
+    }
+    val nice = remember(series) { UsageCopy.niceMax(series.maxOf { it.tokens }) }
     var tapped by remember(series) { mutableStateOf<Int?>(null) }
     val gutter = 38.dp
 
     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        colored.forEach { p -> LegendItem(c.series[UsageCopy.colorSlot(p)!!], UsageCopy.providerName(p)) }
+        colored.forEach { p -> LegendItem(seriesColor(c, p), UsageCopy.providerName(p)) }
         if (hasOthers) LegendItem(c.seriesOther, UsageCopy.OTHERS)
     }
     Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(132.dp)) {
-        Canvas(
+        Spacer(
             Modifier.fillMaxSize().testTag("usage-chart")
                 .semantics { contentDescription = "${UsageCopy.TREND}，${UsageCopy.stepLabel(report.step)}" }
                 .pointerInput(series, rtl) {
@@ -587,42 +609,71 @@ private fun TrendChart(report: UsageReport, selected: String?, today: LocalDate)
                         val i = (logicalX / (plot / series.size)).toInt().coerceIn(0, series.lastIndex)
                         tapped = if (tapped == i) null else i
                     }
-                },
-        ) {
-            val plot = size.width - gutter.toPx()
-            val plotStart = if (rtl) gutter.toPx() else 0f
-            val h = size.height
-            val gap = 2.dp.toPx()
-            val n = series.size
-            val colW = ((plot - gap * (n - 1)) / n).coerceAtLeast(1f)
-            val step = if (n > 1) (plot - colW) / (n - 1) else 0f
-            val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
-            listOf(0f, 0.5f).forEach { y -> drawLine(c.grid, Offset(plotStart, h * y), Offset(plotStart + plot, h * y), 1.dp.toPx(), pathEffect = dash) }
-            drawLine(c.grid, Offset(plotStart, h), Offset(plotStart + plot, h), 1.dp.toPx())
-            stacks.forEachIndexed { i, segs ->
-                val x = plotStart + if (rtl) plot - colW - i * step else i * step
-                var bottom = h
-                segs.forEachIndexed { k, s ->
-                    val top = k == segs.lastIndex
-                    val segH = h * s.tokens / nice
-                    val drawn = if (top) segH else (segH - gap).coerceAtLeast(0.5f)
-                    val base = if (s.slot != null) c.series.getOrNull(s.slot) ?: c.seriesOther else c.seriesOther
-                    val color = if (selectedSlot != null && selectedSlot != (s.slot ?: -1)) base.copy(alpha = base.alpha * 0.25f) else base
-                    if (top) {
-                        val r = 4.dp.toPx().coerceAtMost(colW / 2).coerceAtMost(drawn)
-                        drawPath(
-                            Path().apply {
-                                addRoundRect(RoundRect(x, bottom - drawn, x + colW, bottom, topLeftCornerRadius = CornerRadius(r), topRightCornerRadius = CornerRadius(r)))
-                            },
-                            color,
-                        )
-                    } else {
-                        drawRect(color, Offset(x, bottom - drawn), Size(colW, drawn))
-                    }
-                    bottom -= segH
                 }
-            }
-        }
+                .drawWithCache {
+                    val gutterPx = gutter.toPx()
+                    val plot = size.width - gutterPx
+                    val plotStart = if (rtl) gutterPx else 0f
+                    val h = size.height
+                    val gap = 2.dp.toPx()
+                    val n = series.size
+                    val colW = ((plot - gap * (n - 1)) / n).coerceAtLeast(1f)
+                    val step = if (n > 1) (plot - colW) / (n - 1) else 0f
+                    val strokePx = 1.dp.toPx()
+                    val maxCorner = 4.dp.toPx()
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+
+                    // 按颜色槽位预构建缓存 Path(最多 4 条 Path,仅在尺寸或报表变更时生成一次,每帧绘制零对象分配)
+                    val slotPaths = ArrayList<Pair<Int?, Path>>(slots.size)
+                    for (slotIdx in slots.indices) {
+                        slotPaths.add(slots[slotIdx] to Path())
+                    }
+                    for (i in stacks.indices) {
+                        val segs = stacks[i]
+                        val x = plotStart + if (rtl) plot - colW - i * step else i * step
+                        var bottom = h
+                        for (k in segs.indices) {
+                            val s = segs[k]
+                            val top = k == segs.lastIndex
+                            val segH = h * s.tokens / nice
+                            val drawn = if (top) segH else (segH - gap).coerceAtLeast(0.5f)
+                            val targetPath = slotPaths.firstOrNull { it.first == s.slot }?.second
+                            if (targetPath != null) {
+                                if (top) {
+                                    val r = maxCorner.coerceAtMost(colW / 2f).coerceAtMost(drawn)
+                                    targetPath.addRoundRect(
+                                        RoundRect(
+                                            x,
+                                            bottom - drawn,
+                                            x + colW,
+                                            bottom,
+                                            topLeftCornerRadius = CornerRadius(r),
+                                            topRightCornerRadius = CornerRadius(r),
+                                        ),
+                                    )
+                                } else {
+                                    targetPath.addRect(Rect(x, bottom - drawn, x + colW, bottom))
+                                }
+                            }
+                            bottom -= segH
+                        }
+                    }
+
+                    onDrawBehind {
+                        drawLine(c.grid, Offset(plotStart, 0f), Offset(plotStart + plot, 0f), strokePx, pathEffect = dash)
+                        drawLine(c.grid, Offset(plotStart, h * 0.5f), Offset(plotStart + plot, h * 0.5f), strokePx, pathEffect = dash)
+                        drawLine(c.grid, Offset(plotStart, h), Offset(plotStart + plot, h), strokePx)
+                        for (idx in slotPaths.indices) {
+                            val (slot, cachedPath) = slotPaths[idx]
+                            if (!cachedPath.isEmpty) {
+                                val base = if (slot != null) VelaUsageSeries.getOrNull(slot) ?: c.series.getOrNull(slot) ?: c.seriesOther else c.seriesOther
+                                val barColor = if (selectedSlot != null && selectedSlot != (slot ?: -1)) base.copy(alpha = base.alpha * 0.25f) else base
+                                drawPath(cachedPath, barColor)
+                            }
+                        }
+                    }
+                },
+        )
         // 网格刻度写在右边那一列
         GridLabel(UsageCopy.tokens(nice), Modifier.align(Alignment.TopEnd).offset(y = (-7).dp))
         GridLabel(UsageCopy.tokens(nice / 2), Modifier.align(Alignment.CenterEnd).offset(y = (-7).dp))

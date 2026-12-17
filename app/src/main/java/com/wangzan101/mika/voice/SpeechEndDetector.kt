@@ -13,21 +13,36 @@ class SpeechEndDetector(
     private val quietLevel: Float = QUIET_LEVEL,
     private val silenceMs: Long = SILENCE_MS,
     private val noSpeechMs: Long = NO_SPEECH_MS,
+    private val adaptiveNoiseFloor: Boolean = false,
 ) {
     private var startedAt = -1L
     private var heard = false
     private var quietSince = -1L
+    private var noiseFloor = quietLevel
 
     /** 收到一个音量;返回 true 表示这段话说完了,该收尾。 */
     fun onLevel(level: Float, now: Long): Boolean {
         if (startedAt < 0) startedAt = now
-        if (level >= speechLevel) {
+        val effectiveQuiet: Float
+        val effectiveSpeech: Float
+        if (adaptiveNoiseFloor) {
+            if (!heard || level < speechLevel) {
+                noiseFloor = (0.95f * noiseFloor + 0.05f * level).coerceIn(quietLevel, speechLevel * 0.85f)
+            }
+            effectiveQuiet = maxOf(quietLevel, noiseFloor * 1.35f).coerceAtMost(speechLevel * 0.90f)
+            effectiveSpeech = maxOf(speechLevel, noiseFloor * 2.10f).coerceAtMost(0.45f)
+        } else {
+            effectiveQuiet = quietLevel
+            effectiveSpeech = speechLevel
+        }
+
+        if (level >= effectiveSpeech) {
             heard = true
             quietSince = -1L
             return false
         }
         if (!heard) return now - startedAt >= noSpeechMs
-        if (level >= quietLevel) {
+        if (level >= effectiveQuiet) {
             quietSince = -1L
             return false
         }
@@ -39,6 +54,20 @@ class SpeechEndDetector(
         const val SPEECH_LEVEL = 0.08f
         const val QUIET_LEVEL = 0.05f
         const val SILENCE_MS = 1_500L
+        const val TUNED_SILENCE_MS = 750L
         const val NO_SPEECH_MS = 8_000L
+
+        fun adaptive(
+            speechLevel: Float = SPEECH_LEVEL,
+            quietLevel: Float = QUIET_LEVEL,
+            silenceMs: Long = TUNED_SILENCE_MS,
+            noSpeechMs: Long = NO_SPEECH_MS,
+        ): SpeechEndDetector = SpeechEndDetector(
+            speechLevel = speechLevel,
+            quietLevel = quietLevel,
+            silenceMs = silenceMs,
+            noSpeechMs = noSpeechMs,
+            adaptiveNoiseFloor = true,
+        )
     }
 }

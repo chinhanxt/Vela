@@ -1,34 +1,28 @@
 ---
 name: tiktok
 display: TikTok
-packages: ["com.zhiliaoapp.musically"]
-aliases: ["TikTok", "tiktok", "抖音海外版"]
+packages: ["com.ss.android.ugc.trill", "com.zhiliaoapp.musically"]
+aliases: ["TikTok", "tiktok", "TikTok Shop"]
 open: TikTok
 pace: careful
-description: 短视频与直播社交:推荐信息流、创作、搜索与私信
+description: Video ngắn và livestream: bảng tin, tìm, nhắn
 ---
-## 是什么
-TikTok 是全球流行的短视频与直播社交 App,包名 `com.zhiliaoapp.musically`。为国内抖音的国际化对应应用。具有严格的自动化风控检测,浏览操作需保持适度节奏(`pace: careful`)。
+## Là gì
+TikTok là ứng dụng video ngắn, livestream và mua sắm TikTok Shop phổ biến tại Việt Nam (gói cài đặt tại Việt Nam/Đông Nam Á là `com.ss.android.ugc.trill`, bản quốc tế là `com.zhiliaoapp.musically`). Ứng dụng kiểm soát thao tác tự động khá chặt nên cần giữ nhịp `pace: careful`.
 
-## 界面
-底部导航包含五个标签:「首页 (Home)」「朋友 (Friends)」「+ (创作发布)」「收件箱 (Inbox)」「个人资料 (Profile)」。
-- **首页 (Home)**:顶部中间可切换「为你推荐 (For You)」「正在关注 (Following)」「朋友 (Friends)」「直播 (LIVE)」;右上角为搜索放大镜。主体为单列全屏纵向滑动的短视频。
-- **右侧互动工具列**:自上而下排列发布者头像(带关注红圈加号)、心形点赞图标(显示获赞数)、气泡评论图标(显示评论数)、黄色书签收藏图标、分享箭头(转发、发私信、复制链接)以及右下角旋转的音乐原声黑胶唱片。
-- **搜索页**:从首页右上角放大镜进入,支持按「综合 (Top)」「用户 (Users)」「视频 (Videos)」「原声 (Sounds)」「直播 (LIVE)」「话题 (Hashtags)」分类筛选。
-- **收件箱 (Inbox)**:顶部为私信聊天会话入口和在线联系人,下方汇总系统通知、互动消息(点赞、评论、新增关注)。
+## Giao diện
+Thanh điều hướng dưới cùng thường gồm: **Trang chủ** (`Home`), **Cửa hàng** (`Shop`) hoặc **Bạn bè** (`Friends`), dấu **+** (tạo video), **Hộp thư** (`Inbox`) và **Hồ sơ** (`Profile`).
+- **Trang chủ**: thanh trên chuyển giữa **Đang Follow**, **Bạn bè**, **Khám phá** / **Dành cho bạn** (`For You`), **LIVE**; góc phải trên là biểu tượng kính lúp **Tìm kiếm**. Giữa màn hình là luồng video toàn màn hình vuốt dọc.
+- **Cột tương tác bên phải**: ảnh đại diện tác giả (nút **+** để Follow), tim (**Thích**), bong bóng **Bình luận**, dấu trang **Lưu**, mũi tên **Chia sẻ** và đĩa nhạc gốc xoay ở góc dưới.
+- **Trang tìm kiếm**: gõ từ khóa bằng tiếng Việt có dấu, lọc theo **Hàng đầu** (`Top`), **Video**, **Người dùng**, **Cửa hàng**, **Âm thanh**, **LIVE**.
+- **Hộp thư**: tin nhắn trực tiếp và thông báo tương tác.
 
-## 功能
-- **全屏滑动浏览与停留判断**:
-  - 向上轻扫切换下一个推荐视频,向下轻扫回看上一个视频。
-  - 单击屏幕任意位置可暂停/继续播放视频。
-- **互动与评论阅读**:
-  - 双击视频画面或点击右侧心形完成点赞。
-  - 点击气泡图标从底部滑出半屏评论抽屉,支持上下滚动阅读神评、点赞优质评论或在底部「添加评论...」框中撰写回复。向下滑动抽屉或点击左上角「×」收起评论。
-- **关注创作者与音频原声**:
-  - 点击作者头像下方的「+」加号直接关注;或点击作者头像/用户名进入其主页查看个人全部发布作品和置顶作品。
-  - 点击右下角旋转唱片可进入该背景音乐(Sound)聚合页,查看采用同款 BGM 的其他热门视频。
+## Chức năng
+- **Lướt video**: vuốt lên để sang video tiếp theo, vuốt xuống để quay lại video trước; chạm một lần giữa màn hình để tạm dừng/phát tiếp.
+- **Tìm kiếm nội dung hoặc sản phẩm**: chạm kính lúp góc phải trên, nhập từ khóa vào ô tìm kiếm rồi bấm **Tìm kiếm**.
+- **Đọc và viết bình luận**: chạm biểu tượng bình luận để mở ngăn bình luận nửa màn hình; cuộn đọc hoặc nhập vào ô **Thêm bình luận...**; chạm **×** để đóng.
+- **TikTok Shop**: xem giá, đánh giá, thêm vào giỏ; trước khi bấm **Mua ngay** hoặc **Đặt hàng** luôn kiểm tra kỹ địa chỉ, số lượng và tổng tiền (`₫`).
 
-## 已知现象
-- **风控与滑动过快拦截**:短时间内高频翻页或快速连击会触发滑动卡死或验证码拼图挑战,必须遵循 `pace: careful`。
-- **强制登录/注册拦截弹窗**:在未登录状态下浏览数个视频后,经常弹出不可跳过的「登录 TikTok」全屏页(支持 Google、Facebook 或手机号登录)。
-- **直播间混入信息流**:推荐流中偶现正在直播的房间(画面带有「LIVE」红标且布局异于常规短视频),向上滑动即可快速滑过。
+## Lưu ý
+- Không vuốt hoặc bấm liên tục quá nhanh để tránh hiện thử thách kéo hình xác minh (`CAPTCHA`).
+- Nếu gặp trang yêu cầu đăng nhập hoặc phiên phát **LIVE** xen vào bảng tin, có thể vuốt lên để bỏ qua khi chỉ cần xem video.

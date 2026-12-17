@@ -4,7 +4,7 @@ display: ChatGPT
 packages: ["com.openai.chatgpt"]
 aliases: ["ChatGPT", "chatgpt", "OpenAI"]
 open: ChatGPT
-description: OpenAI 官方对话 AI:文本问答、语音对话与多模态识图
+description: Trợ lý AI của OpenAI: hỏi đáp, giọng nói, ảnh
 ---
 ## 是什么
 ChatGPT 是 OpenAI 官方推出的 AI 助手 App,包名 `com.openai.chatgpt`。提供自然语言对话、文本创作、代码解答、图片识别与实时语音交流。

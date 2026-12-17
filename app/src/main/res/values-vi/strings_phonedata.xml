@@ -5,5 +5,5 @@
     <string name="phone_data_grant_sub">%1$d/%2$d nhóm dữ liệu đã sẵn sàng</string>
     <string name="phone_data_grant_done">Đã cấp tất cả</string>
     <string name="phone_data_grant_missing">Chưa cấp: %1$s</string>
-    <string name="phone_data_footer">Cho phép Mika đọc và thay đổi trực tiếp tin nhắn, nhật ký cuộc gọi, danh bạ, lịch, sức khỏe, tệp, vị trí, thời gian sử dụng và cài đặt. Trợ lý tích hợp cấp quyền một lần; không có các quyền này Mika vẫn làm việc qua màn hình của ứng dụng.</string>
+    <string name="phone_data_footer">Cho phép Vela đọc và cập nhật trực tiếp tin nhắn, nhật ký cuộc gọi, danh bạ, lịch, sức khỏe, tệp, vị trí, thời gian dùng máy và cài đặt. Bộ hỗ trợ tích hợp chỉ cần cấp quyền một lần; nếu không cấp các quyền này, Vela vẫn thao tác được qua giao diện màn hình ứng dụng.</string>
 </resources>

@@ -327,4 +327,5 @@
     <string name="settings_search_empty">Nenhuma configuração encontrada</string>
     <string name="settings_splash_skip">Pular anúncios de abertura</string>
     <string name="settings_splash_skip_sub">Toca em \"Pular\" quando um app que você abre mostra um anúncio de abertura</string>
+    <string name="accent_ember">Âmbar</string>
 </resources>

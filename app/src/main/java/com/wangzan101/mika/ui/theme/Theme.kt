@@ -3,6 +3,9 @@ package com.wangzan101.mika.ui.theme
 import android.content.Context
 import android.provider.Settings
 import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
@@ -17,17 +20,16 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.settings.ThemeAccent
 import com.wangzan101.mika.settings.ThemeMode
@@ -44,7 +46,7 @@ object MikaMotion {
     fun <T> switch(reduceMotion: Boolean): AnimationSpec<T> = if (reduceMotion) snap() else tween(SWITCH_MS, easing = Decelerate)
 }
 
-/** 系统「移除动画」(动画时长缩放为 0)时为真;Mika 为干活临时关掉的不算,按用户原来的设置。 */
+/** 系统「移除动画」(动画时长缩放为 0)时为真;Vela 为干活临时关掉的不算,按用户原来的设置。 */
 fun animationsOff(context: Context): Boolean =
     (com.wangzan101.mika.task.TaskRecovery.userAnimatorScale(context)
         ?: Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)) == 0f
@@ -84,12 +86,11 @@ fun appearanceAccent(): ThemeAccent {
     return accent
 }
 
-/** 状态栏、导航栏的图标深浅跟界面一致:界面强制浅色而系统是深色时,图标也得是深色的才看得见。 */
+/** 状态栏、导航栏的图标深浅跟界面一致,导航栏底垫采用 Smoked Obsidian(0x111316)与 Warm Stone(0xF6F5F2)。 */
 fun ComponentActivity.systemBarsFor(dark: Boolean) {
     val transparent = android.graphics.Color.TRANSPARENT
-    // 旧系统上导航栏不能全透明,垫一层半透明的底;取值与 enableEdgeToEdge 默认的一致
-    val lightScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
-    val darkScrim = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+    val lightScrim = android.graphics.Color.argb(0xE6, 0xF6, 0xF5, 0xF2)
+    val darkScrim = android.graphics.Color.argb(0xCC, 0x11, 0x13, 0x16)
     enableEdgeToEdge(
         statusBarStyle = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent),
         navigationBarStyle = if (dark) SystemBarStyle.dark(darkScrim) else SystemBarStyle.light(lightScrim, darkScrim),
@@ -98,7 +99,7 @@ fun ComponentActivity.systemBarsFor(dark: Boolean) {
 
 /**
  * 深浅色按设置里的外观([appearanceDark]),强调色按设置里的强调色([appearanceAccent],背景图片要求跟随图片时用图上的主色);
- * 同时把 Material 组件(弹窗、输入框、底部面板)的颜色对上。
+ * 实时监听 [FeatureFlags.velaFontScaleChanges] 包裹 [LocalDensity],一键切换大字(125%) / 特大字(145%)全应用即刻生效。
  */
 @Composable
 fun MikaTheme(
@@ -107,6 +108,14 @@ fun MikaTheme(
     reduceMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    val flags = remember(context) { FeatureFlags.get(context) }
+    val fontScaleMultiplier by remember(flags) { flags.velaFontScaleChanges() }.collectAsState(flags.velaFontScale())
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity, fontScaleMultiplier) {
+        Density(density = baseDensity.density, fontScale = baseDensity.fontScale * fontScaleMultiplier)
+    }
+
     // 背景图片设了「强调色跟随图片」时,用图上的主色代替设置里选的强调色
     val imageHue = appearanceSkin().accentHue
     val colors = remember(dark, accent, imageHue) {
@@ -114,12 +123,13 @@ fun MikaTheme(
         if (imageHue == null) base else SkinAccent.tone(imageHue, dark).let { (color, on) -> base.withAccent(color, on) }
     }
     val materialColors = remember(colors) { scheme(colors) }
-    val layoutDirection = if (LocalContext.current.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+    val layoutDirection = if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
         LayoutDirection.Rtl
     } else {
         LayoutDirection.Ltr
     }
     CompositionLocalProvider(
+        LocalDensity provides scaledDensity,
         LocalLayoutDirection provides layoutDirection,
         LocalMikaColors provides colors,
         LocalReduceMotion provides reduceMotion,
@@ -133,14 +143,31 @@ fun MikaTheme(
 private fun scheme(c: MikaColors): ColorScheme {
     val base = if (c.isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
-        primary = c.accent, onPrimary = c.onAccent, primaryContainer = c.accentSoft, onPrimaryContainer = c.accent,
-        secondary = c.accent, onSecondary = c.onAccent,
-        background = c.bg, onBackground = c.ink,
-        surface = c.surface, onSurface = c.ink, surfaceVariant = c.fill, onSurfaceVariant = c.ink2,
-        surfaceContainerLowest = c.surface, surfaceContainerLow = c.surface, surfaceContainer = c.surface,
-        surfaceContainerHigh = c.surface, surfaceContainerHighest = c.surface, surfaceTint = c.surface,
-        outline = c.ink3, outlineVariant = c.hair,
-        // 出错色上的字不跟着强调色变(深色石墨的强调色上是深色字)
-        error = c.bad, onError = Color.White,
+        primary = c.accent,
+        onPrimary = c.onAccent,
+        primaryContainer = c.accentSoft,
+        onPrimaryContainer = c.accentInk,
+        secondary = c.accentVivid,
+        onSecondary = c.onAccent,
+        secondaryContainer = c.fill,
+        onSecondaryContainer = c.ink,
+        tertiary = c.ok,
+        onTertiary = Color.White,
+        background = c.bg,
+        onBackground = c.ink,
+        surface = c.surface,
+        onSurface = c.ink,
+        surfaceVariant = c.fill,
+        onSurfaceVariant = c.ink2,
+        surfaceContainerLowest = c.bg,
+        surfaceContainerLow = c.surface,
+        surfaceContainer = c.surface,
+        surfaceContainerHigh = c.surfaceElevated,
+        surfaceContainerHighest = c.fill,
+        surfaceTint = Color.Transparent,
+        outline = c.ink3,
+        outlineVariant = c.hair,
+        error = c.bad,
+        onError = Color.White,
     )
 }

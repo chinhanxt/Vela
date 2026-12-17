@@ -5,7 +5,7 @@ packages: ["com.github.android"]
 aliases: ["GitHub", "github"]
 sites: ["github.com"]
 open: GitHub
-description: 代码托管与开源协作:仓库、议题、拉取请求与通知
+description: Lưu trữ mã nguồn: kho, issue, pull request
 ---
 ## 是什么
 GitHub 是开发者代码托管与项目协作平台 App,包名 `com.github.android`。网站知识见 `github.com`。

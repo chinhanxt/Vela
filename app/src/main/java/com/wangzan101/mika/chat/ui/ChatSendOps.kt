@@ -43,6 +43,19 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
     private val projectStore = vm.projectStore
     private val workspaceResolver = vm.workspaceResolver
 
+    /** Attached by ChatScreen or resolved from Application when running on Android; null in pure JVM ViewModel tests. */
+    internal var reflex: com.wangzan101.mika.reflex.ReflexCoordinator? = null
+
+    private fun resolveReflex(): com.wangzan101.mika.reflex.ReflexCoordinator? {
+        reflex?.let { return it }
+        val app = runCatching {
+            Class.forName("android.app.ActivityThread")
+                .getMethod("currentApplication")
+                .invoke(null) as? com.wangzan101.mika.MikaApp
+        }.getOrNull()
+        return app?.reflex?.also { reflex = it }
+    }
+
     /** 长按消息选了「引用」:引的内容放到输入框上方,随下一句话发出去(新任务、插话、回答都带)。空的不引。 */
     fun quote(from: QuoteMessage.From, text: String) {
         val t = text.trim()
@@ -110,7 +123,86 @@ internal class ChatSendOps(private val vm: ChatViewModel, private val session: C
         }
         // 只有引用、没写话时不发
         if (words.isEmpty()) return Routed.NotSent
-        if (!check.canStartTask) {
+        // System 1 instant Vietnamese reflexes (< 50ms) execute BEFORE prerequisite blockers so offline/voice
+        // device commands work immediately even when no cloud LLM is configured.
+        val allowOfflineDeskReflex = desk != null &&
+            ui.quote == null &&
+            ui.composer == ComposerMode.Idle &&
+            check.blockers == listOf(Problem.NoModel) &&
+            com.wangzan101.mika.core.reflex.VietnameseReflexClassifier.classify(words) != null
+        if (desk == null && ui.quote == null && ui.composer == ComposerMode.Idle) {
+            val coordinator = resolveReflex()
+            val intent = coordinator?.match(words)
+            if (coordinator != null && intent != null) {
+                val id = ui.conversationId ?: store.newConversation()
+                if (ui.conversationId == null) {
+                    vm.bindPendingMainModel(id)
+                    _ui.update { it.copy(conversationId = id, blocked = null) }
+                } else {
+                    _ui.update { it.copy(blocked = null) }
+                }
+                claim(id)
+                var blockedSynchronously = false
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    when (val outcome = coordinator.execute(intent, speakFeedback = true)) {
+                        is com.wangzan101.mika.core.reflex.ReflexOutcome.Handled -> {
+                            val nowMs = clock()
+                            val runId = com.wangzan101.mika.core.agent.DeskTurn.RUN_PREFIX + java.util.UUID.randomUUID()
+                            _ui.update { cur ->
+                                if (cur.conversationId != id) cur
+                                else cur.copy(
+                                    exchanges = cur.exchanges + Exchange(
+                                        goal = words,
+                                        steps = emptyList(),
+                                        status = ExchangeStatus.Done(outcome.displayReply, null),
+                                        live = true,
+                                        runId = runId,
+                                        deskReply = outcome.displayReply,
+                                        atMs = nowMs,
+                                    ),
+                                    blocked = null,
+                                )
+                            }
+                            val turn = coordinator.recordInConversation(id, words, outcome, runId = runId, atMs = nowMs)
+                            kotlinx.coroutines.withContext(vm.io) {
+                                store.setTitle(id, ChatCopy.plainTitle(words).take(50))
+                            }
+                            _ui.update { cur ->
+                                if (cur.conversationId != id) cur
+                                else cur.copy(
+                                    exchanges = cur.exchanges.map { ex ->
+                                        if (ex.runId == runId) ex.copy(runId = turn.runId, atMs = turn.atMs) else ex
+                                    },
+                                )
+                            }
+                        }
+                        com.wangzan101.mika.core.reflex.ReflexOutcome.PassToSystem2 -> {
+                            if (!check.canStartTask) {
+                                blockedSynchronously = true
+                                _ui.update { cur ->
+                                    if (cur.conversationId != id) cur
+                                    else cur.copy(
+                                        blocked = check.blockers,
+                                        input = cur.input.ifBlank { words },
+                                    )
+                                }
+                            } else {
+                                deliver(id, goal, _ui.value.composer)
+                            }
+                        }
+                    }
+                }
+                if (blockedSynchronously) {
+                    if (ui.conversationId == null) {
+                        vm.unbindPendingMainModel(id)
+                        vm.refreshMainModel()
+                    }
+                    return Routed.NotSent
+                }
+                return Routed.Sent
+            }
+        }
+        if (!check.canStartTask && !allowOfflineDeskReflex) {
             _ui.update { it.copy(blocked = check.blockers) }
             return Routed.NotSent
         }

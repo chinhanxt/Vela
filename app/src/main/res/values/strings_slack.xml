@@ -1,8 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="slack_title">Slack</string>
-    <string name="slack_entry_subtitle">Control Mika via private Slack DMs using Socket Mode</string>
-    <string name="slack_intro">Chat with Mika in a private Slack DM using your own Slack app. No public server needed.</string>
+    <string name="slack_entry_subtitle">Control Vela via private Slack DMs using Socket Mode</string>
+    <string name="slack_intro">Chat with Vela in a private Slack DM using your own Slack app. No public server needed.</string>
     <string name="slack_entry_unbound">Not connected</string>
     <string name="slack_entry_paused">Paused</string>
     <string name="slack_entry_connected">Connected</string>
@@ -27,7 +27,7 @@
     <string name="slack_open_bot_dm">Open Bot DM</string>
     <string name="slack_waiting_pair">Waiting for your pairing DM…</string>
     <string name="slack_change_tokens">Use different tokens</string>
-    <string name="slack_pair_confirmed_reply">Paired with Mika! You can now send tasks and images in this Slack DM.</string>
+    <string name="slack_pair_confirmed_reply">Paired with Vela! You can now send tasks and images in this Slack DM.</string>
     <string name="slack_pair_success">Slack app paired</string>
     <string name="slack_status_connected">Connected</string>
     <string name="slack_status_connected_detail">Listening for your private DMs in %1$s.</string>
@@ -43,13 +43,13 @@
     <string name="slack_workspace_label">Workspace</string>
     <string name="slack_owner_label">Paired owner</string>
     <string name="slack_receive_title">Receive Slack messages</string>
-    <string name="slack_receive_subtitle">Keep Slack connected in the background so Mika can hear your DMs</string>
+    <string name="slack_receive_subtitle">Keep Slack connected in the background so Vela can hear your DMs</string>
     <string name="slack_unlock_title">Remote screen-unlock</string>
-    <string name="slack_unlock_subtitle">Off by default. If your phone is locked when you DM Mika in Slack, let Mika unlock your screen with your saved PIN or password.</string>
+    <string name="slack_unlock_subtitle">Off by default. If your phone is locked when you DM Vela in Slack, let Vela unlock your screen with your saved PIN or password.</string>
     <string name="slack_actions_section">Actions</string>
     <string name="slack_send_test">Send test message</string>
     <string name="slack_sending_test">Sending test…</string>
-    <string name="slack_test_message">Hello from Mika! Your Slack channel is connected and ready.</string>
+    <string name="slack_test_message">Hello from Vela! Your Slack channel is connected and ready.</string>
     <string name="slack_test_sent">Test message sent</string>
     <string name="slack_test_failed">Failed to send test message</string>
     <string name="slack_unbind">Unbind Slack app</string>
@@ -75,18 +75,18 @@
     <string name="slack_tokens_label">App &amp; Bot Tokens</string>
     <string name="slack_pair_step1_title">1. Copy pairing code</string>
     <string name="slack_pair_step2_title">2. Open Slack DM &amp; send</string>
-    <string name="slack_pair_step2_sub">Auto-copies the code. Paste and send in your Mika app DM.</string>
+    <string name="slack_pair_step2_sub">Auto-copies the code. Paste and send in your Vela app DM.</string>
     <string name="slack_open_dm_short">Open DM</string>
     <string name="slack_cap_text">Text messages &amp; follow-up replies</string>
     <string name="slack_cap_images">Images &amp; file uploads</string>
     <string name="slack_cap_long_replies">Long replies (auto-split)</string>
     <string name="slack_cap_phone">Remote phone tasks</string>
     <string name="slack_supported">Supported</string>
-    <string name="slack_footer">Private DMs: only your paired Slack account can talk to Mika here. Workspace channels and other people are ignored unless you turn on Servers &amp; groups. Your tokens are saved safely on your phone.</string>
+    <string name="slack_footer">Private DMs: only your paired Slack account can talk to Vela here. Workspace channels and other people are ignored unless you turn on Servers &amp; groups. Your tokens are saved safely on your phone.</string>
     <string name="slack_group_step1_title">1. Let the app see @mentions</string>
-    <string name="slack_group_step1_sub">Apps created from Mika’s setup config already can. For an older app: in Slack App Settings add app_mentions:read under OAuth &amp; Permissions and app_mention under Event Subscriptions, then tap Reinstall to Workspace.</string>
+    <string name="slack_group_step1_sub">Apps created from Vela’s setup config already can. For an older app: in Slack App Settings add app_mentions:read under OAuth &amp; Permissions and app_mention under Event Subscriptions, then tap Reinstall to Workspace.</string>
     <string name="slack_group_step2_title">2. Invite the app to the channel</string>
-    <string name="slack_group_step2_sub">In the channel, send /invite @Mika (use your app’s name).</string>
+    <string name="slack_group_step2_sub">In the channel, send /invite @Vela (use your app’s name).</string>
     <string name="slack_group_step3_title">3. @mention the app</string>
-    <string name="slack_group_step3_sub">Write @Mika and what you need. Mika replies in a thread under your message.</string>
+    <string name="slack_group_step3_sub">Write @Vela and what you need. Vela replies in a thread under your message.</string>
 </resources>

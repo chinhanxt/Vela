@@ -109,14 +109,17 @@ class CallPolicyTest {
 
     @Test fun legacyGreetingMigratesOnlyTheExactOldDefault() {
         val legacyDefault = "您好，我是 Mika 的 AI 电话助手。请问有什么需要我转告？"
+        val legacyMikaDefault = "您好，我是 Mika AI 电话助手。请问有什么需要我转告？"
         val customWithOldName = "您好，我是 Mika 的 AI 电话助手。请留下可回拨的时间。"
-        val currentDefault = "您好，我是 Mika AI 电话助手。请问有什么需要我转告？"
+        val currentDefault = "您好，我是 Vela AI 电话助手。请问有什么需要我转告？"
         assertEquals(currentDefault, CallConfig().greeting)
         assertEquals(currentDefault, CallPolicy.migrateDefaultGreeting(legacyDefault))
         assertEquals(currentDefault, CallPolicy.spokenGreeting(legacyDefault, hasTask = false))
+        assertEquals(currentDefault, CallPolicy.migrateDefaultGreeting(legacyMikaDefault))
+        assertEquals(currentDefault, CallPolicy.spokenGreeting(legacyMikaDefault, hasTask = false))
         assertEquals(customWithOldName, CallPolicy.migrateDefaultGreeting(customWithOldName))
         assertEquals(customWithOldName, CallPolicy.spokenGreeting(customWithOldName, hasTask = false))
-        assertEquals("您好，我是 Mika AI 电话助手。请问现在方便通话吗？",
+        assertEquals("您好，我是 Vela AI 电话助手。请问现在方便通话吗？",
             CallPolicy.spokenGreeting(currentDefault, hasTask = true))
     }
 
@@ -198,7 +201,7 @@ class CallPolicyTest {
 
     @Test fun spokenGreetingUsesEnglishFallbackForNonChineseLocale() {
         val enGreeting = CallPolicy.spokenGreeting(CallPolicy.DEFAULT_GREETING, hasTask = true, languageTag = "en")
-        assertTrue(enGreeting.contains("Hello, I'm Mika"))
+        assertTrue(enGreeting.contains("Hello, I'm Vela"))
         val zhGreeting = CallPolicy.spokenGreeting(CallPolicy.DEFAULT_GREETING, hasTask = true, languageTag = "zh-CN")
         assertEquals(CallPolicy.TASK_GREETING, zhGreeting)
     }

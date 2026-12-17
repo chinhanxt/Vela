@@ -192,7 +192,10 @@ class ConfirmationGate {
         val shown = s.elements.filter { !it.editable && !it.hint }
         val scrollables = s.elements.filter { it.scrollable }
         fun outside(e: UiElement) = scrollables.none { inside(e, it) }
-        val labels = shown.filter { e -> TOTAL_LABELS.any { it in Hant.fold(e.name) } }
+        val labels = shown.filter { e ->
+            val low = Hant.fold(e.name).lowercase()
+            TOTAL_LABELS.any { it in low }
+        }
         if (labels.isNotEmpty()) {
             val totals = labels.map { it to totalOf(it, shown) }
             if (totals.any { it.second == null }) return false
@@ -208,18 +211,24 @@ class ConfirmationGate {
 
     /** 合计标签后面的金额:先看它自己,再把同一行右边的几段按横向顺序拼上去看。 */
     private fun totalOf(label: UiElement, shown: List<UiElement>): BigDecimal? {
-        fun after(text: String) = TOTAL_LABELS.mapNotNull { w -> text.indexOf(w).takeIf { it >= 0 }?.let { text.substring(it + w.length) } }
-            .firstNotNullOfOrNull { amounts(it).firstOrNull() }
+        fun after(text: String): BigDecimal? {
+            val low = text.lowercase()
+            return TOTAL_LABELS.mapNotNull { w -> low.indexOf(w).takeIf { it >= 0 }?.let { text.substring(it + w.length) } }
+                .firstNotNullOfOrNull { amounts(it).firstOrNull() }
+        }
         return after(Hant.fold(label.name)) ?: after(Hant.fold(IrreversibleDetector.rowText(label, shown)))
     }
 
-    private fun currencyFree(t: String) = t.replace(THOUSANDS, "")
+    private fun currencyFree(t: String): String {
+        val noComma = t.replace(THOUSANDS, "")
+        return if (VN_CURRENCY_HINT.containsMatchIn(noComma)) noComma.replace(VN_DOT_THOUSANDS, "") else noComma
+    }
 
     /** 带币种的金额,去掉紧挨着优惠一类字样或带负号的。 */
     private fun amounts(name: String): List<BigDecimal> {
         val t = currencyFree(Hant.fold(name))
         return CURRENCY.findAll(t).filter { m ->
-            val before = t.substring(maxOf(0, m.range.first - DISCOUNT_WINDOW), m.range.first)
+            val before = t.substring(maxOf(0, m.range.first - DISCOUNT_WINDOW), m.range.first).lowercase()
             DISCOUNTS.none { it in before } && !before.trimEnd().endsWith("-")
         }.mapNotNull { m -> m.groupValues[1].ifEmpty { m.groupValues[2] }.toBigDecimalOrNull() }.toList()
     }
@@ -247,11 +256,13 @@ class ConfirmationGate {
         /** 发送对象要在这条线(0–999)以上:屏幕顶部约 15% 的标题栏。 */
         const val TITLE_BAND = 150
         private val NUMBER = Regex("\\d+(\\.\\d+)?")
-        private val CURRENCY = Regex("[¥￥$＄]\\s*(\\d+(?:\\.\\d+)?)|(\\d+(?:\\.\\d+)?)\\s*元")
+        private val CURRENCY = Regex("(?iu)[¥￥$＄₫]\\s*(\\d+(?:\\.\\d+)?)|(\\d+(?:\\.\\d+)?)\\s*(?:元|₫|vn[đĐd](?![\\p{L}\\d])|[đĐ](?![\\p{L}\\d]))")
         private val THOUSANDS = Regex("(?<=\\d),(?=\\d{3}(?!\\d))")
+        private val VN_CURRENCY_HINT = Regex("(?iu)₫|vn[đĐd](?![\\p{L}\\d])|(?<=\\d)\\s*[đĐ](?![\\p{L}\\d])")
+        private val VN_DOT_THOUSANDS = Regex("(?<=\\d)\\.(?=\\d{3}(?!\\d))")
         private val TOTAL_LABELS = IrreversibleDetector.TOTAL_LABELS
-        private val DISCOUNTS = listOf("优惠", "减", "抵扣", "运费", "券", "红包", "已省")
-        private const val DISCOUNT_WINDOW = 4
+        private val DISCOUNTS = listOf("优惠", "减", "抵扣", "运费", "券", "红包", "已省", "giảm", "khuyến mãi", "ưu đãi", "voucher")
+        private const val DISCOUNT_WINDOW = 10
         private val KEEPS_GRANT = setOf(Verb.TypeText, Verb.ClearText)
     }
 }

@@ -5,7 +5,7 @@ packages: ["org.telegram.messenger"]
 aliases: ["Telegram", "电报", "TG"]
 sites: ["telegram.org"]
 open: Telegram
-description: 聊天、群和频道
+description: Nhắn tin, nhóm và kênh
 ---
 ## 是什么
 Telegram 是即时通讯 App,包名 `org.telegram.messenger`。网站知识见 `telegram.org`。

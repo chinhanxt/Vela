@@ -189,7 +189,7 @@ fun AboutScreen(
                 buildAnnotatedString {
                     val (before, after) = stringResource(R.string.about_released_under).split("%1\$s").let { it[0] to it.getOrElse(1) { "" } }
                     append(before)
-                    withStyle(SpanStyle(color = c.accent)) { append(AboutCopy.LICENSE_LINK) }
+                    withStyle(SpanStyle(color = c.accentInk)) { append(AboutCopy.LICENSE_LINK) }
                     append(after)
                 },
                 Modifier.clip(RoundedCornerShape(MikaRadius.BubbleTail)).clickable(onClick = onOpenLicense).padding(horizontal = 6.dp, vertical = 2.dp)
@@ -228,14 +228,14 @@ private fun Hero(versionName: String, build: String, beta: Boolean) {
             painterResource(R.drawable.mika_launcher_art), contentDescription = null,
             Modifier.size(72.dp).clip(RoundedCornerShape(MikaRadius.Bubble)),
         )
-        Text("Mika", Modifier.padding(top = 12.dp), style = MikaType.Title, fontWeight = FontWeight.Bold, color = c.ink)
+        Text(stringResource(R.string.app_name), Modifier.padding(top = 12.dp), style = MikaType.Title, fontWeight = FontWeight.Bold, color = c.ink)
         Text(AboutCopy.TAGLINE, Modifier.padding(top = 4.dp), style = MikaType.Caption, color = c.ink2, textAlign = TextAlign.Center)
         Row(Modifier.padding(top = 10.dp).testTag("about-version"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(AboutCopy.version(versionName), style = MikaType.Hint, color = c.ink3)
             if (beta) {
                 Text(
                     AboutCopy.BETA, Modifier.background(c.accentSoft, MikaShapes.Tile).padding(horizontal = 7.dp, vertical = 1.dp),
-                    style = MikaType.Hint, fontWeight = FontWeight.SemiBold, color = c.accent,
+                    style = MikaType.Hint, fontWeight = FontWeight.SemiBold, color = c.accentInk,
                 )
             }
             Text("· ${AboutCopy.buildLabel(build)}", style = MikaType.Hint, color = c.ink3)
@@ -270,8 +270,16 @@ private fun AboutSheetFrame(title: String, sub: String?, tag: String, onDismiss:
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
+        containerColor = if (c.isDark) androidx.compose.ui.graphics.Color(0xFF1A1D22) else c.surface,
         shape = MikaShapes.SheetTop,
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 12.dp, bottom = 10.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(c.accentVivid, CircleShape),
+            )
+        },
     ) {
         // 面板内容太高(矮屏、大字号)时整体能滚,底下的按钮总够得着
         Column(

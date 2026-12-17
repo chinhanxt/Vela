@@ -4,7 +4,7 @@ display: Reddit
 packages: ["com.reddit.frontpage"]
 aliases: ["Reddit", "reddit", "红迪"]
 open: Reddit
-description: 社区论坛:板块、发帖、投票、评论回复与私信
+description: Diễn đàn: chuyên mục, đăng bài, bình luận
 ---
 ## 是什么
 Reddit 是全球性社区论坛与内容聚合 App,包名 `com.reddit.frontpage`。内容按板块(Subreddit,前缀 `r/`)组织,用户通过发帖、赞踩投票、评论回复与关注互动积累社区声誉(Karma)。

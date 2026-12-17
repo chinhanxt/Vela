@@ -224,7 +224,7 @@ fun SelfCheckScreen(status: SystemStatus, onBack: () -> Unit) {
                 if (screenOffRunning && screenOffReport.isEmpty()) FooterNote(stringResource(R.string.selfcheck_screen_off_wait))
                 if (screenOffReport.isNotEmpty()) {
                     val report = screenOffReport.joinToString("\n") { (stage, result) ->
-                        "${tr(stage)} · ${SelfCheckCopy.status(result.status)} — ${result.detail}"
+                        "${tr(stage)} · ${SelfCheckCopy.status(result.status)} · ${result.detail}"
                     }
                     FooterNote(report)
                     if (!screenOffRunning) MikaButton(

@@ -133,4 +133,21 @@ class TranscriberTest {
             assertTrue(e is ModelError.Auth)
         }
     }
+
+    @Test
+    fun vietnameseLanguagePassesVelaPromptHint() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"text":"mở zalo"}"""))
+        val out = t.transcribe(
+            provider(ProviderConfig.Kind.OpenAiCompat, "/v1"),
+            "k",
+            "phowhisper-medium",
+            TranscribeMethod.AudioTranscriptions,
+            wav,
+            "vi",
+        )
+        val body = server.takeRequest().body.readUtf8()
+        assertEquals("mở zalo", out)
+        assertTrue(body.contains("name=\"prompt\""))
+        assertTrue(body.contains("Zalo, MoMo, VNeID"))
+    }
 }

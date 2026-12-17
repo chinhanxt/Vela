@@ -9,6 +9,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.wangzan101.mika.core.learn.knowledge.KnowledgeIndex
 import com.wangzan101.mika.core.screen.uistate.VisibleTextLine
 import com.wangzan101.mika.core.screen.uistate.normalize
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -29,7 +30,9 @@ internal object PhoneOcr {
     }
 
     suspend fun read(bitmap: Bitmap): List<VisibleTextLine> {
-        val recognizers = try { listOf(chinese, latin) } catch (e: Exception) {
+        val recognizers = try {
+            if (KnowledgeIndex.hidden.isNotEmpty()) listOf(latin) else listOf(chinese, latin)
+        } catch (e: Exception) {
             bitmap.recycle()
             throw e
         }

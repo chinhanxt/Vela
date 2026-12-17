@@ -1,7 +1,7 @@
 ---
 name: instagram.com
 display: Instagram
-description: 公开主页、帖子、Reels、搜索与话题标签的查看
+description: Xem trang công khai, bài, Reels, hashtag
 domains: ["instagram.com"]
 aliases: ["Instagram", "IG", "照片墙"]
 apps: ["instagram"]

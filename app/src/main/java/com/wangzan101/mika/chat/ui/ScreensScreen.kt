@@ -48,9 +48,13 @@ import com.wangzan101.mika.task.ConfirmationNotifier
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.task.TaskCenterState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import com.wangzan101.mika.ui.components.velaElevatedCard
 import com.wangzan101.mika.ui.components.EmptyNote
 import com.wangzan101.mika.ui.components.FooterNote
-import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RowValue
@@ -151,18 +155,33 @@ fun ScreensContent(
 private fun ScreenCard(row: ScreenRow, frames: StateFlow<Bitmap?>?, onOpenConversation: (String) -> Unit) {
     val c = MikaTheme.colors
     var open by rememberSaveable(row.key) { mutableStateOf(false) }
-    GroupCard(Modifier.padding(top = 8.dp)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 12.dp)
+            .velaElevatedCard(c, MikaShapes.Card)
+            .clip(MikaShapes.Card),
+    ) {
         ListRow(
             MikaIcons.Screens, row.goal.oneLine(), ScreensCopy.place(row),
             first = true, onClick = { onOpenConversation(row.conversationId) },
         ) { RowValue(ScreensCopy.state(row.state)) }
         if (row.displayId >= 0 || row.web) {
-            Text(
-                if (open) ScreensCopy.HIDE_PREVIEW else ScreensCopy.PREVIEW,
-                Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
-                    .clickable { open = !open }.testTag("screens-preview-${row.key}"),
-                style = MikaType.Caption, color = c.accent,
-            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button) { open = !open }
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag("screens-preview-${row.key}"),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    if (open) ScreensCopy.HIDE_PREVIEW else ScreensCopy.PREVIEW,
+                    style = MikaType.Caption,
+                    color = c.accentVivid,
+                )
+            }
             if (open && frames != null) LiveFrame(frames)
         }
     }
@@ -174,6 +193,7 @@ private fun ScreenCard(row: ScreenRow, frames: StateFlow<Bitmap?>?, onOpenConver
  */
 @Composable
 private fun LiveFrame(source: StateFlow<Bitmap?>) {
+    val c = MikaTheme.colors
     val frames = remember(source) { source.filterNotNull().previewFrames(same = ::sameFrame) }
     val frame by frames.collectAsState(initial = null)
     val bmp = frame ?: return
@@ -182,7 +202,8 @@ private fun LiveFrame(source: StateFlow<Bitmap?>) {
         bmp.asImageBitmap(), stringResource(R.string.screens_zoom),
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
             .height(260.dp).clip(MikaShapes.Tile)
-            .clickable { zoom = true }.testTag("screens-zoom"),
+            .border(1.dp, c.glassEdge, MikaShapes.Tile)
+            .clickable(role = Role.Image) { zoom = true }.testTag("screens-zoom"),
         contentScale = ContentScale.Fit,
     )
     if (zoom) FrameZoom(bmp) { zoom = false }

@@ -127,11 +127,21 @@ internal fun ShellService.inputKeyevent(displayId: Int, keyCode: Int): Boolean {
 }
 
 internal fun ShellService.sendCtrlKey(displayId: Int, keyCode: Int): Int {
-    if (!ownDisplay(displayId)) return AsciiTextKeys.NOT_SENT
+    if (displayId <= Display.DEFAULT_DISPLAY || !ownDisplay(displayId)) return AsciiTextKeys.NOT_SENT
     if (keyCode != KeyEvent.KEYCODE_A && keyCode != KeyEvent.KEYCODE_V) {
         Log.w(TAG, "refused ctrl key $keyCode")
         return AsciiTextKeys.NOT_SENT
     }
+    // 按键不认 displayId,非定向注入会落到全局焦点(把 Ctrl+A/Ctrl+V 漏到主屏)。API 33+ 必须定向投给该屏顶层任务的 uid。
+    val targetUid = if (Build.VERSION.SDK_INT >= 33) {
+        topTaskUid(displayId) ?: return AsciiTextKeys.NOT_SENT
+    } else {
+        if (topTaskId(displayId) < 0) return AsciiTextKeys.NOT_SENT
+        null
+    }
+    fun deliver(ev: KeyEvent): Boolean =
+        if (targetUid != null) injectTo(ev, displayId, targetUid)
+        else inject(ev, displayId, waitForFinish = true)
     val now = SystemClock.uptimeMillis()
     val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
     fun event(code: Int, action: Int, modifiers: Int) = KeyEvent(
@@ -140,15 +150,15 @@ internal fun ShellService.sendCtrlKey(displayId: Int, keyCode: Int): Int {
     )
     var modifierDown = false
     try {
-        if (!inject(event(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.ACTION_DOWN, 0), displayId)) return AsciiTextKeys.NOT_SENT
+        if (!deliver(event(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.ACTION_DOWN, 0))) return AsciiTextKeys.NOT_SENT
         modifierDown = true
-        if (!inject(event(keyCode, KeyEvent.ACTION_DOWN, meta), displayId)) return AsciiTextKeys.NOT_SENT
+        if (!deliver(event(keyCode, KeyEvent.ACTION_DOWN, meta))) return AsciiTextKeys.NOT_SENT
         val up = event(keyCode, KeyEvent.ACTION_UP, meta)
-        return if (inject(up, displayId) || inject(up, displayId)) AsciiTextKeys.DISPATCHED else AsciiTextKeys.UNCONFIRMED
+        return if (deliver(up) || deliver(up)) AsciiTextKeys.DISPATCHED else AsciiTextKeys.UNCONFIRMED
     } finally {
         if (modifierDown) {
             val up = event(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.ACTION_UP, 0)
-            if (ownDisplay(displayId) && !inject(up, displayId) && !inject(up, displayId)) {
+            if (ownDisplay(displayId) && !deliver(up) && !deliver(up)) {
                 Log.w(TAG, "could not release Ctrl on display $displayId")
             }
         }

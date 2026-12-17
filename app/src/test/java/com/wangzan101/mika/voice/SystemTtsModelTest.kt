@@ -341,4 +341,17 @@ class SystemTtsModelTest {
         assertTrue(engine.shutdown)
         assertFalse(engine.synthesizedFile?.exists() ?: true)
     }
+
+    @Test
+    fun `vietnamese text on an en-US phone forces vi-VN locale and skips leftover English voice`() = runTest {
+        val engine = FakeEngine()
+        val tts = model(engine, language = { AppLanguage.English })
+
+        val response = tts.synthesize(TtsRequest("Xin chào! Đã mở Zalo cho bác.", voice = "en-us-x-sfg-local"))
+
+        assertEquals("audio/wav", response.mime)
+        assertNull(engine.voiceName)
+        assertEquals(Locale.forLanguageTag("vi-VN"), engine.language)
+        assertTrue(engine.shutdown)
+    }
 }

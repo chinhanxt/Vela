@@ -6,7 +6,7 @@ aliases: ["Amazon", "亚马逊"]
 apps: ["amazon"]
 open: amazon.com
 mode: desktop
-description: 跨境电商平台,搜商品,看价格、变体、库存,可加入购物车。
+description: Mua hàng quốc tế: giá, phân loại, tồn kho, giỏ
 ---
 ## 是什么
 

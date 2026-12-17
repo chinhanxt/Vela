@@ -33,10 +33,22 @@ internal object WirelessPairingNavigator {
     private const val MAX_ROW_NODES = 24
     private const val MAX_CLICK_ATTEMPTS = 2
 
-    private val developerTitles = setOf("Developer options", "开发者选项", "开发人员选项", "開發人員選項", "開發者選項")
-    private val wirelessTitles = setOf("Wireless debugging", "无线调试", "無線偵錯", "無線除錯", "無線調試")
-    private val wirelessSwitchTitles = setOf("Enable wireless debugging", "Use wireless debugging", "启用无线调试", "啟用無線偵錯", "啟用無線調試")
-    private val pairingTitles = setOf("Pair device with pairing code", "使用配对码配对设备", "输入配对码配对设备", "使用配對碼配對裝置")
+    private val developerTitles = setOf(
+        "Developer options", "开发者选项", "开发人员选项", "開發人員選項", "開發者選項",
+        "Tùy chọn nhà phát triển", "Tuỳ chọn nhà phát triển", "Cài đặt cho nhà phát triển", "Tùy chọn cho nhà phát triển",
+    )
+    private val wirelessTitles = setOf(
+        "Wireless debugging", "无线调试", "無線偵錯", "無線除錯", "無線調試",
+        "Gỡ lỗi không dây", "Gỡ lỗi qua Wi-Fi",
+    )
+    private val wirelessSwitchTitles = setOf(
+        "Enable wireless debugging", "Use wireless debugging", "启用无线调试", "啟用無線偵錯", "啟用無線調試",
+        "Bật gỡ lỗi không dây", "Sử dụng gỡ lỗi không dây", "Dùng gỡ lỗi không dây",
+    )
+    private val pairingTitles = setOf(
+        "Pair device with pairing code", "使用配对码配对设备", "输入配对码配对设备", "使用配對碼配對裝置",
+        "Ghép nối thiết bị bằng mã ghép nối", "Ghép đôi thiết bị bằng mã ghép đôi", "Ghép nối thiết bị với mã ghép nối",
+    )
     private val switchIds = setOf("android:id/switch_widget", "android:id/checkbox")
     private val dialogIds = setOf("alertTitle", "button1", "button2")
     private val consentPackages = setOf("android", "com.android.systemui")

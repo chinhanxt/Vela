@@ -36,9 +36,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +74,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
@@ -143,11 +146,29 @@ internal fun MarkdownDocument(markdown: String, streaming: Boolean = false, repo
         )
     }
     val blocks = if (streaming) {
-        val parsed by produceState<List<MdBlock>>(emptyList(), markdown, styles) {
-            value = withContext(Dispatchers.Default) { MarkdownModel.parseStreaming(markdown, styles) }
+        val latestMarkdown by rememberUpdatedState(markdown)
+        var parsed by remember(styles) {
+            mutableStateOf(
+                if (markdown.isEmpty()) emptyList() else MarkdownModel.parseStreaming(markdown, styles),
+            )
+        }
+        LaunchedEffect(styles) {
+            snapshotFlow { latestMarkdown }
+                .conflate()
+                .collect { text ->
+                    parsed = if (text.isEmpty()) {
+                        emptyList()
+                    } else {
+                        withContext(Dispatchers.Default) {
+                            MarkdownModel.parseStreaming(text, styles)
+                        }
+                    }
+                }
         }
         parsed
-    } else remember(markdown, styles) { MarkdownModel.parse(markdown, styles) }
+    } else {
+        remember(markdown, styles) { MarkdownModel.parse(markdown, styles) }
+    }
     val context = LocalContext.current
     val uriHandler = remember(context) {
         object : UriHandler {

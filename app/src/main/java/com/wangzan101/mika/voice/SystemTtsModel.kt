@@ -12,7 +12,67 @@ import com.wangzan101.mika.voice.model.VoiceModelError
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.text.Normalizer
 import java.util.Locale
+
+/**
+ * Detects Vietnamese text (both NFC precomposed and NFD combining marks, plus common Vietnamese
+ * diacritic words like "Xin chào", "Không", "Vâng") so Android [TextToSpeech] forces `vi-VN`
+ * instead of reading Vietnamese words with English phonemes on `en-US` phones/emulators.
+ */
+object VietnameseTextDetector {
+    val VIETNAMESE_LOCALE: Locale = Locale.forLanguageTag("vi-VN")
+
+    private val WORD_REGEX = Regex("\\p{L}+")
+    private val UNMISTAKABLE_VI_WORDS = setOf(
+        "chào", "vâng", "không", "nhé", "rồi", "giúp",
+    )
+    private val NON_VI_VOICE_PREFIXES = listOf(
+        "en-", "en_", "zh-", "zh_", "ja-", "ja_", "ko-", "ko_",
+        "fr-", "fr_", "de-", "de_", "es-", "es_",
+    )
+
+    fun isVietnamese(text: String): Boolean {
+        if (text.isBlank()) return false
+        for (ch in text) {
+            if (isUniqueVietnameseChar(ch) || ch == '\u031B' || ch == '\u0309' || ch == '\u0323') {
+                return true
+            }
+        }
+        val nfc = Normalizer.normalize(text, Normalizer.Form.NFC)
+        for (ch in nfc) {
+            if (isUniqueVietnameseChar(ch)) return true
+        }
+        val lower = nfc.lowercase(Locale.ROOT)
+        return WORD_REGEX.findAll(lower).any { it.value in UNMISTAKABLE_VI_WORDS }
+    }
+
+    fun resolveLocale(
+        text: String,
+        appLanguage: AppLanguage,
+        defaultLocale: Locale = Locale.getDefault(),
+    ): Locale {
+        if (appLanguage == AppLanguage.Vietnamese || isVietnamese(text)) {
+            return VIETNAMESE_LOCALE
+        }
+        if (defaultLocale.language.equals("vi", ignoreCase = true)) {
+            return VIETNAMESE_LOCALE
+        }
+        return appLanguage.speechTag?.let(Locale::forLanguageTag) ?: defaultLocale
+    }
+
+    internal fun shouldOverrideVoiceForVietnamese(text: String, voiceName: String): Boolean {
+        if (voiceName.isEmpty() || !isVietnamese(text)) return false
+        return NON_VI_VOICE_PREFIXES.any { voiceName.startsWith(it, ignoreCase = true) }
+    }
+
+    private fun isUniqueVietnameseChar(ch: Char): Boolean =
+        ch in '\u1EA0'..'\u1EF9' ||
+            ch == 'đ' || ch == 'Đ' ||
+            ch == 'ă' || ch == 'Ă' ||
+            ch == 'ơ' || ch == 'Ơ' ||
+            ch == 'ư' || ch == 'Ư'
+}
 
 /**
  * 用系统 [TextToSpeech] 合成完整 WAV 的非流式声音模型。每次合成新建一个引擎、初始化后合成到临时文件、
@@ -51,7 +111,8 @@ class SystemTtsModel(
             // 用户选的音色自带语言,用上了就不再按界面语言挑;这个引擎没有它(换过引擎、旧设置留下的别家音色名、
             // 音色数据被删)时按界面语言用引擎默认的音色
             val voiceName = request.voice?.trim().orEmpty()
-            val voiceApplied = voiceName.isNotEmpty() && when (engine.setVoice(voiceName)) {
+            val skipNonViVoice = VietnameseTextDetector.shouldOverrideVoiceForVietnamese(request.text, voiceName)
+            val voiceApplied = voiceName.isNotEmpty() && !skipNonViVoice && when (engine.setVoice(voiceName)) {
                 SystemVoiceResult.Applied -> true
                 SystemVoiceResult.NotOffered -> false
                 SystemVoiceResult.Failed -> throw VoiceModelError.Protocol(
@@ -59,7 +120,7 @@ class SystemTtsModel(
                 )
             }
             if (!voiceApplied) {
-                val locale = resolvedLanguage().speechTag?.let(Locale::forLanguageTag) ?: Locale.getDefault()
+                val locale = VietnameseTextDetector.resolveLocale(request.text, resolvedLanguage())
                 when (engine.setLanguage(locale)) {
                     TextToSpeech.LANG_MISSING_DATA -> throw VoiceModelError.Protocol(
                         VoiceErrorCategory.SYSTEM_UNAVAILABLE, "System text-to-speech language data is missing",

@@ -1,6 +1,7 @@
 package com.wangzan101.mika.settings
 
 import android.content.Context
+import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.core.agent.GroupWeights
 import com.wangzan101.mika.core.agent.ModelHealthRegistry
 import com.wangzan101.mika.core.agent.StickyTable
@@ -34,6 +35,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 
 /**
@@ -57,10 +60,10 @@ class ProviderStore(
     /** 每次请求前实时查询这家当前本地日的已报告 Token；默认不启用每日限制。 */
     internal val dailyUsage: (String) -> Long = { 0L },
     internal val newId: () -> String = { UUID.randomUUID().toString() },
-    /** 发给模型服务的 User-Agent;App 给 `Mika/<版本>`。 */
-    internal val userAgent: String = "Mika",
+    /** 发给模型服务的 User-Agent;App 给 `Vela/<版本>`。 */
+    internal val userAgent: String = DEFAULT_USER_AGENT,
     /** 列模型:接口类型、地址、Key、每个请求都带的头。 */
-    internal val modelLister: suspend (ProviderConfig.Kind, String, String?, Map<String, String>) -> ModelListResult = ::listAvailable,
+    internal val modelLister: suspend (ProviderConfig.Kind, String, String?, Map<String, String>) -> ModelListResult = DEFAULT_MODEL_LISTER,
     /** 「用 ChatGPT 登录」的授权服务(换令牌、刷新、注销)。 */
     val chatGptAuth: ChatGptAuth = defaultChatGptAuth,
     /** xAI 订阅登录(设备码、刷新)。 */
@@ -189,16 +192,54 @@ class ProviderStore(
         internal const val USE_MAIN = "main"
         internal const val USE_NONE = "none"
 
+        const val DEFAULT_USER_AGENT = "Vela/${BuildConfig.VERSION_NAME}"
+
+        val sharedDispatcher by lazy {
+            Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 24
+            }
+        }
+
+        internal val sharedConnectionPool by lazy { ConnectionPool(16, 10, TimeUnit.MINUTES) }
+
         // 连服务商的客户端都经 NetProxy 建:走设置 › 网络代理,本机、局域网地址(本地模型)直连
-        internal val http by lazy { NetProxy.shared.client(OkHttpClient.Builder().readTimeout(DEFAULT_MODEL_READ_TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)) }
+        internal val http by lazy {
+            NetProxy.shared.client(
+                OkHttpClient.Builder()
+                    .dispatcher(sharedDispatcher)
+                    .connectionPool(sharedConnectionPool)
+                    .pingInterval(30, TimeUnit.SECONDS)
+                    .readTimeout(DEFAULT_MODEL_READ_TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)
+                    .addInterceptor { chain ->
+                        val req = chain.request()
+                        if (req.header("User-Agent") != null) chain.proceed(req)
+                        else chain.proceed(req.newBuilder().header("User-Agent", DEFAULT_USER_AGENT).build())
+                    },
+            )
+        }
 
         /** 和对话模型共用的连接池;同一服务商的其他请求(如语音转写)也用它。 */
         val modelHttp: OkHttpClient get() = http
 
-        /** 列模型、账号登录换令牌用的:读超时短一些,同样走网络代理。 */
-        internal val shortHttp by lazy { NetProxy.shared.client(OkHttpClient.Builder().readTimeout(30, TimeUnit.SECONDS)) }
+        /** 列模型、账号登录换令牌用的:读超时短一些,同样走网络代理并共用连接池。 */
+        internal val shortHttp by lazy {
+            NetProxy.shared.client(
+                OkHttpClient.Builder()
+                    .dispatcher(sharedDispatcher)
+                    .connectionPool(sharedConnectionPool)
+                    .pingInterval(30, TimeUnit.SECONDS)
+                    .readTimeout(30, TimeUnit.SECONDS)
+                    .addInterceptor { chain ->
+                        val req = chain.request()
+                        if (req.header("User-Agent") != null) chain.proceed(req)
+                        else chain.proceed(req.newBuilder().header("User-Agent", DEFAULT_USER_AGENT).build())
+                    },
+            )
+        }
 
         internal val catalog by lazy { ModelCatalog(shortHttp) }
+        internal val DEFAULT_MODEL_LISTER: suspend (ProviderConfig.Kind, String, String?, Map<String, String>) -> ModelListResult = ::listAvailable
 
         internal val defaultChatGptAuth by lazy { ChatGptAuth(shortHttp) }
         internal val defaultOpenRouterAuth by lazy { OpenRouterAuth(shortHttp) }
@@ -246,13 +287,19 @@ class ProviderStore(
 
         /** 产品里的那份(App 建):配置在 files/settings 下,Key 用 Android 密钥库加密,用量记到 [usage]。 */
         fun create(
-            context: Context, usage: UsageSink, userAgent: String, dailyUsage: (String) -> Long = { 0L },
+            context: Context, usage: UsageSink, userAgent: String = DEFAULT_USER_AGENT, dailyUsage: (String) -> Long = { 0L },
             proactiveUsage: () -> Long = { 0L }, proactiveLimit: () -> Long = { ProactiveBudget.DEFAULT_DAILY_LIMIT },
             proactiveCalls: () -> Long = { 0L }, externalConfigReferences: () -> Set<String> = { emptySet() },
-        ): ProviderStore =
-            ProviderStore(File(context.applicationContext.filesDir, "settings"), KeystoreKeyCipher(), usage,
-                dailyUsage = dailyUsage, userAgent = userAgent, proactiveUsage = proactiveUsage, proactiveLimit = proactiveLimit,
+        ): ProviderStore {
+            val effectiveUserAgent = if (userAgent.startsWith("Mika/")) {
+                "Vela/" + userAgent.removePrefix("Mika/")
+            } else {
+                userAgent.ifBlank { DEFAULT_USER_AGENT }
+            }
+            return ProviderStore(File(context.applicationContext.filesDir, "settings"), KeystoreKeyCipher(), usage,
+                dailyUsage = dailyUsage, userAgent = effectiveUserAgent, proactiveUsage = proactiveUsage, proactiveLimit = proactiveLimit,
                 proactiveCalls = proactiveCalls, externalConfigReferences = externalConfigReferences)
+        }
 
         /** App 内共用的那份(经 [Owner] 给出)。 */
         fun get(context: Context): ProviderStore = (context.applicationContext as? Owner)?.providers

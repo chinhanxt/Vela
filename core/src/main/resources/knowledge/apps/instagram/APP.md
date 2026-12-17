@@ -6,7 +6,7 @@ aliases: ["Instagram", "instagram", "IG", "ins", "照片墙"]
 sites: ["instagram.com"]
 open: Instagram
 pace: careful
-description: 图片与 Reels 短视频社交:信息流、快拍、探索与私信
+description: Ảnh và video ngắn: bảng tin, tin, khám phá, nhắn
 ---
 ## 是什么
 Instagram 是全球图片与短视频社交平台 App,包名 `com.instagram.android`。网站知识见 `instagram.com`。由于平台有严格的反爬机制,浏览需保持适度节奏(`pace: careful`)。

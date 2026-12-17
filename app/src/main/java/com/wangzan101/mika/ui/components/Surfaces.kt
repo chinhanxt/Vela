@@ -109,13 +109,9 @@ fun Modifier.pageBackground(color: Color, fade: Brush? = null): Modifier = compo
     }
 }
 
-/** 卡片的底:白底 + 黑 5% 描边 + 极淡阴影;深色下只有描边。 */
+/** 卡片的底:统一委托给 [velaElevatedCard],深色下带顶部高光边,浅色下带暖石柔和投影与细描边。 */
 fun Modifier.cardSurface(colors: MikaColors, shape: Shape = MikaShapes.Card): Modifier =
-    (if (colors.cardShadow.alpha > 0f) {
-        shadow(6.dp, shape, clip = false, ambientColor = colors.cardShadow.copy(alpha = 0.45f), spotColor = colors.cardShadow.copy(alpha = 0.16f))
-    } else this)
-        .background(colors.surface, shape)
-        .border(0.5.dp, colors.edge, shape)
+    velaElevatedCard(colors, shape)
 
 /** 悬浮元素的阴影(输入栏、浮在内容上的按钮)。 */
 fun Modifier.floatShadow(colors: MikaColors, shape: Shape): Modifier =
@@ -300,12 +296,12 @@ fun PageIntro(
                 Modifier.size(26.dp).background(c.accentSoft, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, null, Modifier.size(14.dp), tint = c.accent)
+                Icon(icon, null, Modifier.size(14.dp), tint = c.accentInk)
             }
         } else {
             Box(
                 Modifier.padding(vertical = 2.dp).width(3.dp).fillMaxHeight()
-                    .background(c.accent, RoundedCornerShape(50)),
+                    .background(c.accentVivid, RoundedCornerShape(50)),
             )
         }
         Text(text, Modifier.weight(1f), style = MikaType.Hint, color = c.ink2)
@@ -398,9 +394,14 @@ fun GlassBar(
                     },
             )
         }
+        val specularBorder = remember(c.isDark, c.glassEdge) {
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = if (c.isDark) 0.20f else 0.78f), c.glassEdge),
+            )
+        }
         Row(
             Modifier.fillMaxWidth().background(if (backdrop != null) c.glass else c.surface)
-                .border(0.5.dp, c.glassEdge, shape)
+                .border(0.75.dp, specularBorder, shape)
                 .heightIn(min = MikaSize.Composer).padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -435,9 +436,14 @@ fun GlassSurface(
                     },
             )
         }
+        val specularBorder = remember(c.isDark, c.glassEdge) {
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = if (c.isDark) 0.20f else 0.78f), c.glassEdge),
+            )
+        }
         Box(
             Modifier.background(if (backdrop != null) c.glass else c.surface)
-                .border(0.5.dp, c.glassEdge, shape),
+                .border(0.75.dp, specularBorder, shape),
             content = content,
         )
     }

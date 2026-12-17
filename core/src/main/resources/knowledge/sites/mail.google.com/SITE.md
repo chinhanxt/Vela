@@ -1,7 +1,7 @@
 ---
 name: mail.google.com
 display: Gmail
-description: Gmail 网页版的邮件搜索、阅读、写信和标签
+description: Gmail web: tìm, đọc, viết thư, gắn nhãn
 domains: ["mail.google.com"]
 aliases: ["Gmail", "Google Mail", "谷歌邮箱"]
 apps: ["gmail"]

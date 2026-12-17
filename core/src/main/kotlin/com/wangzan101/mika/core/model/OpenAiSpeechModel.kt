@@ -54,11 +54,14 @@ class OpenAiSpeechModel(
     }
 
     override fun streamAudio(request: TtsRequest): Flow<TtsAudioPart> = channelFlow {
-        if ("pcm" in capabilities.formats && (request.speed == null || request.speed == 1f)) {
+        if ("pcm" in capabilities.formats) {
+            // Non-1.0x speed is handled in hardware by AudioTrack PlaybackParams on raw PCM so 0.85x / 1.15x
+            // stay on the low-latency PCM streaming path without server rejection or double speed scaling.
+            val streamRequest = if (request.speed != null && request.speed != 1f) request.copy(speed = null) else request
             // 流式朗读:换密钥重发只在还没交出任何声音之前;一旦开始出声,照常报错
             var emitted = false
             val streamed = withKeyRotationOnFailure(::resolveKey, keyLedger, mayRetry = { !emitted }) { key ->
-                executeCancellable(speechRequest(request, "pcm", streaming = true, key = key)) { response ->
+                executeCancellable(speechRequest(streamRequest, "pcm", streaming = true, key = key)) { response ->
                     response.readPlayback { part -> emitted = true; send(part) }
                 }
             }
@@ -75,7 +78,8 @@ class OpenAiSpeechModel(
         if (source.request(MAX_TTS_BYTES.toLong() + 1)) throw TtsError.TooLarge(source.buffer.size)
         val bytes = source.readByteArray()
         if (format == "pcm") {
-            return TtsResponse(wrapPcm16Wav(bytes, 24_000), "audio/wav", 24_000)
+            val sampleRate = header("x-audio-sample-rate")?.toIntOrNull()?.takeIf { it in 4_000..192_000 } ?: 24_000
+            return TtsResponse(wrapPcm16Wav(bytes, sampleRate), "audio/wav", sampleRate)
         }
         val mime = audioMimeOrBad(bytes, header("Content-Type"))
         if (mime == "audio/wav") finalizeStreamingWavHeader(bytes)
@@ -174,20 +178,36 @@ class OpenAiSpeechModel(
         val source = audio.byteStream()
         val buffer = ByteArray(8 * 1024)
         val frameSize = channels * 2
+        val coalesceThreshold = 4096
+        var firstChunkEmitted = false
         var remaining = 0
         var total = 0L
         while (true) {
             val count = source.read(buffer, remaining, buffer.size - remaining)
-            if (count == -1) break
+            if (count == -1) {
+                val aligned = remaining - remaining % frameSize
+                if (aligned > 0) {
+                    emit(TtsAudioPart.Pcm(buffer.copyOf(aligned), sampleRate, channels))
+                    buffer.copyInto(buffer, 0, aligned, remaining)
+                    remaining -= aligned
+                }
+                break
+            }
             total += count
             if (total > MAX_TTS_BYTES) throw TtsError.TooLarge(total)
 
             // HTTP 数据块可以断在一个 PCM 帧内。把尾部的字节留给下一次读取。
+            // 首帧立即发出以保 0ms TTFA；后续小包合并至 4096 字节后再拷贝分配。
             val available = remaining + count
             val aligned = available - available % frameSize
-            if (aligned > 0) emit(TtsAudioPart.Pcm(buffer.copyOf(aligned), sampleRate, channels))
-            buffer.copyInto(buffer, 0, aligned, available)
-            remaining = available - aligned
+            if (aligned > 0 && (!firstChunkEmitted || available >= coalesceThreshold)) {
+                emit(TtsAudioPart.Pcm(buffer.copyOf(aligned), sampleRate, channels))
+                firstChunkEmitted = true
+                buffer.copyInto(buffer, 0, aligned, available)
+                remaining = available - aligned
+            } else {
+                remaining = available
+            }
         }
         if (total == 0L) throw TtsError.BadAudio("empty PCM stream")
         if (remaining > 0) throw TtsError.BadAudio("PCM stream ended in an incomplete frame")

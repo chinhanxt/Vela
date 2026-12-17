@@ -38,18 +38,25 @@ object Onboarding {
     const val DOTS = 3
 }
 
-/** 上手流程里「配置模型」做完没有;存在本机。 */
+/** Vela 上手流程里「欢迎」与「配置模型」做完没有;存在本机。 */
 class OnboardingState(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun welcomeSeen(): Boolean = prefs.getBoolean(WELCOME_SEEN, false)
+
+    fun markWelcomeSeen() {
+        prefs.edit().putBoolean(WELCOME_SEEN, true).apply()
+    }
 
     fun modelSetupDone(): Boolean = prefs.getBoolean(MODEL_DONE, false)
 
     fun markModelSetupDone() {
-        prefs.edit().putBoolean(MODEL_DONE, true).apply()
+        prefs.edit().putBoolean(WELCOME_SEEN, true).putBoolean(MODEL_DONE, true).apply()
     }
 
     private companion object {
         const val PREFS = "onboarding"
+        const val WELCOME_SEEN = "vela_welcome_seen"
         const val MODEL_DONE = "model_setup_done"
     }
 }

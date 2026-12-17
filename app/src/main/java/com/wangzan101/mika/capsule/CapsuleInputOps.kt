@@ -13,6 +13,8 @@ import com.wangzan101.mika.cap.phone.a11y.MainScreenCapture
 import com.wangzan101.mika.cap.phone.a11y.awaitOverlaysGone
 import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
 import com.wangzan101.mika.task.ConfirmationNotifier
+import com.wangzan101.mika.core.reflex.ReflexIntent
+import com.wangzan101.mika.core.reflex.ReflexOutcome
 import com.wangzan101.mika.core.screen.user.CapturedScreen
 import com.wangzan101.mika.core.screen.user.UserScreenMessage
 import com.wangzan101.mika.task.TaskService
@@ -98,11 +100,28 @@ internal fun CapsuleController.submit(c: CardView, kind: CardInputKind, text: St
         is CardView.Kept -> null
     }
     when (kind) {
-        CardInputKind.Steer -> run?.let {
+        CardInputKind.Steer -> run?.let { activeRun ->
+            val app = context.applicationContext as? MikaApp
+            val trimmed = text.trim()
+            val intent = if (trimmed.isNotEmpty() && "[[screen:" !in trimmed) app?.reflex?.match(trimmed) else null
+            if (app != null && intent is ReflexIntent.TaskControl) {
+                scope.launch {
+                    val outcome = app.reflex.execute(intent, speakFeedback = true)
+                    if (outcome is ReflexOutcome.PassToSystem2) {
+                        if (mode == FollowUpMode.Queue) {
+                            TaskService.enqueueFollowUp(context, activeRun.conversationId, UUID.randomUUID().toString(), text)
+                        } else {
+                            TaskService.start(context, text, activeRun.conversationId, messageId = UUID.randomUUID().toString())
+                        }
+                    }
+                    refresh()
+                }
+                return
+            }
             if (mode == FollowUpMode.Queue) {
-                TaskService.enqueueFollowUp(context, it.conversationId, UUID.randomUUID().toString(), text)
+                TaskService.enqueueFollowUp(context, activeRun.conversationId, UUID.randomUUID().toString(), text)
             } else {
-                TaskService.start(context, text, it.conversationId, messageId = UUID.randomUUID().toString())
+                TaskService.start(context, text, activeRun.conversationId, messageId = UUID.randomUUID().toString())
             }
         }
         CardInputKind.Answer -> run?.let { TaskService.answer(context, text, it.key) }
@@ -241,8 +260,34 @@ internal class FreshShot(
  * 空闲卡片也改成接着这个对话(新开的对话标题就是这句话),并把它记为当前对话,下次展开重读空闲卡片时还是它。
  */
 internal fun CapsuleController.startIn(conversationId: String, text: String) {
-    TaskService.start(context, text, conversationId)
+    val app = context.applicationContext as? MikaApp
+    val trimmed = text.trim()
+    val intent = if (trimmed.isNotEmpty() && "[[screen:" !in trimmed) app?.reflex?.match(trimmed) else null
     follow = conversationId
     CapsuleIdle.started(ConversationStore.shared(context), conversationId)
     idle = idle?.let { CardView.Chat(conversationId, title = if (it.target == conversationId) it.title else ScreenCopy.plain(text)) }
+    if (app != null && intent != null) {
+        scope.launch {
+            when (val outcome = app.reflex.execute(intent, speakFeedback = true)) {
+                is ReflexOutcome.Handled -> {
+                    val store = ConversationStore.shared(context)
+                    val hadTurns = store.turns(conversationId).isNotEmpty()
+                    app.reflex.recordInConversation(conversationId, trimmed, outcome)
+                    if (!hadTurns) {
+                        store.setTitle(conversationId, ScreenCopy.plain(trimmed).take(50))
+                    }
+                    if (!expanded) {
+                        showNote(outcome.displayReply, CapsuleKind.Done, opensMika = false, CapsuleController.NOTE_SENT_MS)
+                    }
+                    refresh()
+                }
+                ReflexOutcome.PassToSystem2 -> {
+                    TaskService.start(context, text, conversationId)
+                    refresh()
+                }
+            }
+        }
+        return
+    }
+    TaskService.start(context, text, conversationId)
 }

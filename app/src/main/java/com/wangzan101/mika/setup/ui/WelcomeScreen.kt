@@ -2,7 +2,10 @@ package com.wangzan101.mika.setup.ui
 
 import com.wangzan101.mika.i18n.tr
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,18 +34,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wangzan101.mika.R
-import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.Hairline
-import com.wangzan101.mika.ui.components.IconTile
-import com.wangzan101.mika.ui.components.MikaButton
 import com.wangzan101.mika.ui.components.PageBackground
 import com.wangzan101.mika.ui.components.ProgressDots
+import com.wangzan101.mika.ui.components.VelaEmberCtaPill
+import com.wangzan101.mika.ui.components.velaElevatedCard
 import com.wangzan101.mika.ui.theme.MikaIcons
+import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.ui.theme.MikaRadius
 
-/** 上手第一步:说清 Mika 是什么、能做哪几类事,开始前要做的两件事和大概时间。 */
+/** 上手第一步:说清 Vela 是什么、能做哪几类事,开始前要做的两件事和大概时间。 */
 @Composable
 fun WelcomeScreen(onStart: () -> Unit) {
     val c = MikaTheme.colors
@@ -52,7 +55,11 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(top = 40.dp, start = 8.dp, end = 8.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(
                         rememberMikaLogoPainter(), null,
-                        Modifier.size(76.dp).shadow(14.dp, LogoShape, clip = false).clip(LogoShape),
+                        Modifier
+                            .size(76.dp)
+                            .shadow(14.dp, LogoShape, clip = false)
+                            .border(1.dp, c.accentVivid.copy(alpha = 0.36f), LogoShape)
+                            .clip(LogoShape),
                         contentScale = ContentScale.Crop,
                     )
                     Text(WelcomeCopy.TITLE, Modifier.padding(top = 20.dp), style = MikaType.LargeTitle, color = c.ink, textAlign = TextAlign.Center)
@@ -61,7 +68,13 @@ fun WelcomeScreen(onStart: () -> Unit) {
                         style = MikaType.Value, color = c.ink2, textAlign = TextAlign.Center,
                     )
                 }
-                GroupCard(Modifier.padding(top = 28.dp)) {
+                Column(
+                    Modifier
+                        .padding(top = 28.dp)
+                        .fillMaxWidth()
+                        .velaElevatedCard(c, MikaShapes.Sheet)
+                        .clip(MikaShapes.Sheet),
+                ) {
                     WelcomeCopy.FEATURES.forEachIndexed { i, f -> Feature(f.icon, f.title, f.body, first = i == 0) }
                 }
             }
@@ -71,7 +84,12 @@ fun WelcomeScreen(onStart: () -> Unit) {
                     WelcomeCopy.NOTE, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp, start = 16.dp, end = 16.dp),
                     style = MikaType.Hint, color = c.ink3, textAlign = TextAlign.Center,
                 )
-                MikaButton(WelcomeCopy.START, onStart, Modifier.fillMaxWidth().testTag("welcome-start"))
+                VelaEmberCtaPill(
+                    text = WelcomeCopy.CTA_START,
+                    leadingIcon = MikaIcons.Forward,
+                    onClick = onStart,
+                    modifier = Modifier.fillMaxWidth().testTag("welcome-start"),
+                )
             }
         }
     }
@@ -82,8 +100,25 @@ private fun Feature(icon: ImageVector, title: String, body: String, first: Boole
     val c = MikaTheme.colors
     Column {
         if (!first) Hairline(start = 0.dp)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            IconTile(icon)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .background(c.accentSoft, MikaShapes.Chip)
+                    .border(0.5.dp, c.accentVivid.copy(alpha = 0.32f), MikaShapes.Chip),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = c.accentInk,
+                )
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MikaType.Value.copy(fontWeight = FontWeight.SemiBold), color = c.ink)
                 Text(body, Modifier.padding(top = 2.dp), style = MikaType.Caption, color = c.ink2)
@@ -100,6 +135,7 @@ object WelcomeCopy {
     val LEAD: String get() = tr(R.string.welcome_lead)
     val NOTE: String get() = tr(R.string.welcome_note)
     val START: String get() = tr(R.string.welcome_start)
+    const val CTA_START = "Vào dùng Vela ngay"
 
     data class Item(val icon: ImageVector, val title: String, val body: String)
 

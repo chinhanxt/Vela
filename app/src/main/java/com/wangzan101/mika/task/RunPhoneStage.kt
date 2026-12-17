@@ -5,7 +5,9 @@ import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.core.device.DeviceAccess
 import com.wangzan101.mika.core.cap.phone.AppPacePlan
 import com.wangzan101.mika.core.device.shell.AccessibilityRepair
+import com.wangzan101.mika.core.device.shell.BuiltinShellStatus
 import com.wangzan101.mika.core.device.shell.HelperRestart
+import com.wangzan101.mika.cap.phone.MainDisplayAccessibilityScreen
 import com.wangzan101.mika.settings.ui.StatusCopy
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -30,10 +32,12 @@ import com.wangzan101.mika.core.device.access.AppAccessDenied
 import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.safety.gate.TargetAppRestoreFailed
 import com.wangzan101.mika.core.screen.uistate.ActionResult
+import com.wangzan101.mika.core.screen.uistate.ScreenPort
 import com.wangzan101.mika.cap.phone.display.AgentDisplay
 import com.wangzan101.mika.cap.phone.display.LazyAgentDisplay
 import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.settings.Prerequisites
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -72,6 +76,7 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
     val shellUp = MutableStateFlow(true)
     val states = DeviceStateWatcher(service) { id -> phone?.shell?.topTaskId(id) ?: -1 }.also { watcher = it }
 
+    val fallbackScreen = AtomicReference<MainDisplayAccessibilityScreen?>(null)
     val phoneScreen = LazyPhoneScreen(metrics.widthPixels, metrics.heightPixels,
         listApps = { withContext(Dispatchers.IO) { launchableApps(service.packageManager, service.packageName) } },
         // 另一份用户里的 App 要问内置助手:助手已经连着才问,不为它去接
@@ -80,17 +85,17 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
                 withContext(Dispatchers.IO) { runCatching { AppCopyReader.read(s, launchableApps(service.packageManager, service.packageName)) }.getOrNull() }
             }.orEmpty()
         },
-        // 音频、图片、视频的分享文件总会交给 AndroidScreen(见 connectPhone),这里直接报能分享,不为查能力去接手机
+        // 音频、图片、视频的分享文件总会交给 AndroidScreen 或主屏无障碍端口(见 connectPhone),这里直接报能分享,不为查能力去接手机
         canShareAudio = true,
         canShareImage = true,
         canShareVideo = true,
         calendarBulkWriter = { events ->
             withContext(Dispatchers.IO) { CalendarBulkWriter.insert(service, events) }
         },
-    ) { connectPhone(a, appAccess, metrics, pace, shellUp, states) }
+    ) { connectPhone(a, appAccess, metrics, pace, shellUp, states) { fallbackScreen.set(it) } }
     val accessedPhone = com.wangzan101.mika.core.screen.uistate.AppAccessScreenPort(
         phoneScreen, appAccess,
-        packages = { phone?.screen?.accessPackages().orEmpty() },
+        packages = { phone?.screen?.accessPackages() ?: fallbackScreen.get()?.accessPackages().orEmpty() },
         protectedUi = { appAccess.sensitiveUi }, ownPackage = service.packageName,
         windowToken = { ScreenAccessibility.windowGeneration() },
     ).also { accessGuard = it }
@@ -118,8 +123,16 @@ private suspend fun TaskRun.takePhoneSeat() {
     if (waiting != null && runState._state.value == waiting) publish(before)
 }
 
-/** 接上手机:连内置助手、等无障碍、备好(到第一次 launch_app 才建的)虚拟屏;缺一样就报 phone_unavailable。 */
-internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan101.mika.settings.AppAccessStore, metrics: DisplayMetrics, pace: AppPacePlan, shellUp: MutableStateFlow<Boolean>, states: DeviceStateWatcher): AndroidScreen {
+/** 接上手机:优先连内置助手+虚拟屏;未配对时 0ms 快速跳过 15s 等待,若无障碍已开启则直接降级为主屏 [MainDisplayAccessibilityScreen]。 */
+internal suspend fun TaskRun.connectPhone(
+    a: RunAssembly,
+    appAccess: com.wangzan101.mika.settings.AppAccessStore,
+    metrics: DisplayMetrics,
+    pace: AppPacePlan,
+    shellUp: MutableStateFlow<Boolean>,
+    states: DeviceStateWatcher,
+    onFallbackScreen: (MainDisplayAccessibilityScreen) -> Unit = {},
+): ScreenPort {
     var connection by a::connection
     var mute by a::mute
     var shellDeath by a::shellDeath
@@ -130,19 +143,56 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
     // 版本要求只属于手机操作;旧系统仍可聊天、使用网页和沙箱,也不应被引导去配对不支持的助手。
     if (Build.VERSION.SDK_INT < Prerequisites.MIN_SDK) throw PhoneUnavailable(TaskService.TOO_OLD)
     takePhoneSeat()
-    val conn = connection ?: phoneServices.sharedShell.acquire().also { connection = it }
-    val shell = withTimeoutOrNull(SHELL_WAIT_MS) { conn.shell.filterNotNull().first() }
-        ?: run {
-            phoneServices.setupPrompt.request(conversationId, runState.runId.value)
-            // 只用 USB 命令起过的助手停了:照实说要再运行命令,不让人去找无线调试
-            throw PhoneUnavailable(
-                when (phoneServices.shellControl.restart) {
-                    HelperRestart.UsbCommand, HelperRestart.LocalPort -> NO_PHONE_HELPER_USB
-                    HelperRestart.Shizuku -> NO_PHONE_HELPER_SHIZUKU
-                    HelperRestart.Wireless, HelperRestart.None -> NO_PHONE_HELPER
-                },
-            )
+    // 未配对且没有 root/Shizuku/本地端口自动拉起路径时,立即跳过 15s 的 SHELL_WAIT_MS 阻塞。
+    val unpairedNoHelper = phoneServices.hub.shell.value == null &&
+        phoneServices.shellControl.status.value == BuiltinShellStatus.NotPaired &&
+        !phoneServices.shellControl.rootStart &&
+        !phoneServices.shellControl.shizukuStart &&
+        phoneServices.shellControl.restart != HelperRestart.LocalPort
+    var conn: com.wangzan101.mika.cap.phone.shell.ShellBinding? = null
+    val shell = if (unpairedNoHelper) {
+        null
+    } else {
+        val acquired = connection ?: phoneServices.sharedShell.acquire().also { connection = it }
+        conn = acquired
+        withTimeoutOrNull(SHELL_WAIT_MS) { acquired.shell.filterNotNull().first() }
+    }
+    if (shell == null) {
+        val fallbackA11y = ScreenAccessibility.instance.value
+            ?: if (phoneServices.recovery.accessibility.value.enabled) {
+                AccessibilityRepair.awaitService(
+                    ScreenAccessibility.instance,
+                    phoneServices.recovery.accessibilityRepair.phase,
+                    A11Y_WAIT_MS,
+                )
+            } else null
+        if (fallbackA11y != null) {
+            if (connection != null) {
+                connection = null
+                phoneServices.sharedShell.release()
+            }
+            Log.i(TAG, "shell helper unavailable (unpaired=$unpairedNoHelper); falling back to MainDisplayAccessibilityScreen on DEFAULT_DISPLAY")
+            return MainDisplayAccessibilityScreen(
+                a11y = fallbackA11y,
+                screenWidth = metrics.widthPixels,
+                screenHeight = metrics.heightPixels,
+                appAccess = appAccess,
+                typing = { pkg -> pace.of(pkg).typing() },
+                shareAudioFile = { path -> phoneRuntime.shareWorkspaceAudio(path) },
+                shareImageFile = { path -> shareWorkspaceImage(path) },
+                shareVideoFile = { path -> shareWorkspaceVideo(path) },
+            ).also(onFallbackScreen)
         }
+        phoneServices.setupPrompt.request(conversationId, runState.runId.value)
+        // 只用 USB 命令起过的助手停了:照实说要再运行命令,不让人去找无线调试
+        throw PhoneUnavailable(
+            when (phoneServices.shellControl.restart) {
+                HelperRestart.UsbCommand, HelperRestart.LocalPort -> NO_PHONE_HELPER_USB
+                HelperRestart.Shizuku -> NO_PHONE_HELPER_SHIZUKU
+                HelperRestart.Wireless, HelperRestart.None -> NO_PHONE_HELPER
+            },
+        )
+    }
     // 服务卡在「开着却没运行」、正在自动重启时多等一会儿,修好了接着做,放弃了照常报错
     val a11y = AccessibilityRepair.awaitService(ScreenAccessibility.instance, phoneServices.recovery.accessibilityRepair.phase, A11Y_WAIT_MS)
         ?: throw PhoneUnavailable(StatusCopy.accessibilityUnavailable(phoneServices.recovery.accessibility.value.enabled))
@@ -155,7 +205,7 @@ internal suspend fun TaskRun.connectPhone(a: RunAssembly, appAccess: com.wangzan
         if (running != null) running.cancel() else job?.cancel()
     }.also { shell.asBinder().linkToDeath(it, 0) }
     shellBinder = shell.asBinder()
-    side.launch { conn.shell.map { it != null }.collect { shellUp.value = it } }
+    conn?.let { activeConn -> side.launch { activeConn.shell.map { it != null }.collect { shellUp.value = it } } }
     val agentDisplay = LazyAgentDisplay(metrics.widthPixels, metrics.heightPixels, sizeOf = { it.width to it.height }) {
         suspend fun create() = resources.acquire(Dispatchers.IO, AgentDisplay::release) { AgentDisplay(shell, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, service.getSystemService(DisplayManager::class.java)) }
         try {

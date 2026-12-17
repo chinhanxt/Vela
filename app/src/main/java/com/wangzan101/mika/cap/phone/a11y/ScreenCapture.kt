@@ -167,8 +167,14 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
         if (!screen.hasDisplay) return@withContext ScreenDiagnosis.classify(
             ScreenFacts(currentApp = null, hasWindow = false, readableElements = 0, changing = false, blackFrames = emptyList(), texts = emptyList(), passwordField = false),
         )
-        // 先看界面会不会安静下来:一直有变化就是还在加载
-        val quiet = screen.withEventClock { clock -> clock.awaitQuiet(AndroidScreen.QUIET_MS, AndroidScreen.CHECK_CAP_MS) }
+        // 先看界面会不会安静下来:已经安静够久的屏不再白睡一轮 QUIET_MS;一直有变化就是还在加载
+        val quiet = if (screen.a11y.quietForMs(screen.displayId) >= AndroidScreen.QUIET_MS) {
+            true
+        } else {
+            screen.withEventClock(seedLastEvent = true) { clock ->
+                clock.awaitQuiet(AndroidScreen.QUIET_MS, AndroidScreen.CHECK_CAP_MS)
+            }
+        }
         // 安静时看两次;持续全黑只报画面不可用,不把黑像素当成防截屏的证据
         val black = mutableListOf<Boolean>()
         screen.frameBlack()?.let(black::add)
@@ -194,7 +200,8 @@ internal class ScreenCapture(private val screen: AndroidScreen) {
 
     suspend fun waitStable(timeoutMs: Long): Boolean = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext true
-        screen.withEventClock { clock -> clock.awaitQuiet(AndroidScreen.QUIET_MS, timeoutMs) }
+        if (screen.a11y.quietForMs(screen.displayId) >= AndroidScreen.QUIET_MS) return@withContext true
+        screen.withEventClock(seedLastEvent = true) { clock -> clock.awaitQuiet(AndroidScreen.QUIET_MS, timeoutMs) }
     }
 
     /** 这块虚拟屏的下一条界面事件(悬停一类不算);屏还没开时等满时限。 */

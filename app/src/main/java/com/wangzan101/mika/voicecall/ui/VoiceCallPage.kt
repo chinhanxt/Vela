@@ -418,7 +418,7 @@ private fun SaidBubble(item: VoiceCallFeedItem.Said, max: androidx.compose.ui.un
     val mine = item.speaker == VoiceCallFeedItem.Speaker.User
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         val shape = if (mine) MikaShapes.UserBubble else MikaShapes.AnswerBubble
-        val base = Modifier.widthIn(max = max).alpha(if (item.partial) PARTIAL_ALPHA else 1f).animateContentSize()
+        val base = Modifier.widthIn(max = max).graphicsLayer { alpha = if (item.partial) PARTIAL_ALPHA else 1f }.animateContentSize()
         if (mine) {
             // 你说的/打的照原样显示
             Text(

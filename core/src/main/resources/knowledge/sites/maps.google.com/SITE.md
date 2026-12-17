@@ -1,7 +1,7 @@
 ---
 name: maps.google.com
 display: Google Maps
-description: 查地点详情,以及驾车、公交、步行等路线
+description: Tra địa điểm và đường đi ô tô, xe buýt, đi bộ
 domains: ["maps.google.com"]
 aliases: ["Google Maps", "谷歌地图"]
 apps: ["google-maps"]

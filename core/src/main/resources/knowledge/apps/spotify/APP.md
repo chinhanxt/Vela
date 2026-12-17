@@ -4,7 +4,7 @@ display: Spotify
 packages: ["com.spotify.music"]
 aliases: ["Spotify", "spotify", "声田"]
 open: Spotify
-description: 音乐与播客流媒体:歌曲播放、歌单、搜索与资料库
+description: Nghe nhạc và podcast: phát, danh sách, thư viện
 ---
 ## 是什么
 Spotify 是音乐与播客流媒体 App,包名 `com.spotify.music`。支持全球单曲、专辑、自建与推荐歌单,以及各类播客收听。

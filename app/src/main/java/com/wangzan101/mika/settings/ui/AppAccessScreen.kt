@@ -111,7 +111,7 @@ internal fun shouldSaveCategoryChange(current: AppClassification?, selected: App
     current == null || current.category != selected || !current.manual
 
 internal fun formatFailureMessage(base: String, detail: String?): String =
-    detail?.takeIf { it.isNotBlank() }?.let { "$base — $it" } ?: base
+    detail?.takeIf { it.isNotBlank() }?.let { "$base: $it" } ?: base
 
 /**
  * 分类时让模型用界面的语言写理由:同一个应用换语言后旧理由仍是旧语言,这没关系,下次分类会覆盖。

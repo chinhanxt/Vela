@@ -33,12 +33,16 @@ object SplashAd {
     /** 一个要点的「跳过」:像素坐标,[how] 是认出来的途径(tree / ocr)。 */
     data class Target(val x: Int, val y: Int, val label: String, val how: String)
 
-    private val SKIP_WORD = "(跳过|跳過|skip)"
-    private val COUNT = "(\\d{1,2}(s|秒|sec)?)"
-    private val AD_WORD = "(广告|廣告|ads?)"
-    private val SKIP_TEXT = Regex("^$COUNT?$SKIP_WORD$AD_WORD?$COUNT?$", RegexOption.IGNORE_CASE)
-    private val CLOSE_AD_TEXT = Regex("^$COUNT?(关闭|關閉|close)$AD_WORD$COUNT?$|^$COUNT(关闭|關閉|close)$", RegexOption.IGNORE_CASE)
-    private val PUNCT = Regex("[\\s|｜/()（）\\[\\]【】<>《》·•:：,，.。>»›-]+")
+    const val MAX_SKIP_LEN = 24
+
+    private val SKIP_WORD = "(跳过|跳過|skip|bỏqua)"
+    private val COUNT = "(\\d{1,2}(s|秒|seconds?|sec|giây)?)"
+    private val AFTER_COUNT = "((sau|after|in)?$COUNT)"
+    private val AD_WORD = "(广告|廣告|ads?|quảngcáo|qc)"
+    private val CLOSE_WORD = "(关闭|關閉|close|đóng|tắt)"
+    private val SKIP_TEXT = Regex("^$COUNT?$SKIP_WORD$AD_WORD?$AFTER_COUNT?$", RegexOption.IGNORE_CASE)
+    private val CLOSE_AD_TEXT = Regex("^$COUNT?$CLOSE_WORD$AD_WORD$AFTER_COUNT?$|^$COUNT$CLOSE_WORD$", RegexOption.IGNORE_CASE)
+    private val PUNCT = Regex("[\\s|｜/()（）\\[\\]【】<>《》·•:：,，.。>»›×✕✖-]+")
     private val SKIP_ID = Regex("skip|splash_?close|ad_?close|close_?ad", RegexOption.IGNORE_CASE)
 
     /** 整页有意义的元素不多于这个数时才去识字(控件树基本读不出东西)。 */
@@ -46,7 +50,7 @@ object SplashAd {
 
     fun isSkipText(raw: String): Boolean {
         val t = raw.replace(PUNCT, "").lowercase()
-        if (t.isEmpty() || t.length > 12) return false
+        if (t.isEmpty() || t.length > MAX_SKIP_LEN) return false
         return SKIP_TEXT.matches(t) || CLOSE_AD_TEXT.matches(t)
     }
 

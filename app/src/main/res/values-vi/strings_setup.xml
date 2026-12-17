@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="welcome_title">Xin chào, tôi là Mika</string>
-    <string name="welcome_lead">Trợ lý cá nhân trên điện thoại của bạn.\nCứ nói việc cần làm, tôi sẽ xử lý ở chế độ nền.</string>
-    <string name="welcome_note">Trước khi bắt đầu: thiết lập một mô hình và bật điều khiển điện thoại. Khoảng 3 phút.</string>
+    <string name="welcome_title">Xin chào, mình là Vela</string>
+    <string name="welcome_lead">Trợ lý tiếng Việt ngay trên điện thoại của bạn.\nCứ nói hoặc nhắn điều bạn cần, Vela sẽ giúp từng bước.</string>
+    <string name="welcome_note">Bạn có thể dùng ngay bằng giọng nói, hoặc kết nối thêm mô hình và bật điều khiển điện thoại bất cứ lúc nào.</string>
     <string name="welcome_start">Bắt đầu</string>
     <string name="welcome_apps">Dùng ứng dụng</string>
     <string name="welcome_apps_body">Nhấn, nhập và cuộn trên màn hình nền, để màn hình của bạn luôn trống</string>
@@ -16,7 +16,7 @@
     <string name="hide">Ẩn</string>
     <string name="show">Hiện</string>
     <string name="model_setup_title">Thiết lập mô hình</string>
-    <string name="model_setup_lead">Mika suy nghĩ bằng dịch vụ mô hình của chính bạn. Kết nối một nhà cung cấp trước, rồi chọn mô hình cho từng việc.</string>
+    <string name="model_setup_lead">Vela kết nối trực tiếp tới dịch vụ mô hình bạn chọn. Bạn có thể dùng máy chủ nội bộ hoặc thêm nhà cung cấp đám mây bên dưới.</string>
     <string name="model_setup_onboarding_note">Chỉ mô hình chính là bắt buộc; hai mô hình còn lại có thể để sau.</string>
     <string name="model_kind">Loại API</string>
     <string name="model_base_url">URL cơ sở</string>
@@ -31,7 +31,7 @@
     <string name="model_key_website">Lấy API key</string>
     <string name="model_test_save">Kiểm tra và lưu</string>
     <string name="model_testing">Đang kiểm tra…</string>
-    <string name="model_test_catalog_note">Mika tải và lưu danh sách mô hình của nhà cung cấp này. Nếu chưa có mô hình chính, Mika cũng yêu cầu mô hình được đề xuất gọi một công cụ kiểm tra một lần và chỉ đặt làm mô hình chính nếu kiểm tra đó thành công.</string>
+    <string name="model_test_catalog_note">Vela tải và lưu danh sách mô hình từ dịch vụ này. Nếu chưa chọn mô hình chính, Vela sẽ thử kiểm tra một lượt gọi công cụ và tự đặt làm mô hình chính khi kết nối tốt.</string>
     <string name="next">Tiếp</string>
     <string name="model_failed">Kết nối thất bại: %1$s</string>
     <string name="model_list_fail_auth">Khóa API không hợp lệ hoặc không có quyền</string>
@@ -64,7 +64,7 @@
     <string name="model_manual_catalog_note">Nhập ID mô hình từ tài liệu của nhà cung cấp. Sau khi lưu, chọn vai trò của nó trong phần chi tiết nhà cung cấp.</string>
     <string name="model_save_untested">Không kiểm tra, cứ lưu</string>
     <string name="model_save_untested_title">Lưu mà không kiểm tra?</string>
-    <string name="model_save_untested_body">Mika sẽ lưu nhà cung cấp này với địa chỉ và khóa bạn đã nhập, mà không liệt kê mô hình hay thực hiện lần gọi kiểm tra nào. Mika cần một mô hình gọi được công cụ để hoàn thành công việc, và mô hình chưa kiểm tra có thể không kết nối được hoặc không gọi được công cụ. Bạn có thể kiểm tra sau từ trang của nhà cung cấp.</string>
+    <string name="model_save_untested_body">Vela sẽ lưu dịch vụ này với địa chỉ và khóa bạn vừa nhập mà chưa kiểm tra thử. Để thao tác giúp bạn trên điện thoại, Vela cần mô hình hỗ trợ gọi công cụ; nếu chưa kiểm tra thì có thể chưa dùng được ngay. Bạn vẫn có thể kiểm tra lại bất cứ lúc nào.</string>
     <string name="model_save_untested_confirm">Vẫn lưu</string>
     <string name="model_saved_untested">%1$s đã được lưu mà không kiểm tra. Bạn có thể làm mới danh sách mô hình từ trang của nhà cung cấp.</string>
     <string name="cap_typed">Đã nhập tay</string>
@@ -74,7 +74,7 @@
     <string name="model_example_compat">vd: deepseek-chat</string>
     <string name="model_example_grok">vd: grok-4</string>
     <string name="model_probe_not_found">Mô hình “%1$s” không tồn tại. Nhập ID mô hình đầy đủ từ tài liệu của nhà cung cấp (%2$s).</string>
-    <string name="model_probe_no_tools_pick">%1$s đã không gọi công cụ. Mika cần một mô hình gọi được công cụ để hoàn thành công việc; hãy chọn một mô hình chính khác.</string>
+    <string name="model_probe_no_tools_pick">%1$s không hỗ trợ gọi công cụ. Vela cần mô hình gọi được công cụ để làm việc giúp bạn, hãy chọn một mô hình chính khác nhé.</string>
     <string name="model_preset_match">Đây là địa chỉ chính thức của %1$s. Cài đặt sẵn của nó sẽ điền địa chỉ và loại giao diện cho bạn.</string>
     <string name="model_preset_kind_mismatch">Loại giao diện cũng không khớp: %1$s dùng giao diện %2$s, nhưng đang chọn %3$s.</string>
     <string name="model_use_preset">Dùng cài đặt sẵn của %1$s</string>
@@ -91,7 +91,7 @@
     <string name="model_fallback_backup_badge">Dự phòng #%1$d</string>
     <string name="model_fallback_add_first">Thêm mô hình dự phòng</string>
     <string name="model_fallback_add_another">Thêm mô hình dự phòng khác (%1$d/%2$d)</string>
-    <string name="model_fallback_footer_note">Nếu %1$s chạm giới hạn tốc độ hoặc hết hạn mức, Mika sẽ tự động chuyển xuống theo thứ tự trong chuỗi để các tác vụ hoàn thành mà không bị gián đoạn.</string>
+    <string name="model_fallback_footer_note">Nếu %1$s quá tải hoặc hết hạn mức, Vela sẽ tự động chuyển sang mô hình dự phòng kế tiếp để công việc không bị ngắt quãng.</string>
     <string name="model_fallback_collapse_hint">Chuỗi đang hoạt động · Nhấn để thu gọn</string>
     <string name="model_keys_title">Khóa API</string>
     <string name="model_keys_pool_one">Nhóm khóa API · 1 khóa</string>
@@ -111,10 +111,10 @@
     <string name="model_keys_rotate_note">Các khóa được luân phiên tự động. Khóa nào gặp giới hạn tốc độ 429 hoặc hết thời gian chờ sẽ bị bỏ qua cho đến khi phục hồi, nên không gián đoạn.</string>
     <string name="model_keys_add_more_note">Thêm khóa để bật chuyển đổi dự phòng tự động.</string>
     <string name="model_key_add_note">Dán một khóa, hoặc nhiều khóa cách nhau bằng dấu phẩy hoặc xuống dòng để thêm tất cả cùng lúc.</string>
-    <string name="model_keys_detected_add">Đã phát hiện %1$s — tất cả sẽ được thêm vào nhóm luân phiên</string>
+    <string name="model_keys_detected_add">Đã nhận thấy %1$s, tất cả sẽ được thêm vào nhóm khóa luân phiên</string>
     <string name="model_key_one_ready">1 khóa đã sẵn sàng để thêm</string>
     <string name="model_provider_line_pool">%1$s · Nhóm khóa (%2$s)</string>
-    <string name="model_keys_detected_setup">Đã phát hiện %1$s — sẽ tự động luân phiên khi gặp giới hạn tốc độ hoặc hết thời gian chờ</string>
+    <string name="model_keys_detected_setup">Đã nhận thấy %1$s, hệ thống sẽ tự luân phiên khi một khóa quá tải hoặc chờ quá lâu</string>
     <string name="model_providers_none">Chưa kết nối nhà cung cấp nào</string>
     <string name="model_providers_keys_in_pool">%1$s · trong nhóm có %2$s</string>
     <string name="model_key_remove">Xóa</string>

@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -91,11 +92,14 @@ import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.ui.theme.WordmarkWeight
 import com.wangzan101.mika.voice.HoldToTalk
 import com.wangzan101.mika.voice.VoiceSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.wangzan101.mika.files.ui.DeviceFileBrowser
 import com.wangzan101.mika.settings.ui.PhoneSetupLine
 import com.wangzan101.mika.settings.ui.StatusCopy
@@ -103,6 +107,15 @@ import com.wangzan101.mika.task.ui.RecommendedTaskDialog
 import com.wangzan101.mika.task.ui.SavedChecklistsScreen
 import com.wangzan101.mika.task.ui.TaskFillDialog
 import com.wangzan101.mika.ui.LocalAdaptiveLayout
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.text.font.FontWeight
+import com.wangzan101.mika.ui.components.pressScale
+import com.wangzan101.mika.ui.components.velaElevatedCard
+import com.wangzan101.mika.velahub.ui.VelaScamShieldSheet
+import com.wangzan101.mika.voice.VoicePlayback
+import com.wangzan101.mika.voice.ui.rememberVoiceHold
 import com.wangzan101.mika.voice.ui.voiceDim
 import com.wangzan101.mika.workflow.ui.WorkflowsScreen
 
@@ -164,11 +177,21 @@ fun ChatScreen(
     val recommendationStore = recommendations
         ?: (LocalContext.current.applicationContext as? MikaApp)?.recommendedTasks
     val appContext = LocalContext.current.applicationContext
+    SideEffect {
+        vm.sending.reflex = (appContext as? MikaApp)?.reflex
+    }
     val recommendedTasksFlow = remember(recommendationStore) {
-        recommendationStore?.also {
-            it.ensureLoaded(seed = { ChatCopy.recommendationSeeds() }, retired = { ChatCopy.retiredRecommendationSeeds(appContext) })
-        }?.tasks
-            ?: MutableStateFlow<List<RecommendedTask>>(emptyList())
+        recommendationStore?.tasks ?: MutableStateFlow<List<RecommendedTask>>(emptyList())
+    }
+    if (recommendationStore != null) {
+        LaunchedEffect(recommendationStore, appContext) {
+            withContext(Dispatchers.IO) {
+                recommendationStore.ensureLoaded(
+                    seed = { ChatCopy.recommendationSeeds() },
+                    retired = { ChatCopy.retiredRecommendationSeeds(appContext) },
+                )
+            }
+        }
     }
     val recommendedTasks by recommendedTasksFlow.collectAsState()
     val ui by vm.ui.collectAsState()
@@ -226,6 +249,22 @@ fun ChatScreen(
         restore = { saved -> vm.also { it.restoreDraftTexts(saved) } },
     )) { vm }
     val input = ui.input
+    val voicePlayback by vm.voice.collectAsState()
+    val isVoiceSpeaking = voicePlayback is VoicePlayback.Playing || voicePlayback is VoicePlayback.Loading
+    var showQuickScamSheet by rememberSaveable(ui.conversationId) { mutableStateOf(false) }
+    var quickScamSeed by rememberSaveable(ui.conversationId) { mutableStateOf("") }
+    var pastedCandidate by rememberSaveable(ui.conversationId) { mutableStateOf(false) }
+    var previousInputLen by remember(ui.conversationId) { mutableIntStateOf(input.length) }
+    LaunchedEffect(input) {
+        val delta = input.length - previousInputLen
+        previousInputLen = input.length
+        if (input.isBlank()) {
+            pastedCandidate = false
+        } else if (delta >= 18) {
+            pastedCandidate = true
+        }
+    }
+    val hasSharedOrPastedText = (ui.sharedDraft?.text?.isNotBlank() == true) || (pastedCandidate && input.isNotBlank())
     // 推荐任务可以直接填进空输入框;已有内容时先确认,不能因误触把草稿换掉。
     var pendingExample by rememberSaveable(ui.conversationId) { mutableStateOf<String?>(null) }
     var showUsage by rememberSaveable(ui.conversationId) { mutableStateOf(false) }
@@ -257,6 +296,14 @@ fun ChatScreen(
     var retryFailures by remember { mutableStateOf<Pair<String, String>?>(null) }
     var voiceHolding by remember { mutableStateOf(false) }
     var editRequest by remember { mutableIntStateOf(0) }
+    var confirmEditSave by remember(ui.conversationId) { mutableStateOf(false) }
+    val hoistedVoiceHold = androidx.compose.runtime.key(ui.conversationId) {
+        rememberVoiceHold(
+            voice = voice,
+            onText = { vm.input(HoldToTalk.join(vm.ui.value.input, it)) },
+            onSend = { spoken -> vm.submitComposer(check, spoken) { confirmEditSave = true } },
+        )
+    }
     var composerHeight by rememberSaveable { mutableIntStateOf(0) }
     // 输入框有没有焦点:空对话的星云和示例跟它同步进退(收键盘的动画不用等)
     var composerFocused by remember { mutableStateOf(false) }
@@ -273,7 +320,6 @@ fun ChatScreen(
         if (jumpHighlight == active) jumpHighlight = null
     }
 
-    var confirmEditSave by remember(ui.conversationId) { mutableStateOf(false) }
     var confirmResendTurn by remember(ui.conversationId) { mutableStateOf<Int?>(null) }
     androidx.activity.compose.BackHandler(enabled = ui.editing != null && !confirmEditSave) { vm.cancelEditMessage() }
     var cardFlash by remember { mutableStateOf<CardFlash?>(null) }
@@ -364,16 +410,33 @@ fun ChatScreen(
         }
     }
     // 流式文字增长时跟住底部；用户主动向上翻看过程时不拉回去。
-    LaunchedEffect(last?.draft?.length) {
-        if (last?.draft.isNullOrEmpty() || !followingTail || listState.isScrollInProgress) return@LaunchedEffect
-        val layout = listState.layoutInfo
-        val end = layout.totalItemsCount - 1
-        val draft = layout.visibleItemsInfo.firstOrNull { it.index == end } ?: return@LaunchedEffect
-        val tailGap = draft.offset + draft.size - layout.viewportEndOffset
-        if (tailGap > with(density) { 240.dp.roundToPx() }) return@LaunchedEffect
-        val viewport = layout.viewportEndOffset - layout.viewportStartOffset
-        val offset = (draft.size - viewport + with(density) { 12.dp.roundToPx() }).coerceAtLeast(0)
-        listState.scrollToItem(end, offset)
+    val latestLast by rememberUpdatedState(last)
+    val latestFollowingTail by rememberUpdatedState(followingTail)
+    val latestTailThresholdPx by rememberUpdatedState(tailThresholdPx)
+    val latestTailBottomPadPx by rememberUpdatedState(with(density) { 12.dp.roundToPx() })
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val current = latestLast
+            current?.draft?.length ?: current?.deskReply?.length ?: 0
+        }
+            .distinctUntilChanged()
+            .collect { len ->
+                if (len <= 0 || !latestFollowingTail || listState.isScrollInProgress) return@collect
+                val layout = listState.layoutInfo
+                val end = layout.totalItemsCount - 1
+                if (end < 0) return@collect
+                val draft = layout.visibleItemsInfo.firstOrNull { it.index == end } ?: return@collect
+                val tailGap = draft.offset + draft.size - layout.viewportEndOffset
+                if (tailGap > latestTailThresholdPx) return@collect
+                val viewport = layout.viewportEndOffset - layout.viewportStartOffset
+                val offset = (draft.size - viewport + latestTailBottomPadPx).coerceAtLeast(0)
+                listState.scrollToItem(end, offset)
+            }
+    }
+
+    val emptyConversation = ui.exchanges.isEmpty() && ui.blocked == null && calls.isEmpty()
+    LaunchedEffect(emptyConversation, ui.conversationId) {
+        if (emptyConversation) listState.scrollToItem(0)
     }
 
     // 输入栏变高(多半是输入法弹起,也可能是附件、多行输入):原本跟着最新消息时,对话流一起往上顶同样的距离,
@@ -382,7 +445,7 @@ fun ChatScreen(
     LaunchedEffect(composerHeight) {
         val grown = composerHeight - lastComposerHeight
         lastComposerHeight = composerHeight
-        if (grown > 0 && followingTail && !listState.isScrollInProgress) listState.scrollBy(grown.toFloat())
+        if (!emptyConversation && grown > 0 && followingTail && !listState.isScrollInProgress) listState.scrollBy(grown.toFloat())
     }
 
     val context = LocalContext.current
@@ -430,8 +493,6 @@ fun ChatScreen(
     }
     val menuHost = remember(selecting) { MessageMenuHost(selecting) { menu = it } }
     val menuOpen = menu != null
-    /** 空对话:只有问候和推荐卡片,左右不套消息列表那圈留白,由卡片自己和输入栏对齐。 */
-    val emptyConversation = ui.exchanges.isEmpty() && ui.blocked == null && calls.isEmpty()
     PageBackground {
         CompositionLocalProvider(
             LocalMessageMenu provides menuHost,
@@ -443,18 +504,35 @@ fun ChatScreen(
                 contentPadding = with(density) {
                     PaddingValues(
                         start = if (emptyConversation) 0.dp else 16.dp, end = if (emptyConversation) 0.dp else 16.dp,
-                                        top = topHeight.toDp() + 4.dp, bottom = composerHeight.toDp() + if (emptyConversation) 0.dp else 12.dp,
+                        top = topHeight.toDp() + if (emptyConversation) 10.dp else 4.dp,
+                        bottom = composerHeight.toDp() + if (emptyConversation) 20.dp else 12.dp,
                     )
                 },
             ) {
                 if (emptyConversation) {
-                    item("empty") {
-                        EmptyState(ui.conversationId, Modifier.fillParentMaxHeight(), reduceMotion = reduceMotion, fieldFocused = composerFocused, onPick = pickTask)
+                    item(key = "empty", contentType = "empty") {
+                        EmptyState(
+                            conversation = ui.conversationId,
+                            modifier = Modifier.fillMaxWidth(),
+                            reduceMotion = reduceMotion,
+                            fieldFocused = composerFocused,
+                            onPick = pickTask,
+                            voiceHold = hoistedVoiceHold,
+                            isSpeaking = isVoiceSpeaking,
+                            onStopSpeaking = vm::stopSpeaking,
+                            onOpenVoiceSettings = openSpeechModel,
+                            onSendDirect = { prompt ->
+                                vm.input(prompt)
+                                vm.submitComposer(check) { confirmEditSave = true }
+                            },
+                        )
                     }
                 }
                 ui.exchanges.forEachIndexed { i, ex ->
                     callMarkRows(calls.before(i), highlightKey, reduceMotion)
-                    timeMarkAt(ui.exchanges, i, calls)?.let { at -> item(timeMarkKey(i)) { TimeMarkLine(at, timeMarkKey(i)) } }
+                    timeMarkAt(ui.exchanges, i, calls)?.let { at ->
+                        item(key = timeMarkKey(i), contentType = "time-mark") { TimeMarkLine(at, timeMarkKey(i)) }
+                    }
                     val backgroundNote = i == ui.exchanges.lastIndex && ui.operatingPhone && !screenDocked
                     exchange(
                         i, ex, ui.conversationId, ui.takeoverStage, vm, reduceMotion, backgroundNote, openRun, kept,
@@ -467,13 +545,13 @@ fun ChatScreen(
                         },
                     )
                     // 「去设置」挂在发现手机没就绪的那一轮后面;配不上具体轮次时(下面)照旧挂在最后
-                    if (setupRow == i) item("ps$i") { PhoneSetupLine(openPhoneSetup) }
+                    if (setupRow == i) item(key = "ps$i", contentType = "phone-setup") { PhoneSetupLine(openPhoneSetup) }
                 }
                 callMarkRows(calls.tail, highlightKey, reduceMotion)
                 deskNeedRows(ui.deskTasks, highlightKey, reduceMotion, vm::answerDeskTask, vm::cancelDeskTask, vm)
-                if (setupRow == -1) item("phone-setup") { PhoneSetupLine(openPhoneSetup) }
+                if (setupRow == -1) item(key = "phone-setup", contentType = "phone-setup") { PhoneSetupLine(openPhoneSetup) }
                 ui.blocked?.let { problems ->
-                    item("blocked") {
+                    item(key = "blocked", contentType = "blocked") {
                         NeedCard(
                             stringResource(R.string.chat_cannot_start),
                             stringResource(R.string.chat_missing, problems.joinToString(stringResource(R.string.list_sep)) { StatusCopy.banner(it).title }),
@@ -603,6 +681,40 @@ fun ChatScreen(
             onStopTask = vm::cancelDeskTask,
             onTaskDetail = openDeskTask,
             onTaskJump = vm::openConversation,
+            voiceHold = hoistedVoiceHold,
+            quickAccessory = if (hasSharedOrPastedText) ({
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+                    val chipShape = RoundedCornerShape(14.dp)
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .pressScale()
+                            .velaElevatedCard(c, chipShape)
+                            .border(1.dp, c.accentVivid.copy(alpha = 0.65f), chipShape)
+                            .clip(chipShape)
+                            .clickable(role = Role.Button) {
+                                quickScamSeed = input.ifBlank { ui.sharedDraft?.text.orEmpty() }
+                                showQuickScamSheet = true
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .testTag("chat-quick-scam-chip"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(MikaIcons.Shield, contentDescription = null, modifier = Modifier.size(18.dp), tint = c.accentVivid)
+                        Text(
+                            text = "Kiểm tra lừa đảo",
+                            style = MikaType.Label.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.ink,
+                        )
+                    }
+                }
+            }) else null,
         )
 
         val pipOccupiesCorner = !screenDocked && pip.visible && pip.mode != PipMode.Done
@@ -635,6 +747,16 @@ fun ChatScreen(
             reduceMotion = reduceMotion,
         )
 
+        if (showQuickScamSheet) {
+            VelaScamShieldSheet(
+                onDismiss = { showQuickScamSheet = false },
+                initialText = quickScamSeed,
+                onAskAi = { prompt ->
+                    vm.input(prompt)
+                    vm.submitComposer(check) { confirmEditSave = true }
+                },
+            )
+        }
         if (showMainModel) {
             MainModelSheet(
                 ui = ui.mainModel,
@@ -671,6 +793,7 @@ fun ChatScreen(
                         showPlus = false
                         val now = vm.ui.value.input
                         vm.input(if (now.isEmpty()) pasted else now.trimEnd() + "\n" + pasted)
+                        pastedCandidate = true
                         editRequest++
                     }
                 },

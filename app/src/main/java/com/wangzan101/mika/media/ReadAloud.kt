@@ -7,6 +7,7 @@ import com.wangzan101.mika.core.model.TtsModel
 import com.wangzan101.mika.core.model.TtsRequest
 import com.wangzan101.mika.settings.VoiceChoice
 import com.wangzan101.mika.settings.VoiceSettings
+import com.wangzan101.mika.voice.FastSpeechChunker
 import com.wangzan101.mika.voice.model.TtsSelectionController
 import com.wangzan101.mika.voice.model.settingsProtocol
 
@@ -46,9 +47,29 @@ internal suspend fun readAloudMigrated(
     val caps = settings.capabilities(protocol)
     val limited = clipAtGraphemeBoundary(text, state.maxCharsPerSpeak)
     if (limited.isBlank()) return
+    val cleaned = FastSpeechChunker.stripMarkdown(limited)
+    if (cleaned.isBlank()) return
     val model = tts.createSpeaker(context, ref, caps)
-    val requests = speechRequests(limited, state.voice, state.speed, state.streaming, model)
+    val requests = migratedSpeechRequests(cleaned, state.voice, state.speed, state.streaming, model)
+    if (requests.isEmpty()) return
     play(model, requests, state.streaming)
+}
+
+private fun migratedSpeechRequests(
+    cleaned: String,
+    voice: String,
+    speed: Float,
+    streaming: Boolean,
+    tts: TtsModel,
+): List<TtsRequest> {
+    val segments = if (streaming && tts is StreamingTtsModel) {
+        FastSpeechChunker.chunkPreStripped(cleaned)
+    } else {
+        listOf(cleaned)
+    }
+    return segments.map { segment ->
+        TtsRequest(segment, voice.ifBlank { null }, speed, "wav")
+    }
 }
 
 private fun speechRequests(

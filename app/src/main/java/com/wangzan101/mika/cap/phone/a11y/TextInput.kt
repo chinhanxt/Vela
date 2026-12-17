@@ -86,9 +86,14 @@ internal class TextInput(private val screen: AndroidScreen) {
         var pasteUnavailable = web && field.isPassword
         var inputUncertain = false
         val placeholder = ScreenReader.placeholderOf(field)
+        fun writeByIme(value: String): Boolean =
+            !field.isPassword && screen.a11y.commitUnicodeText(value, replaceExisting = true, expectedPackage = field.packageName?.toString())
         fun writeByInput(value: String): Boolean = when (val r = screen.inputText(field, value)) {
-            null -> { pasteUnavailable = true; screen.setText(field, value) }
-            AsciiTextKeys.NOT_SENT -> false
+            null -> if (writeByIme(value)) true else {
+                pasteUnavailable = true
+                screen.setText(field, value)
+            }
+            AsciiTextKeys.NOT_SENT -> writeByIme(value)
             AsciiTextKeys.DISPATCHED -> true
             else -> {
                 // 动作结果不确定时也可能已经写入:让读回核对停在 UNKNOWN,不能再换一种方式重写。
@@ -107,12 +112,12 @@ internal class TextInput(private val screen: AndroidScreen) {
                 return ScreenReader.fieldText(now, placeholder, text)
             }
             override fun write(text: String): Boolean {
-                if (!web || pasteUnavailable) return screen.setText(field, text)
+                if (!web || pasteUnavailable) return screen.setText(field, text) || (!pasteUnavailable && writeByIme(text))
                 return writeByInput(text)
             }
             override fun retry(text: String): Boolean {
                 if (web || pasteUnavailable) return write(text)
-                // 原生框第一次 SET_TEXT 没落地时,第二次改走选择加粘贴,让编辑器收到真实输入。
+                // 原生框第一次 SET_TEXT 没落地时,第二次改走选择加粘贴(或无障碍 IME 直写),让编辑器收到真实输入。
                 return writeByInput(text)
             }
         }
@@ -158,9 +163,12 @@ internal class TextInput(private val screen: AndroidScreen) {
 
     internal suspend fun clearField(found: AndroidScreen.Field.Found): ActionResult {
         val field = found.node
-        val cleared = if (screen.inWebView(field)) screen.inputText(field, "") else {
+        val initial = if (screen.inWebView(field)) screen.inputText(field, "") else {
             if (screen.setText(field, "")) AsciiTextKeys.DISPATCHED else AsciiTextKeys.NOT_SENT
         }
+        val cleared = if ((initial == null || initial == AsciiTextKeys.NOT_SENT) && !field.isPassword &&
+            screen.a11y.commitUnicodeText("", replaceExisting = true, expectedPackage = field.packageName?.toString())
+        ) AsciiTextKeys.DISPATCHED else initial
         return when (cleared) {
             null -> ActionResult.Failed(AndroidScreen.PASTE_UNAVAILABLE, AndroidScreen.HINT_PASTE_BLOCKED)
             AsciiTextKeys.NOT_SENT -> ActionResult.Failed("action_failed")
@@ -357,8 +365,8 @@ internal class TextInput(private val screen: AndroidScreen) {
      * 什么都没动。按键结果沿用 [AsciiTextKeys] 三态;只有正文按下确定没投递才是 NOT_SENT。
      * 标准粘贴动作存在时只调它一次,返回 false 也按不确定处理,不再补发 Ctrl+V。
      */
-    internal fun pasteUnseen(text: String): Int? =
-        screen.withClipboardText(text) {
+    internal fun pasteUnseen(text: String): Int? {
+        val viaClipboard = screen.withClipboardText(text) {
             if (screen.blockedFocusedEditor()) return@withClipboardText AsciiTextKeys.NOT_SENT
             when (ctrlKey(KeyEvent.KEYCODE_A)) {
                 AsciiTextKeys.NOT_SENT -> return@withClipboardText AsciiTextKeys.NOT_SENT
@@ -376,6 +384,14 @@ internal class TextInput(private val screen: AndroidScreen) {
             Thread.sleep(AndroidScreen.PASTE_WAIT_MS)
             sent
         }
+        if ((viaClipboard == null || viaClipboard == AsciiTextKeys.NOT_SENT) && !screen.blockedFocusedEditor() &&
+            screen.a11y.commitUnicodeText(text, replaceExisting = true, expectedPackage = screen.topWindowPackage())
+        ) {
+            Thread.sleep(AndroidScreen.POLL_MS)
+            return AsciiTextKeys.DISPATCHED
+        }
+        return viaClipboard
+    }
 
     /** Retain the node at an explicit point independently of context-menu eligibility. */
     internal fun pointHit(x: Int, y: Int): NodeEntry? {
@@ -436,7 +452,7 @@ internal class TextInput(private val screen: AndroidScreen) {
         val beforeText = screen.readVisibleText()?.let { UnseenField.outside(it, imeBox()) }
         val beforeTree = screen.treeHash()
         val beforeFrame = screen.frameSignature()
-        val menu = ContextEditMenu(Resources.getSystem().getString(android.R.string.paste))
+        val menu = ContextEditMenu.withVietnameseFallbacks(Resources.getSystem().getString(android.R.string.paste))
         fun isPaste(node: AccessibilityNodeInfo): Boolean {
             val label = ScreenReader.ownLabel(node)
             return menu.isPaste(node.viewIdResourceName, node.className?.toString()?.substringAfterLast('.'), label)
@@ -501,6 +517,15 @@ internal class TextInput(private val screen: AndroidScreen) {
             }
             AsciiTextKeys.NOT_SENT
         }
+        if ((pasted == null || pasted == AsciiTextKeys.NOT_SENT) && !anchor.isPassword && !screen.blockedFocusedEditor() &&
+            screen.a11y.commitUnicodeText(text, replaceExisting = true, expectedPackage = anchor.packageName?.toString())
+        ) {
+            Thread.sleep(AndroidScreen.POLL_MS)
+            val afterText = screen.readVisibleText()?.let { UnseenField.outside(it, imeBox()) }
+            val changed = beforeTree != screen.treeHash() || !beforeFrame.contentEquals(screen.frameSignature())
+            val verification = UnseenField.verify(text, beforeText, afterText, changed)
+            return screen.ok(changed = changed, verification = verification, hint = "Committed Unicode text via accessibility IME input connection.")
+        }
         return when (pasted) {
             null -> ActionResult.Failed(AndroidScreen.PASTE_UNAVAILABLE, AndroidScreen.HINT_PASTE_BLOCKED)
             AsciiTextKeys.NOT_SENT -> null
@@ -522,9 +547,16 @@ internal class TextInput(private val screen: AndroidScreen) {
         if (screen.blockedFocusedEditor()) return ActionResult.Failed(AndroidScreen.EDITOR_NOT_VISIBLE)
         val keyboardUp = imeBox() != null
         when (ctrlKey(KeyEvent.KEYCODE_A)) {
-            AsciiTextKeys.NOT_SENT -> return ActionResult.Failed(
-                AndroidScreen.INPUT_NOT_SENT, "The select-all key-down was not delivered; delete was not sent.",
-            )
+            AsciiTextKeys.NOT_SENT -> {
+                if (!screen.blockedFocusedEditor() &&
+                    screen.a11y.commitUnicodeText("", replaceExisting = true, expectedPackage = screen.topWindowPackage())
+                ) {
+                    return UnseenField.cleared(screen.verified { true }, keyboardUp, atPoint)
+                }
+                return ActionResult.Failed(
+                    AndroidScreen.INPUT_NOT_SENT, "The select-all key-down was not delivered; delete was not sent.",
+                )
+            }
             AsciiTextKeys.UNCONFIRMED -> return screen.ok(
                 verification = Verification.UNKNOWN,
                 hint = "Select-all may have been partially delivered; delete was not sent. Check the field before retrying.",

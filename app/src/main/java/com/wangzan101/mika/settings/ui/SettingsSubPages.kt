@@ -128,6 +128,7 @@ internal fun SkinControls(skin: SkinSpec, onChange: (SkinSpec) -> Unit, onClear:
 
 fun accentLabel(accent: ThemeAccent): String = tr(
     when (accent) {
+        ThemeAccent.Ember -> R.string.accent_ember
         ThemeAccent.Blue -> R.string.accent_blue
         ThemeAccent.Indigo -> R.string.accent_indigo
         ThemeAccent.Purple -> R.string.accent_purple

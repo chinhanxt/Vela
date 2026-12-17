@@ -10,6 +10,7 @@ import com.wangzan101.mika.core.learn.memory.*
 import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.model.ModelSession
 import com.wangzan101.mika.core.personal.*
+import com.wangzan101.mika.core.reflex.ReflexOutcome
 import com.wangzan101.mika.core.run.RunPhase
 import com.wangzan101.mika.takeover.Takeover
 import com.wangzan101.mika.task.TaskRun
@@ -153,7 +154,37 @@ class PersonalRuntime(private val app: MikaApp) {
         }
     }
     private val submit = Mutex()
-    suspend fun send(text: String) = submit.withLock { withContext(Dispatchers.IO) { agent.send(text) } }
+    suspend fun send(text: String) = submit.withLock {
+        val trimmed = text.trim()
+        if (trimmed.isNotEmpty()) {
+            val intent = app.reflex.match(trimmed)
+            if (intent != null) {
+                val outcome = app.reflex.execute(intent, speakFeedback = true)
+                if (outcome is ReflexOutcome.Handled) {
+                    val now = System.currentTimeMillis()
+                    val userMsg = PersonalMessage(
+                        id = UUID.randomUUID().toString(),
+                        role = "user",
+                        text = trimmed,
+                        at = now,
+                        handled = true,
+                    )
+                    val replyMsg = PersonalMessage(
+                        id = UUID.randomUUID().toString(),
+                        role = "assistant",
+                        text = outcome.displayReply,
+                        at = now + 1L,
+                        handled = true,
+                    )
+                    withContext(Dispatchers.IO) {
+                        store.update { s -> s.copy(messages = s.messages + userMsg + replyMsg) }
+                    }
+                    return@withLock
+                }
+            }
+        }
+        withContext(Dispatchers.IO) { agent.send(text) }
+    }
     fun stop(id: String) {
         scope.launch {
             runCatching {
@@ -205,7 +236,7 @@ class PersonalRuntime(private val app: MikaApp) {
 
 /**
  * 给个人助理看的长期记忆:置顶在前、新的在前,最多 [PERSONAL_MEMORY_ITEMS] 条、[max] 个字。
- * 按整条装:下一条装不下就到此为止,不从中间截断。Mika 自己归纳出来的那几条不是用户说的,标记放在这一条的最前面——
+ * 按整条装:下一条装不下就到此为止,不从中间截断。Vela 自己归纳出来的那几条不是用户说的,标记放在这一条的最前面;
  * 放在后面的话,正好被截到的那一条会只剩内容、丢了这唯一的来源说明。
  */
 internal fun personalMemoryText(items: List<MemoryItem>, max: Int = PERSONAL_MEMORY_CHARS): String {
@@ -220,6 +251,6 @@ internal fun personalMemoryText(items: List<MemoryItem>, max: Int = PERSONAL_MEM
     return out.toString()
 }
 
-internal const val PERSONAL_INFERRED_MARK = "(Mika 自己归纳的,不是用户说的)"
+internal const val PERSONAL_INFERRED_MARK = "(Vela 自己归纳的,不是用户说的)"
 private const val PERSONAL_MEMORY_ITEMS = 40
 private const val PERSONAL_MEMORY_CHARS = 6500

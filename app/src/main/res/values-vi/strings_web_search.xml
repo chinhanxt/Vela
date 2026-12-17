@@ -18,7 +18,7 @@
     <string name="web_search_invalid_endpoint">Nhập URL HTTP hoặc HTTPS không có tham số truy vấn.</string>
     <string name="web_search_action">Tìm kiếm web</string>
     <string name="web_search_google_grounding_toggle">Grounding bằng Google Search (Gemini)</string>
-    <string name="web_search_note_google">Dùng khóa API Gemini hiện có của bạn (tools: [{googleSearch: {}}]). 5.000 prompt có grounding miễn phí/tháng, sau đó $14/1.000 truy vấn; một câu hỏi có thể kích hoạt nhiều lượt tìm kiếm.</string>
+    <string name="web_search_note_google">Dùng khóa API Gemini hiện có của bạn (tools: [{googleSearch: {}}]). Miễn phí 5.000 lượt hỏi có tra cứu web mỗi tháng, sau đó tính $14 cho mỗi 1.000 lượt tìm; một câu hỏi có thể cần vài lượt tìm kiếm.</string>
     <string name="web_search_google_unavailable_provider">Grounding bằng Google Search không khả dụng trên %1$s. Nó yêu cầu mô hình chính Gemini.</string>
     <string name="web_search_google_unavailable_none">Grounding bằng Google Search yêu cầu mô hình chính Gemini trong Cài đặt › Mô hình.</string>
     <string name="web_search_google_unavailable_value">Không khả dụng</string>

@@ -197,5 +197,6 @@ class AppPacingTest {
         assertSame(TypingPacing.Instant, plan.of("com.other").typing())
         assertEquals(AppTempo.CAREFUL, plan.of("com.tencent.mm").tempo)
         assertTrue(plan.appPacing().paced)
+        assertTrue("CAREFUL dwell cap stays responsive", AppPacing.Limits.CAREFUL.maxDwellMs <= 5_000L)
     }
 }

@@ -1,0 +1,21 @@
+{
+  "id": "vn-android",
+  "goal": "Mở Cài đặt và cho tôi biết máy đang chạy Android phiên bản mấy. Chỉ xem, không thay đổi gì.",
+  "apps": [
+    "com.android.settings"
+  ],
+  "category": "read",
+  "partition": "tune",
+  "requires": [
+    "installed:com.android.settings"
+  ],
+  "expect": "succeeded",
+  "checks": [
+    {
+      "type": "answer_regex",
+      "pattern": "(?<![0-9.])14(?![0-9])"
+    }
+  ],
+  "maxSteps": 20,
+  "timeoutSec": 300
+}

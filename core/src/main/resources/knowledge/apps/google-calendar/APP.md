@@ -5,7 +5,7 @@ packages: ["com.google.android.calendar"]
 aliases: ["Google Calendar", "Google 日历", "谷歌日历", "日历"]
 sites: ["calendar.google.com"]
 open: Google Calendar
-description: 日程安排与时间管理:事件创建、多视图切换与提醒
+description: Lịch hẹn: tạo sự kiện, xem lịch, nhắc việc
 ---
 ## 是什么
 Google Calendar 是谷歌官方日程与时间管理 App,包名 `com.google.android.calendar`。网站知识见 `calendar.google.com`。支持在手机上建立日程事件、待办任务与查看日程安排。

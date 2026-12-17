@@ -12,10 +12,15 @@ private val GENERIC_ZH = setOf(
 )
 private val NAMING_PREFIXES = listOf("打开", "进入", "去")
 
+// 越南语泛词:「cài đặt báo thức」(设置闹钟)里的 cài đặt 是动词,只有「mở/vào/đi tới cài đặt」才按系统设置命中
+private val GENERIC_VI = setOf("cài đặt", "trình duyệt", "tìm kiếm", "be")
+private val VI_NAMING_PREFIXES = listOf("mở ", "vào ", "đi tới ", "đi đến ", "vô ", "đặt xe ", "gọi xe ")
+
 // 常见的系统类 App 名。品牌词后面紧跟着它(「某牌应用市场」)时,说的是这个 App,不是品牌自己的商城等条目
 private val APP_KINDS = listOf(
     "应用市场", "应用商店", "浏览器", "钱包", "日历", "时钟", "相机", "图库", "文件管理", "主题", "云空间",
     "运动健康", "计算器", "便签", "备忘录", "录音机", "游戏中心", "手机管家", "天气",
+    " chợ ứng dụng", " cửa hàng ứng dụng",
 )
 
 /**
@@ -50,9 +55,9 @@ class KnowledgeStore(private val bundled: List<KnowledgeEntry>, notes: Map<Strin
      * 说的是那个 App(如「某牌」+「应用市场」),不算命中。
      */
     fun matchTask(text: String, limit: Int = 2, installed: List<Pair<String, String>> = emptyList()): List<KnowledgeEntry> {
-        val t = text.lowercase()
+        val t = text.nfcLower()
         val packages = installed.map { it.first }.toSet()
-        val followers = (APP_KINDS + installed.map { it.second.trim().lowercase() }.filter { it.length >= 2 }).distinct()
+        val followers = (APP_KINDS + installed.map { it.second.trim().nfcLower() }.filter { it.length >= 2 }).distinct()
         return entries.mapNotNull { e -> score(e, t, followers)?.let { e to it } }
             .sortedWith(compareBy({ it.first.packages.none(packages::contains) }, { it.first.body == null }, { -it.second }))
             .map { it.first }
@@ -60,35 +65,39 @@ class KnowledgeStore(private val bundled: List<KnowledgeEntry>, notes: Map<Strin
             .take(limit)
     }
 
-    /** “小红书”→ com.xingin.xhs;按名称/显示名/别名精确匹配(忽略大小写),只看安卓条目。 */
+    /** “小红书”→ com.xingin.xhs;按名称/显示名/别名精确匹配(忽略大小写与 NFC/NFD 差异),只看安卓条目。 */
     fun packageFor(nameOrAlias: String): String? {
-        val q = nameOrAlias.trim().lowercase()
+        val q = nameOrAlias.trim().nfcLower()
         if (q.isEmpty()) return null
         return entries.filter { it.packages.isNotEmpty() }
-            .filter { e -> (listOf(e.name, e.display) + e.aliases).any { it.lowercase() == q } }
+            .filter { e -> (listOf(e.name, e.display) + e.aliases).any { it.nfcLower() == q } }
             .let { c -> c.firstOrNull { it.body != null } ?: c.firstOrNull() }
-            ?.let { e -> e.packageAliases.entries.firstOrNull { it.key.lowercase() == q }?.value ?: e.packages.first() }
+            ?.let { e -> e.packageAliases.entries.firstOrNull { it.key.nfcLower() == q }?.value ?: e.packages.first() }
     }
 
     private fun score(e: KnowledgeEntry, text: String, followers: List<String>): Int? {
         var best = -1
-        val terms = (listOf(e.display, e.name) + e.aliases).map { it.trim().lowercase() }
+        val terms = (listOf(e.display, e.name) + e.aliases).map { it.trim().nfcLower() }
         // 条目自己的名字(如「某牌商城」)不算「另一个 App」
         val others = followers.filter { f -> terms.none { it.endsWith(f) } }
         for (x in terms) {
             if (x.length < 2 || x in GENERIC || (x.all { it.isDigit() } && x.length < 3)) continue
-            val hit = if (x in GENERIC_ZH) NAMING_PREFIXES.any { text.contains(it + x) } else containsTerm(text, x, others)
+            val hit = when {
+                x in GENERIC_ZH -> NAMING_PREFIXES.any { text.contains(it + x) }
+                x in GENERIC_VI -> VI_NAMING_PREFIXES.any { containsTerm(text, it + x, others) }
+                else -> containsTerm(text, x, others)
+            }
             if (hit) best = maxOf(best, x.length)
         }
         for (d in e.domains) {
-            val x = d.trim().lowercase()
-            // 域名也是英文词,一样要边界:否则 x.com 会命中 xx.com、zhihu.com 会命中 nzhihu.com
+            val x = d.trim().nfcLower()
+            // 域名也是拉丁词,一样要边界:否则 x.com 会命中 xx.com、zhihu.com 会命中 nzhihu.com
             if (x.length >= 3 && containsTerm(text, x)) best = maxOf(best, x.length)
         }
         return best.takeIf { it >= 0 }
     }
 
-    // 英文/数字词要求单词边界,免得 "mm" 命中 "command";中文直接子串
+    // 拉丁(含越南语声调字符)/数字词要求单词边界,免得 "mm" 命中 "command" 或 "be" 命中 "bến";中文直接子串
     // [others] 是别的 App 的名字:命中词后面紧跟着它时,命中词只是那个 App 名字的一部分
     private fun containsTerm(text: String, term: String, others: List<String> = emptyList()): Boolean {
         var from = 0
@@ -97,15 +106,13 @@ class KnowledgeStore(private val bundled: List<KnowledgeEntry>, notes: Map<Strin
             if (i < 0) return false
             val before = text.getOrNull(i - 1)
             val after = text.getOrNull(i + term.length)
-            val leftOk = !term.first().isAsciiAlnum() || before == null || !before.isAsciiAlnum()
-            val rightOk = !term.last().isAsciiAlnum() || after == null || !after.isAsciiAlnum()
+            val leftOk = !term.first().isWordAlnum() || before == null || !before.isWordAlnum()
+            val rightOk = !term.last().isWordAlnum() || after == null || !after.isWordAlnum()
             val namesOther = others.any { text.startsWith(it, i + term.length) }
             if (leftOk && rightOk && !namesOther) return true
             from = i + 1
         }
     }
-
-    private fun Char.isAsciiAlnum() = this in 'a'..'z' || this in '0'..'9'
 
     companion object {
         /** 附在 App/站点知识后面的用户补充的标题。 */

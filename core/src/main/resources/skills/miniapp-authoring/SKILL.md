@@ -1,7 +1,7 @@
 ---
 name: miniapp-authoring
-display: 做小应用
-description: 用户要做、改一个能长期用的小工具(账本、清单、追踪器)时用:清单怎么写、界面怎么拼、怎么增量修改
+display: Làm ứng dụng nhỏ
+description: Làm, sửa công cụ nhỏ dùng lâu dài như sổ chi tiêu
 aliases: ["做小应用", "做个小工具", "做个账本", "做个清单", "做个追踪器", "改小应用", "给小应用加功能", "mini app"]
 terms: ["小应用", "小工具", "账本", "清单", "追踪", "打卡", "记录", "盯价", "取件码", "加字段", "改界面"]
 ---

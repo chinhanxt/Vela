@@ -46,12 +46,12 @@ internal fun LazyListScope.deskExchange(
     index: Int, ex: Exchange, conversationId: String?, reduceMotion: Boolean, highlightKey: String?,
     joinedAbove: Boolean, joinedBelow: Boolean, vm: ChatViewModel,
 ) {
-    if (ex.goal.isNotEmpty()) item("u$index") {
+    if (ex.goal.isNotEmpty()) item("u$index", contentType = "user-bubble") {
         JumpHighlight(highlightKey == "u$index", reduceMotion) {
             UserBubble(ex.goal, conversationId, key = "u$index", edited = ex.edited, editHistory = ex.editHistory, turnIndex = index)
         }
     }
-    item("r$index") {
+    item("r$index", contentType = "desk-reply") {
         JumpHighlight(highlightKey == "r$index", reduceMotion) { DeskReply(ex, "r$index", conversationId, reduceMotion, joinedAbove, joinedBelow) }
     }
     // 汇报那一行带着后台任务导出的文件(存到「下载/Mika」的),和任务卡片下面一样出文件卡片
@@ -61,12 +61,12 @@ internal fun LazyListScope.deskExchange(
     val owner = ex.deskRef ?: conversationId
     val photos = ex.deskPhotos
     val videos = ex.deskVideos
-    if (photos.isNotEmpty()) item("p$index") {
+    if (photos.isNotEmpty()) item("p$index", contentType = "generated-photos") {
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { GeneratedPhotos(photos, owner, 292.dp) }
     }
-    if (videos.isNotEmpty()) item("vi$index") { GeneratedVideoCards(videos, vm, owner) }
-    if (ex.miniapps.isNotEmpty()) item("ma$index") { com.wangzan101.mika.miniapp.ui.MiniAppCards(ex.miniapps) }
-    if (ex.files.isNotEmpty()) item("f$index") {
+    if (videos.isNotEmpty()) item("vi$index", contentType = "generated-videos") { GeneratedVideoCards(videos, vm, owner) }
+    if (ex.miniapps.isNotEmpty()) item("ma$index", contentType = "miniapps") { com.wangzan101.mika.miniapp.ui.MiniAppCards(ex.miniapps) }
+    if (ex.files.isNotEmpty()) item("f$index", contentType = "files") {
         JumpHighlight(highlightKey == "f$index", reduceMotion) { FileCards(ex.files) }
     }
 }
@@ -124,18 +124,35 @@ private fun Thinking(reduceMotion: Boolean) {
 @Composable
 private fun ThinkingDots(reduceMotion: Boolean) {
     val c = MikaTheme.colors
+    val transition = if (reduceMotion) null else rememberInfiniteTransition(label = "desk-think")
+    val phase0 = transition?.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(600, easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset(0)),
+        label = "desk-think-0",
+    )
+    val phase1 = transition?.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(600, easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset(150)),
+        label = "desk-think-1",
+    )
+    val phase2 = transition?.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(600, easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset(300)),
+        label = "desk-think-2",
+    )
     Row(
         Modifier.padding(vertical = 6.dp, horizontal = 2.dp).clearAndSetSemantics {},
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        repeat(3) { i ->
-            val phase = if (reduceMotion) 1f else rememberInfiniteTransition(label = "desk-think").animateFloat(
-                0f, 1f,
-                infiniteRepeatable(tween(600, easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset(i * 150)),
-                label = "desk-think-$i",
-            ).value
+        for (i in 0 until 3) {
+            val phaseState = when (i) {
+                0 -> phase0
+                1 -> phase1
+                else -> phase2
+            }
             Box(
                 Modifier.size(6.dp).graphicsLayer {
+                    val phase = phaseState?.value ?: 1f
                     alpha = 0.25f + 0.75f * phase
                     translationY = -3.dp.toPx() * phase
                 }.background(c.ink3, CircleShape),

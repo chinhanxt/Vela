@@ -3,13 +3,25 @@ package com.wangzan101.mika.settings.ui
 import android.app.ActivityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,12 +88,17 @@ import com.wangzan101.mika.ui.components.PillTone
 import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.RowValue
 import com.wangzan101.mika.ui.components.ValueTone
+import com.wangzan101.mika.ui.components.PlainCardShape
 import com.wangzan101.mika.ui.components.StateCard
 import com.wangzan101.mika.ui.components.StatusPill
 import com.wangzan101.mika.ui.components.TileTone
+import com.wangzan101.mika.ui.components.VelaSegmentOption
+import com.wangzan101.mika.ui.components.VelaSegmentedPillBar
 import com.wangzan101.mika.ui.components.focusHighlightTarget
+import com.wangzan101.mika.ui.components.velaElevatedCard
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
+import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.channel.ChannelConnectionState
 import com.wangzan101.mika.telegram.ui.TelegramEntryStatus
 import com.wangzan101.mika.telegram.ui.TelegramSettingsScreen
@@ -371,6 +388,7 @@ fun SettingsScreen(
             onOpenPlans = onOpenPlans,
             onOpenMiniApps = onOpenMiniApps,
             versionName = BuildConfig.VERSION_NAME, updateVersion = updateVersion, onOpenAbout = onOpenAbout,
+            autonomous = autonomous, onAutonomous = onAutonomous,
             searchQuery = searchQuery, onSearchQuery = { searchQuery = it },
             searchAvailable = searchAvailable, onOpenSearchResult = openSearchResult,
             scrollState = pageScrolls.of(SettingsPage.Home),
@@ -636,6 +654,8 @@ internal fun SettingsContent(
     versionName: String = "",
     updateVersion: String? = null,
     onOpenAbout: () -> Unit = {},
+    autonomous: Boolean = false,
+    onAutonomous: (Boolean) -> Unit = {},
     personalStart: Boolean = false,
     onPersonalStart: ((Boolean) -> Unit)? = null,
     splashSkip: Boolean = true,
@@ -663,6 +683,19 @@ internal fun SettingsContent(
         }
 
         StatusSummary(check, onProblem)
+
+        VelaSegmentedPillBar(
+            options = listOf(
+                VelaSegmentOption(label = "Hỏi trước", icon = MikaIcons.Shield, tag = "settings-mode-ask"),
+                VelaSegmentOption(label = "Tự động", icon = MikaIcons.Play, tag = "settings-mode-auto"),
+            ),
+            selectedIndex = if (autonomous) 1 else 0,
+            onSelect = { index ->
+                val target = index == 1
+                if (target != autonomous) onAutonomous(target)
+            },
+            modifier = Modifier.padding(bottom = 12.dp).testTag("settings-autonomy-bar"),
+        )
 
         GroupLabel(stringResource(R.string.settings_model))
         GroupCard {
@@ -929,21 +962,66 @@ private fun sandboxValue(s: SandboxStatus): String = when (s) {
 }
 
 /**
- * 页面顶上的总状态:一切正常是「一切就绪」;否则变成第一个问题的提示,带修复按钮。
- * 焦点提醒改不了,只在手机操作页的「系统版本」一行里提示,不占这里。
+ * 页面顶上的烟熏黑曜石总状态卡:配 #F05A1A 鲜亮余烬焦点圆形徽标,一切正常显示「一切就绪」,有问题显示首条待修复状态与快捷动作。
  */
 @Composable
 private fun StatusSummary(check: Prerequisites.Check, onProblem: (Problem) -> Unit) {
+    val c = MikaTheme.colors
     val problem = check.problems.firstOrNull { it != Problem.FocusMayLeak }
-    if (problem == null) {
-        StateCard(MikaIcons.Check, stringResource(R.string.all_ready), tone = TileTone.Ok, modifier = Modifier.testTag("settings-status"))
-    } else {
-        val copy = StatusCopy.banner(problem)
-        StateCard(
-            MikaIcons.Exclaim, copy.title, copy.detail,
-            if (problem in check.blockers) TileTone.Bad else TileTone.Warn,
-            Modifier.testTag("settings-status"),
+    val copy = problem?.let(StatusCopy::banner)
+    val isBlocker = problem != null && problem in check.blockers
+    val badgeBg = when {
+        problem == null -> Color(0xFFF05A1A)
+        isBlocker -> c.badSoft
+        else -> Color(0xFFF05A1A)
+    }
+    val badgeFg = when {
+        problem == null -> Color(0xFF111316)
+        isBlocker -> c.bad
+        else -> Color(0xFF111316)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .velaElevatedCard(c, PlainCardShape)
+            .clip(PlainCardShape)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("settings-status"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .background(badgeBg, CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
+            Icon(
+                imageVector = if (problem == null) MikaIcons.Check else MikaIcons.Exclaim,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = badgeFg,
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = copy?.title ?: stringResource(R.string.all_ready),
+                style = MikaType.BodyStrong,
+                color = c.ink,
+            )
+            if (!copy?.detail.isNullOrEmpty()) {
+                Text(
+                    text = copy!!.detail,
+                    style = MikaType.Caption,
+                    color = c.ink2,
+                )
+            }
+        }
+        if (problem != null && copy != null) {
             MikaButton(copy.link, { onProblem(problem) }, kind = ButtonKind.Tonal, size = ButtonSize.Small)
         }
     }

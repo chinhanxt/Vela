@@ -1,5 +1,6 @@
 package com.wangzan101.mika.settings.ui.models
 
+import android.widget.Toast
 import com.wangzan101.mika.R
 import com.wangzan101.mika.core.model.chatgpt.ChatGptAuth
 import com.wangzan101.mika.core.model.oauth.OpenRouterAuth
@@ -47,6 +48,8 @@ import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.VoiceChoice
 import com.wangzan101.mika.voice.model.VoiceCatalogSnapshot
 import com.wangzan101.mika.settings.VoiceSettings
+import com.wangzan101.mika.ui.components.ButtonKind
+import com.wangzan101.mika.ui.components.ButtonSize
 import com.wangzan101.mika.ui.components.FooterNote
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.ListRow
@@ -70,6 +73,7 @@ import com.wangzan101.mika.ui.Route
 import com.wangzan101.mika.ui.openInBrowser
 import com.wangzan101.mika.voice.ui.VoiceHubSection
 import com.wangzan101.mika.voice.ui.voiceState
+import kotlinx.coroutines.launch
 
 /**
  * 配置模型:用途(主模型、看图模型、轻量模型)和服务商两块。首次上手时 [onboarding] 为真
@@ -174,6 +178,16 @@ fun ModelSetupScreen(
         openVoiceCatalog = onOpenVoiceCatalog, openCallMode = onOpenCallMode,
         openDecision = { openDecision = true }, openSignIn = { signInSheet = it },
         setReasoningEffort = vm::setReasoningEffort, setModelContext = vm::setModelContext,
+        quickConnectLocal = {
+            scope.launch {
+                val connected = com.wangzan101.mika.settings.VietnameseModelSeed.quickConnectLocal(store)
+                Toast.makeText(
+                    context,
+                    if (connected) "Đã kết nối máy chủ Ollama nội bộ" else "Chưa tìm thấy máy chủ Ollama nội bộ (cổng 11434)",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
     )
     // 内部子页:标识稳定(换数据不重演动画)、带着层级(决定滑动方向)
     val origin: ModelSubPage = when {
@@ -362,7 +376,7 @@ fun ModelSetupScreen(
 
 /**
  * 模型页内部的子页:标识用稳定值(服务商 id、用途、槽位),数据变了不重演换页动画;
- * [depth] 决定滑动方向——主页 0,服务商列表和各选择页 1,详情 1(主页直进)或 2(从服务商列表进),全部模型再深一层。
+ * [depth] 决定滑动方向:主页 0,服务商列表和各选择页 1,详情 1(主页直进)或 2(从服务商列表进),全部模型再深一层。
  */
 private sealed class ModelSubPage(val depth: Int) {
     data object Main : ModelSubPage(0)
@@ -427,6 +441,8 @@ class ModelSetupActions(
     val openGroups: () -> Unit = {},
     val setReasoningEffort: (ModelRole, String?) -> Unit = { _, _ -> },
     val setModelContext: (String, ModelContextSettings) -> Boolean = { _, _ -> false },
+    /** 一键连接本机/局域网 Ollama 服务,让非技术用户免填复杂参数。 */
+    val quickConnectLocal: () -> Unit = {},
 )
 
 /**
@@ -453,6 +469,13 @@ fun ModelSetupContent(
             Column(Modifier.weight(1f).verticalScroll(scrollState).padding(horizontal = 16.dp)) {
                 if (onboarding) {
                     PageIntro(ModelSetupCopy.LEAD)
+                    MikaButton(
+                        text = "Kết nối nhanh máy chủ nội bộ (Ollama)",
+                        onClick = actions.quickConnectLocal,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("setup-quick-ollama"),
+                        kind = ButtonKind.Tonal,
+                        size = ButtonSize.Medium,
+                    )
                 }
                 // 上手时先连服务商再选模型;设置里先看用途
                 if (onboarding) {
@@ -461,6 +484,22 @@ fun ModelSetupContent(
                     RolesSection(ui, onPick, actions.setReasoningEffort)
                     FooterNote(ModelSetupCopy.ONBOARDING_NOTE)
                 } else {
+                    if (!ui.canNext) {
+                        MikaButton(
+                            text = "Kết nối nhanh máy chủ nội bộ (Ollama)",
+                            onClick = actions.quickConnectLocal,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag("setup-quick-ollama"),
+                            kind = ButtonKind.Tonal,
+                            size = ButtonSize.Medium,
+                        )
+                        MikaButton(
+                            text = "Để sau, dùng tính năng cơ bản trước",
+                            onClick = actions.next,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("setup-skip-basic"),
+                            kind = ButtonKind.Secondary,
+                            size = ButtonSize.Medium,
+                        )
+                    }
                     // 服务商入口的副标题:写服务商数,池里有多把 Key 时再带上 Key 数
                     val providerSubtitle = KeyPoolCopy.providersSubtitle(
                         ui.providers.size,
@@ -519,6 +558,13 @@ fun ModelSetupContent(
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) {
                     ProgressDots(Onboarding.DOTS, Onboarding.dot(OnboardingStep.Model), Modifier.padding(bottom = 14.dp))
                     MikaButton(ModelSetupCopy.NEXT, actions.next, Modifier.fillMaxWidth().testTag("setup-next"), enabled = ui.canNext)
+                    MikaButton(
+                        text = "Để sau, dùng tính năng cơ bản trước",
+                        onClick = actions.next,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("setup-skip-basic"),
+                        kind = ButtonKind.Secondary,
+                        size = ButtonSize.Medium,
+                    )
                 }
             }
         }

@@ -6,16 +6,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 外观改了(设置页或任务里)界面当场跟着换,不靠重建界面。 */
+/** 外观改了(设置页或任务里)界面当场跟着换,默认启动即为烟熏黑曜石深色([ThemeMode.Dark])配余烬橙([ThemeAccent.Ember])。 */
 class FeatureFlagsThemeTest {
-    @Test fun defaultsToSystemAndUnknownFallsBack() {
+    @Test fun defaultsToDarkAndUnknownFallsBack() {
         val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
-        assertEquals(ThemeMode.System, FeatureFlags(prefs).themeMode())
+        assertEquals(ThemeMode.Dark, FeatureFlags(prefs).themeMode())
         prefs.edit().putString("theme_mode", "Sepia").commit()
-        assertEquals(ThemeMode.System, FeatureFlags(prefs).themeMode())
+        assertEquals(ThemeMode.Dark, FeatureFlags(prefs).themeMode())
     }
 
     @Test fun changesEmitCurrentThenEachChange() = runTest {
@@ -23,30 +25,54 @@ class FeatureFlagsThemeTest {
         val seen = mutableListOf<ThemeMode>()
         val job = launch { flags.themeModeChanges().take(3).toList(seen) }
         runCurrent()
-        flags.setThemeMode(ThemeMode.Dark)
+        flags.setThemeMode(ThemeMode.System)
         runCurrent()
         SelfConfigImpl(flags).set("appearance", "light")
         job.join()
-        assertEquals(listOf(ThemeMode.System, ThemeMode.Dark, ThemeMode.Light), seen)
+        assertEquals(listOf(ThemeMode.Dark, ThemeMode.System, ThemeMode.Light), seen)
     }
 
-    @Test fun accentDefaultsToBlueAndUnknownFallsBack() {
+    @Test fun accentDefaultsToEmberAndUnknownFallsBack() {
         val prefs = FeatureFlagsCapsuleTest.MemoryPrefs()
-        assertEquals(ThemeAccent.Blue, FeatureFlags(prefs).themeAccent())
+        assertEquals(ThemeAccent.Ember, FeatureFlags(prefs).themeAccent())
         prefs.edit().putString("theme_accent", "Neon").commit()
-        assertEquals(ThemeAccent.Blue, FeatureFlags(prefs).themeAccent())
+        assertEquals(ThemeAccent.Ember, FeatureFlags(prefs).themeAccent())
     }
 
     @Test fun accentChangesEmitCurrentThenEachChange() = runTest {
         val flags = FeatureFlags(FeatureFlagsCapsuleTest.MemoryPrefs())
         val seen = mutableListOf<ThemeAccent>()
-        val job = launch { flags.themeAccentChanges().take(3).toList(seen) }
+        val job = launch { flags.themeAccentChanges().take(4).toList(seen) }
         runCurrent()
         flags.setThemeAccent(ThemeAccent.Teal)
         runCurrent()
         SelfConfigImpl(flags).set("accent_color", "graphite")
+        runCurrent()
+        SelfConfigImpl(flags).set("accent_color", "ember")
         job.join()
-        assertEquals(listOf(ThemeAccent.Blue, ThemeAccent.Teal, ThemeAccent.Graphite), seen)
+        assertEquals(listOf(ThemeAccent.Ember, ThemeAccent.Teal, ThemeAccent.Graphite, ThemeAccent.Ember), seen)
+    }
+
+    @Test fun velaFontScaleCoercesAndEmitsChanges() = runTest {
+        val flags = FeatureFlags(FeatureFlagsCapsuleTest.MemoryPrefs())
+        assertEquals(1.0f, flags.velaFontScale(), 0.0001f)
+        val seen = mutableListOf<Float>()
+        val job = launch { flags.velaFontScaleChanges().take(4).toList(seen) }
+        runCurrent()
+        flags.setVelaFontScale(1.25f)
+        runCurrent()
+        flags.setVelaFontScale(2.5f)
+        runCurrent()
+        flags.setVelaFontScale(0.4f)
+        job.join()
+        assertEquals(listOf(1.0f, 1.25f, 1.55f, 0.9f), seen)
+    }
+
+    @Test fun elderClearVoiceDefaultsFalseAndPersists() {
+        val flags = FeatureFlags(FeatureFlagsCapsuleTest.MemoryPrefs())
+        assertFalse(flags.elderClearVoice())
+        flags.setElderClearVoice(true)
+        assertTrue(flags.elderClearVoice())
     }
 
     @Test fun skinStartsEmptyWithReadableDefaults() {

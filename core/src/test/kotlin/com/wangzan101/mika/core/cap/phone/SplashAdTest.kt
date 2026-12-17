@@ -27,10 +27,17 @@ class SplashAdTest {
     private fun frame(vararg n: SkipNode, content: Int = 3) = Frame(scan(*n), content)
 
     @Test fun recognisesCommonSkipLabels() {
-        listOf("跳过", "跳过 3", "3s 跳过", "跳过广告 5", "5 | 跳过", "跳过(3)", "Skip", "Skip Ad", "SKIP 5s", "跳過", "关闭广告", "3 关闭")
-            .forEach { assertTrue(it, SplashAd.isSkipText(it)) }
-        listOf("跳过此步骤并继续阅读文章", "关闭", "立即跳转", "广告", "点击跳转详情页或第三方应用", "跳过片头", "")
-            .forEach { assertFalse(it, SplashAd.isSkipText(it)) }
+        listOf(
+            "跳过", "跳过 3", "3s 跳过", "跳过广告 5", "5 | 跳过", "跳过(3)", "Skip", "Skip Ad", "SKIP 5s", "跳過", "关闭广告", "3 关闭",
+            "Bỏ qua", "Bỏ qua 5", "5s Bỏ qua", "Bỏ qua 5 giây", "5 giây | Bỏ qua", "Bỏ qua sau 3 giây",
+            "Bỏ qua quảng cáo", "Bỏ qua quảng cáo (5 giây)", "Bỏ qua QC", "Bỏ qua QC 4s",
+            "Đóng quảng cáo", "Đóng quảng cáo (3 giây)", "Tắt quảng cáo", "Tắt quảng cáo 5s", "Đóng QC", "Tắt QC",
+        ).forEach { assertTrue(it, SplashAd.isSkipText(it)) }
+        listOf(
+            "跳过此步骤并继续阅读文章", "关闭", "立即跳转", "广告", "点击跳转详情页或第三方应用", "跳过片头", "",
+            "Quảng cáo", "QC", "Đóng", "Tắt", "Bỏ qua bước này để tiếp tục",
+        ).forEach { assertFalse(it, SplashAd.isSkipText(it)) }
+        assertEquals(24, SplashAd.MAX_SKIP_LEN)
     }
 
     @Test fun picksSmallSkipButtonOrUnlabelledSkipIdOnTheLaunchedApp() {

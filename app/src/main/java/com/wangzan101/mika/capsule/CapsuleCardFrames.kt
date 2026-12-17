@@ -128,11 +128,11 @@ internal fun IdleHeader(card: CardView.Chat, actions: CardActions, handle: Modif
 @Composable
 private fun IconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(32.dp).clip(MikaShapes.Pill).clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+        Modifier.size(48.dp).clip(MikaShapes.Pill).clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = MikaTheme.colors.ink3)
+        Icon(icon, null, Modifier.size(18.dp), tint = MikaTheme.colors.ink2)
     }
 }
 
@@ -154,13 +154,15 @@ internal fun QuitCard(actions: CardActions, height: Dp = Dp.Unspecified) {
         Text(tr(R.string.quit_confirm_body), Modifier.padding(top = 10.dp), style = Body, color = c.ink2)
         Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.weight(1f).height(40.dp).testTag("capsule-quit-cancel").clip(MikaShapes.Pill).background(c.fill)
+                Modifier.weight(1f).heightIn(min = 48.dp).testTag("capsule-quit-cancel").clip(MikaShapes.Pill)
+                    .background(c.surfaceElevated).border(0.75.dp, c.glassEdge, MikaShapes.Pill)
                     .clickable(role = Role.Button, onClickLabel = tr(R.string.cancel)) { actions.cancelQuit() },
                 contentAlignment = Alignment.Center,
             ) { Text(tr(R.string.cancel), style = Strong, color = c.ink) }
             // 和「关闭网页」一样:淡红底、红字,和别的操作分开
             Box(
-                Modifier.weight(1f).height(40.dp).testTag("capsule-quit").clip(MikaShapes.Pill).background(c.badSoft)
+                Modifier.weight(1f).heightIn(min = 48.dp).testTag("capsule-quit").clip(MikaShapes.Pill)
+                    .background(c.badSoft).border(0.75.dp, c.bad.copy(alpha = 0.35f), MikaShapes.Pill)
                     .clickable(role = Role.Button, onClickLabel = quitLabel) { actions.quit() },
                 contentAlignment = Alignment.Center,
             ) { Text(tr(R.string.quit_confirm_action), style = Strong, color = c.bad) }
@@ -268,11 +270,16 @@ internal fun Detail(
     val r = card.run
     val sub = listOfNotNull(CapsuleCards.status(r.kind), elapsed(r.startedAt)).joinToString(" · ")
     CardFrame(height, fixed = false) {
-        Header(ScreenCopy.plain(r.run.goal).ifBlank { "Mika" }, sub, actions, handle)
+        Header(ScreenCopy.plain(r.run.goal).ifBlank { "Vela" }, sub, actions, handle)
         val screen = preview?.takeIf { CapsuleCards.showsScreen(card.content) }
-        // 步骤那段的高度上限 = 小画面的高;还没有画面时按主屏的宽高比算同样的高,画面来了不跳
+        // 步骤那段的高度上限 = 小画面的高;还没有画面时按主屏宽高比算并留出 48.dp 触控栏高度,防止撑满卡片上限
         val config = LocalConfiguration.current
-        val stepsMax = ScreenWidth / (screen?.let(::ratio) ?: ratio(config.screenWidthDp, config.screenHeightDp))
+        val rawStepsMax = ScreenWidth / (screen?.let(::ratio) ?: ratio(config.screenWidthDp, config.screenHeightDp))
+        val stepsMax = if (screen == null && height != Dp.Unspecified) {
+            minOf(rawStepsMax, (height - 252.dp).coerceAtLeast(110.dp))
+        } else {
+            rawStepsMax
+        }
         Row(Modifier.padding(top = 10.dp).weight(1f, fill = false).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (screen != null) MiniScreen(screen) { actions.zoom(true) }
             Column(Modifier.weight(1f)) {
@@ -352,7 +359,8 @@ internal fun KeptCard(card: CardView.Kept, preview: Bitmap?, actions: CardAction
             Box(Modifier.weight(1f).testTag("kept-open")) { Action(tr(R.string.kept_open_chat), ButtonKind.Tonal) { actions.openMika(p.conversationId) } }
             // 关闭是红字的淡红按钮,和别的按钮分开
             Box(
-                Modifier.weight(1f).height(40.dp).testTag("kept-close").clip(MikaShapes.Pill).background(c.badSoft)
+                Modifier.weight(1f).heightIn(min = 48.dp).testTag("kept-close").clip(MikaShapes.Pill)
+                    .background(c.badSoft).border(0.75.dp, c.bad.copy(alpha = 0.35f), MikaShapes.Pill)
                     .clickable(role = Role.Button, onClick = actions::closeKeptPage),
                 contentAlignment = Alignment.Center,
             ) { Text(tr(R.string.kept_close), style = Strong, color = c.bad) }

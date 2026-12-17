@@ -5,10 +5,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /** 只测按 role 拼配置这一段(纯 Kotlin 数据类,不加载原生库)。 */
 class SherpaOnnxBackendTest {
+    @get:Rule val tmp = TemporaryFolder()
 
     private val catalog = VoicePackCatalog.parse(
         File("src/main/assets/voice-models/catalog.json").readText(),
@@ -72,5 +75,38 @@ class SherpaOnnxBackendTest {
         assertEquals(0.5f, f[1])
         assertEquals(-1f, f[2])
         assertEquals(32767f / 32768f, f[3])
+    }
+
+    @Test
+    fun zipformerTransducerMapsEncoderDecoderJoinerAndTokens() {
+        val base = installed("whisper-base-int8")
+        val transducerEntry = base.entry.copy(
+            id = "zipformer-vi-int8",
+            family = "zipformer_transducer",
+            files = listOf(
+                VoicePackFile("encoder.int8.onnx", "encoder", 10L, "a"),
+                VoicePackFile("decoder.int8.onnx", "decoder", 10L, "b"),
+                VoicePackFile("joiner.int8.onnx", "joiner", 10L, "c"),
+                VoicePackFile("tokens.txt", "tokens", 10L, "d"),
+            ),
+        )
+        val pack = InstalledVoicePack(transducerEntry, File("/packs/zipformer-vi-int8/1"))
+        assertTrue(SherpaOnnxBackend().supports("zipformer_transducer"))
+        val m = SherpaOnnxBackend.modelConfig(pack, EngineOptions(4))
+        assertEquals("/packs/zipformer-vi-int8/1/encoder.int8.onnx", m.transducer.encoder)
+        assertEquals("/packs/zipformer-vi-int8/1/decoder.int8.onnx", m.transducer.decoder)
+        assertEquals("/packs/zipformer-vi-int8/1/joiner.int8.onnx", m.transducer.joiner)
+        assertEquals("/packs/zipformer-vi-int8/1/tokens.txt", m.tokens)
+    }
+
+    @Test
+    fun abiSupportedRequiresJniLibraryInNativeLibraryDir() {
+        val emptyDir = tmp.newFolder("lib_x86_64")
+        val arm64Dir = tmp.newFolder("lib_arm64").apply {
+            File(this, SherpaOnnxBackend.JNI_SO_FILE).writeBytes(byteArrayOf(0x7F, 0x45, 0x4C, 0x46))
+        }
+        assertFalse(SherpaOnnxBackend(emptyDir, supportedAbis = { arrayOf("x86_64", "arm64-v8a") }).abiSupported())
+        assertFalse(SherpaOnnxBackend(arm64Dir, supportedAbis = { arrayOf("x86_64") }).abiSupported())
+        assertTrue(SherpaOnnxBackend(arm64Dir, supportedAbis = { arrayOf("arm64-v8a") }).abiSupported())
     }
 }

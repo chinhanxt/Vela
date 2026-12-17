@@ -31,7 +31,7 @@ class KeyPoolCopyTest {
         UiText.source = ResFileTexts.english
         assertNull(KeyPoolCopy.footerNote(0))
         assertEquals("Add more keys to enable automatic failover rotation.", KeyPoolCopy.footerNote(1))
-        assertEquals("Keys rotate automatically. Any key that hits a 429 rate-limit or timeout is skipped until it recovers — zero downtime.",
+        assertEquals("Keys rotate automatically. Any key that hits a 429 rate-limit or timeout is skipped until it recovers, with zero downtime.",
             KeyPoolCopy.footerNote(2))
         UiText.source = ResFileTexts.chinese
         assertNull(KeyPoolCopy.footerNote(0))
@@ -41,9 +41,9 @@ class KeyPoolCopyTest {
 
     @Test fun pastedKeyCountsAreSaidWhereverKeysArePasted() {
         UiText.source = ResFileTexts.english
-        assertEquals("2 keys detected — all will be added to the rotation pool", KeyPoolCopy.detectedAdd(2))
+        assertEquals("2 keys detected, all will be added to the rotation pool", KeyPoolCopy.detectedAdd(2))
         assertEquals("✓ Key Pool: 3 API keys detected (auto-rotating on 429/timeout)", KeyPoolCopy.detectedChange(3))
-        assertEquals("2 keys detected — pool will auto-rotate on rate-limit or timeout", KeyPoolCopy.detectedSetup(2))
+        assertEquals("2 keys detected, pool will auto-rotate on rate-limit or timeout", KeyPoolCopy.detectedSetup(2))
         UiText.source = ResFileTexts.chinese
         assertEquals("检测到 2 个 Key，会全部加入轮换池", KeyPoolCopy.detectedAdd(2))
         assertEquals("✓ Key 池：检测到 3 个 API Key（遇到 429 限流或超时会自动轮换）", KeyPoolCopy.detectedChange(3))

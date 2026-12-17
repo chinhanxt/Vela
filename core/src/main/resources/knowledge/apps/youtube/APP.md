@@ -2,35 +2,27 @@
 name: youtube
 display: YouTube
 packages: ["com.google.android.youtube"]
-aliases: ["YouTube", "youtube", "油管", "YT"]
+aliases: ["YouTube", "youtube", "YT", "Youtube"]
 sites: ["youtube.com"]
 open: YouTube
-description: 长视频、Shorts 短视频、频道订阅与播放列表
+description: Video, Shorts, kênh đăng ký, danh sách phát
 ---
-## 是什么
-YouTube 是谷歌的全球视频流媒体平台 App,包名 `com.google.android.youtube`。网站知识见 `youtube.com`。
+## Là gì
+YouTube là ứng dụng xem video, Shorts và livestream của Google (`com.google.android.youtube`). Tri thức phiên bản web xem tại `youtube.com`.
 
-## 界面
-底部导航通常包含五个标签:「首页」「Shorts」「+ (创建)」「订阅内容」「你 (个人中心与媒体库)」。
-- **首页**:顶部左侧是 YouTube 图标,右侧包含投屏按钮、通知铃铛、放大镜搜索按钮和头像。主体信息流混合展示长视频卡片、Shorts 轮播架和社区动态。
-- **视频播放页**:上半部为视频播放窗口,下半部依次展示视频标题、展开简介的小箭头、频道头像与名称、「订阅」按钮、点赞/踩、分享、Remix、下载、保存至歌单按钮。再下方为「评论」概览入口(显示总评论数及热门置顶评论)。
-- **Shorts 界面**:全屏单列纵向滑动流,右侧自上而下排列点赞、踩、评论、分享、Remix 和原声旋转黑胶图标。
-- **迷你播放器(Mini-player)**:从长视频播放页下滑或按返回键时,视频缩小为悬浮在底部的条状或小窗,带播放/暂停与关闭按钮。
+## Giao diện
+Thanh điều hướng dưới gồm 5 mục: **Trang chủ**, **Shorts**, dấu **+**, **Kênh đăng ký** (`Subscriptions`) và **Bạn** (`You` — lịch sử xem, danh sách phát, video đã tải).
+- **Trang chủ**: thanh trên có nút truyền màn hình, chuông thông báo và kính lúp **Tìm kiếm**.
+- **Trang phát video**: nửa trên là khung phát; bên dưới có tiêu đề, tên kênh, nút **Đăng ký**, **Thích**, **Chia sẻ**, **Lưu** và khung **Bình luận**.
+- **Trình phát thu nhỏ (Mini-player)**: khi vuốt video xuống hoặc bấm quay lại, video thu thành thanh nhỏ ở đáy màn hình kèm nút phát/tạm dừng và **×**.
 
-## 功能
-- **处理残留播放状态**:
-  - 打开 App 时若底部或右下角正停留在上次未看完的迷你播放器,**切勿误认为全屏播放**。若需执行新搜索,直接点击顶部放大镜;若需关闭旧视频,点击迷你栏右侧的「×」关闭。
-- **搜索与精确过滤**:
-  - 点击顶部放大镜进入搜索。输入关键词搜索后,点击右上角漏斗/筛选按钮,可按「上传日期」(最后 1 小时、今天、本周、本年)、「类型」(视频、频道、播放列表、电影)、「时长」(小于 4 分钟、4-20 分钟、大于 20 分钟)过滤。
-- **播放与控制**:
-  - 点击播放窗口显示控制遮罩:暂停/播放、快进 10 秒、快退 10 秒、上一集、下一集。
-  - 右上角齿轮图标可调整「画质」「播放速度」(0.25x 至 2x)、「字幕(CC)」「循环播放」。
-- **互动与收藏**:
-  - 点赞/点踩、收藏至已有或自建「播放列表」。
-  - 点击「评论」区域自底部向上滑出评论抽屉,可在输入框撰写回复或点赞他人评论。
+## Chức năng
+- **Xử lý trình phát thu nhỏ**: nếu mở ứng dụng thấy thanh video cũ ở đáy màn hình, vẫn có thể bấm thẳng kính lúp **Tìm kiếm** ở góc trên để tìm video mới, hoặc bấm **×** trên thanh nhỏ để đóng hẳn.
+- **Tìm kiếm và lọc**: chạm kính lúp trên cùng, nhập từ khóa tiếng Việt có dấu; ở trang kết quả có thể mở menu ba chấm góc phải trên chọn **Bộ lọc** theo **Ngày tải lên**, **Loại** (Video, Kênh, Danh sách phát) và **Thời lượng**.
+- **Điều khiển phát**: chạm vào khung video để hiện nút tạm dừng/phát, tua 10 giây, phụ đề (**CC**) và biểu tượng bánh răng (**Chất lượng**, **Tốc độ phát**).
+- **Bình luận**: chạm khung **Bình luận** dưới nút tương tác để mở danh sách bình luận.
 
-## 已知现象
-- **贴片与中插广告**:非 Premium 用户播放开头或中间常插播 5-15 秒广告。若为可跳过广告,播放 5 秒后右下角会出现「跳过广告 (Skip)」按钮,需等待其可点击后再点;不可跳过广告需等其播完。
-- **Premium 全屏弹窗**:首次打开或定期可能弹出「试用 YouTube Premium」促销遮罩,需点击左上角「×」或「不用了」关闭。
-- **进入 Shorts 丢失顶栏**:在 Shorts 模式下不显示常规搜索栏与顶栏,必须点击底部其他标签或按系统返回键退出 Shorts 回到主界面。
-- **系统通知与画中画权限**:首次播放离开可能请求「画中画」或系统通知权限,弹窗属于系统底层。
+## Lưu ý
+- **Quảng cáo đầu/giữa video**: với tài khoản miễn phí, chờ nút **Bỏ qua** / **Bỏ qua quảng cáo** (`Skip`) xuất hiện ở góc phải dưới khung video rồi bấm.
+- **Hộp thoại YouTube Premium**: nếu hiện bảng mời dùng thử Premium, bấm **×** hoặc **Không, cảm ơn** / **Để sau** để đóng.
+- **Đang ở tab Shorts**: chế độ Shorts ẩn thanh đỉnh thông thường; bấm quay lại hoặc chuyển sang tab **Trang chủ** để tìm kiếm chuẩn.

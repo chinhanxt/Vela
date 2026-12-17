@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -78,7 +79,7 @@ internal fun ChatCard(
     CardFrame(height) {
         if (r == null) IdleHeader(card, actions, handle)
         else Header(
-            ScreenCopy.plain(thread?.title ?: r.run.goal).ifBlank { "Mika" },
+            ScreenCopy.plain(thread?.title ?: r.run.goal).ifBlank { "Vela" },
             listOfNotNull(CapsuleCards.status(r.kind), elapsed(r.startedAt)).joinToString(" · "),
             actions, handle,
         )
@@ -107,7 +108,11 @@ private fun TeachShelf(onTeach: () -> Unit, onVoiceChat: () -> Unit) {
     val collapseLabel = tr(R.string.teach_shelf_collapse)
     val action = if (open) collapseLabel else expandLabel
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (open) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (open) Row(
+            Modifier.heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             TextLink(name, onClick = onTeach)
             TextLink(tr(R.string.voicecall_menu), onClick = onVoiceChat)
         }
@@ -205,7 +210,17 @@ internal fun ThreadList(thread: ChatThread, conversationId: String?, actions: Ca
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.testTag("capsule-thread").fillMaxSize().glassSource(backdrop), state = state) {
-            items(thread.items, key = { it.key }) { item ->
+            items(
+                thread.items,
+                key = { it.key },
+                contentType = { item ->
+                    when (item) {
+                        is ThreadItem.User -> "user"
+                        is ThreadItem.Note -> "note"
+                        is ThreadItem.Answer -> "answer"
+                    }
+                },
+            ) { item ->
                 when (item) {
                     // 带着屏幕的那句:缩略图和「你此刻的屏幕 · App · 时刻」,附言另起一个气泡
                     is ThreadItem.User -> BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.CenterEnd) {
@@ -237,7 +252,7 @@ internal fun ThreadList(thread: ChatThread, conversationId: String?, actions: Ca
                 }
             }
             // 接在来回后面的一段(浏览器页面板里此刻的步骤):紧跟着最后一条,跟到底部时一起往下
-            footer?.let { f -> item(FOOTER_KEY) { f() } }
+            footer?.let { f -> item(key = FOOTER_KEY, contentType = "footer") { f() } }
         }
         ScrollToBottomButton(
             visible = showScrollToBottom,

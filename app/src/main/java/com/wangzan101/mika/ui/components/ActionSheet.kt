@@ -1,5 +1,6 @@
 package com.wangzan101.mika.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -76,8 +78,16 @@ fun ActionSheet(title: String?, actions: List<SheetAction>, searchHint: String? 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.surface,
+        containerColor = if (c.isDark) androidx.compose.ui.graphics.Color(0xFF1A1D22) else c.surface,
         shape = MikaShapes.SheetTop,
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 12.dp, bottom = 10.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(c.accentVivid, CircleShape),
+            )
+        },
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
             if (!title.isNullOrEmpty()) {
@@ -108,7 +118,7 @@ fun ActionSheet(title: String?, actions: List<SheetAction>, searchHint: String? 
                         a.trailing?.let { t ->
                             // IconButton 自带 48dp 触摸区;图标本身不分左右,RTL 下随行一起镜像到左边
                             IconButton(onClick = t.onClick) {
-                                Icon(t.icon, t.description, Modifier.size(20.dp), tint = c.accent)
+                                Icon(t.icon, t.description, Modifier.size(20.dp), tint = c.accentInk)
                             }
                         }
                     }

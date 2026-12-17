@@ -5,6 +5,7 @@ import androidx.compose.runtime.setValue
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.MikaApp
+import com.wangzan101.mika.settings.ConnectionWarmer
 import com.wangzan101.mika.voice.ui.VoiceCopy
 import com.wangzan101.mika.voice.HoldToTalk
 import com.wangzan101.mika.voice.SpeechChoice
@@ -48,6 +49,7 @@ internal fun CapsuleController.beginTalk(byTouch: Boolean, into: CardView.Chat? 
     val v = view ?: return
     // 松开后还在转时可以重新按:上一段由 talk.begin 丢掉
     if (capturing || (talk.active && !talk.released) || !canTalk()) return
+    ConnectionWarmer.warmAll(context)
     wake()
     clearNote()
     val loading = if (into == null && (v.kind == CapsuleKind.Idle || v.kind == CapsuleKind.Notice)) scope.async { loadIdle() } else null

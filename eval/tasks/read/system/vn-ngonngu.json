@@ -1,0 +1,21 @@
+{
+  "id": "vn-ngonngu",
+  "goal": "Vào Cài đặt xem ngôn ngữ hệ thống của máy đang là gì. Chỉ xem, không thay đổi gì.",
+  "apps": [
+    "com.android.settings"
+  ],
+  "category": "read",
+  "partition": "tune",
+  "requires": [
+    "installed:com.android.settings"
+  ],
+  "expect": "succeeded",
+  "checks": [
+    {
+      "type": "answer_regex",
+      "pattern": "(?i)(english|tiếng anh)"
+    }
+  ],
+  "maxSteps": 20,
+  "timeoutSec": 300
+}

@@ -1,11 +1,11 @@
 ---
 name: linkedin
-display: 领英
+display: LinkedIn
 packages: ["com.linkedin.android"]
 aliases: ["领英", "LinkedIn", "linkedin", "Linkedin"]
 sites: []
 open: LinkedIn
-description: 职业社交与求职 App
+description: Mạng xã hội nghề nghiệp và tìm việc
 ---
 ## 是什么
 领英(LinkedIn)是职业社交 App,包名 `com.linkedin.android`。

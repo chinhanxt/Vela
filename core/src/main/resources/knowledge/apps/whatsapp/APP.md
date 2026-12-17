@@ -5,7 +5,7 @@ packages: ["com.whatsapp"]
 aliases: ["WhatsApp", "Whats App", "whatsapp", "WA"]
 sites: ["whatsapp.com"]
 open: WhatsApp
-description: 聊天与群
+description: Nhắn tin và nhóm
 ---
 ## 是什么
 WhatsApp 是即时通讯 App,包名 `com.whatsapp`。网站知识见 `whatsapp.com`。

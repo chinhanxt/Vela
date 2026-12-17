@@ -98,7 +98,7 @@ class GuideCatalog private constructor(
      * 至少一个词命中、且总分不低于 [minScore] 才返回。[among] 给了时只查这几种(见 [KNOWLEDGE_KINDS]、[SKILL_KINDS])。
      */
     fun find(query: String, kind: String? = null, limit: Int = FIND_LIMIT, minScore: Int = 0, among: Set<String>? = null): List<GuideInfo> {
-        val tokens = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens = query.nfcLower().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return emptyList()
         return items.filter { (kind == null || it.kind == kind) && (among == null || it.kind in among) }
             .mapNotNull { s -> score(s, tokens).takeIf { it > 0 && it >= minScore }?.let { s to it } }
@@ -107,19 +107,23 @@ class GuideCatalog private constructor(
     }
 
     private fun score(s: GuideInfo, tokens: List<String>): Int {
-        val names = (listOf(s.name, s.display) + s.aliases).map { it.lowercase() }
-        val terms = s.terms.map { it.lowercase() }
-        val desc = s.description.lowercase()
+        val names = (listOf(s.name, s.display) + s.aliases).map { it.nfcLower() }
+        val terms = s.terms.map { it.nfcLower() }
+        val desc = s.description.nfcLower()
         return tokens.map { t ->
+            val latinWord = t.first().isWordAlnum() || t.last().isWordAlnum()
             when {
                 names.any { it == t } -> 100
-                // 单个 ASCII 字符做子串会命中几乎所有英文名与描述,只有完全相等才算数
-                t.length == 1 && t[0].code < 128 -> 0
-                // 中文目标通常不带空格,整句是一个词:名字出现在句子里也算部分对上
-                names.any { it.contains(t) || (it.length >= 2 && t.contains(it)) } -> 60
+                // 单个拉丁字母(含越南语声调字母)或数字做子串会命中几乎所有拉丁文名与描述,只有完全相等才算数
+                t.length == 1 && latinWord -> 0
+                // 中文目标通常不带空格,整句是一个词;短拉丁词(<=3 字,如 "be")按单词边界比,避免命中 "bến" 或 "youtube"
+                names.any { n ->
+                    (if (latinWord && t.length <= 3) containsWordBounded(n, t) else n.contains(t)) ||
+                        (n.length >= 2 && containsWordBounded(t, n))
+                } -> 60
                 terms.any { it == t } -> 50
-                terms.any { it.contains(t) } -> 40
-                desc.contains(t) -> 20
+                terms.any { if (latinWord && t.length <= 3) containsWordBounded(it, t) else it.contains(t) } -> 40
+                if (latinWord && t.length <= 3) containsWordBounded(desc, t) else desc.contains(t) -> 20
                 else -> 0
             }
         }.sum()
@@ -342,7 +346,7 @@ class GuideCatalog private constructor(
     companion object {
         fun loadBundled(loader: ClassLoader = GuideCatalog::class.java.classLoader): GuideCatalog {
             val rows = loader.getResourceAsStream(KnowledgeIndex.RESOURCE)?.use { KnowledgeIndex.decode(it.readBytes().toString(Charsets.UTF_8)) }
-            return GuideCatalog(loader, rows.orEmpty())
+            return GuideCatalog(loader, rows.orEmpty().filterNot { it.name in KnowledgeIndex.hidden })
         }
 
         /** 内置目录 + 个人技能 + 插件技能;[rewrite] 是个人技能正文载入时的改写(改名前的工具名换成现在的)。 */

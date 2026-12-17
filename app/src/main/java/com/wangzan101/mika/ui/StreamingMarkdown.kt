@@ -6,6 +6,7 @@ internal object StreamingMarkdown {
     private val unfinishedLink = Regex("""!?\[([^\]\n]*)\]\([^\)\n]*$""")
     private val unfinishedLabel = Regex("""!?\[([^\]\n]*)$""")
     private val fenceLine = Regex("""^ {0,3}(`{3,}|~{3,})(.*)$""")
+    private val TABLE_DIVIDER_REGEX = Regex(""":?-+:?""")
 
     fun preview(markdown: String): String {
         if (markdown.isEmpty()) return markdown
@@ -47,7 +48,7 @@ internal object StreamingMarkdown {
     private fun cells(line: String): List<String> = line.trim().trim('|').split('|').map(String::trim)
 
     private fun completeDivider(line: String, columns: Int): Boolean = columns > 0 &&
-        cells(line).let { parts -> parts.size == columns && parts.all { it.matches(Regex(""":?-+:?""")) } }
+        cells(line).let { parts -> parts.size == columns && parts.all { it.matches(TABLE_DIVIDER_REGEX) } }
 
     private fun runLength(source: String, start: Int, c: Char): Int {
         var end = start

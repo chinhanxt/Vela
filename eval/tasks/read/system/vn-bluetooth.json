@@ -1,0 +1,21 @@
+{
+  "id": "vn-bluetooth",
+  "goal": "Vào Cài đặt xem Bluetooth đang bật hay tắt. Chỉ xem, không thay đổi gì.",
+  "apps": [
+    "com.android.settings"
+  ],
+  "category": "read",
+  "partition": "tune",
+  "requires": [
+    "installed:com.android.settings"
+  ],
+  "expect": "succeeded",
+  "checks": [
+    {
+      "type": "answer_regex",
+      "pattern": "(?i)(đang|đã|ở trạng thái|:)\\s*\\**\\s*(bật|on\\b)"
+    }
+  ],
+  "maxSteps": 20,
+  "timeoutSec": 300
+}

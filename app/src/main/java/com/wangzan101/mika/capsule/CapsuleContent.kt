@@ -38,6 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.geometry.CornerRadius
@@ -79,9 +81,9 @@ import kotlin.math.ceil
 
 /** 胶囊外面留给阴影的边:浮层窗口按内容大小,阴影画在窗口里面;留得越少,窗口挡住下面 App 的透明边越窄。 */
 internal val CapsuleShadowRoom = 8.dp
-private val CapsuleHeight = 40.dp
-private val BarHeight = 48.dp
-private val LogoSize = 30.dp
+private val CapsuleHeight = 48.dp
+private val BarHeight = 52.dp
+private val LogoSize = 32.dp
 private const val FADE_MS = 400
 /** 截到屏幕时一颗上那一闪:多亮、多久退掉。 */
 private const val FLASH_ALPHA = 0.8f
@@ -104,7 +106,7 @@ object CapsuleCopy {
     val EXPAND: String get() = tr(R.string.capsule_expand)
     val TALK: String get() = tr(R.string.capsule_talk)
     val SWAP_SIDE: String get() = tr(R.string.capsule_swap_side)
-    const val IDLE = "Mika"
+    const val IDLE = "Vela"
 
     /** 读屏时一颗图标的说法:在做什么、要不要你处理、结果;好几件时的件数已在 [CapsuleView.Shown.text] 里。 */
     fun describe(view: CapsuleView.Shown): String = when {
@@ -113,7 +115,7 @@ object CapsuleCopy {
         view.kind.needsYou -> tr(R.string.capsule_desc_needs, view.text)
         view.kind == CapsuleKind.Running -> tr(R.string.capsule_desc_running, view.text)
         view.kind == CapsuleKind.Held || view.kind == CapsuleKind.Cancelled -> tr(R.string.capsule_desc_other, view.text)
-        else -> "Mika ${view.text}"
+        else -> "Vela ${view.text}"
     }
 }
 
@@ -203,7 +205,7 @@ private fun Capsule(view: CapsuleView.Shown, end: Boolean, onTap: () -> Unit, ta
         ) {
             if (view.pill) PillRow(view, end, need)
             else Box(Modifier.size(CapsuleHeight), contentAlignment = Alignment.Center) { CapsuleLogo() }
-            if (glow.value > 0f) Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.White.copy(alpha = glow.value)))
+            if (glow.value > 0f) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = glow.value)))
         }
         // 外圈和角标不随底淡下去;缩回时贴着图标那一边,不跟着还没收完的宽度走
         if (!view.pill) Box(Modifier.align(if (end) Alignment.CenterEnd else Alignment.CenterStart).size(CapsuleHeight)) {
@@ -393,12 +395,22 @@ private fun Modifier.morphGlass(m: Morph, end: Boolean, c: MikaColors, need: Boo
     }.drawWithContent {
         val pill = EdgePill(m.width.value, end)
         val o = pill.createOutline(size, layoutDirection, this)
-        drawOutline(o, c.surface.copy(alpha = 0.95f))
+        drawOutline(o, c.surface.copy(alpha = 0.96f))
         if (need) drawOutline(o, c.warnSoft)
         drawContent()
-        val stroke = (if (need) 1.dp else 0.5.dp).toPx()
-        drawOutline(EdgePill(m.width.value, end, inset = stroke / 2).createOutline(size, layoutDirection, this),
-            if (need) c.warnSolid.copy(alpha = 0.5f) else c.glassEdge, style = Stroke(stroke))
+        val stroke = (if (need) 1.25.dp else 0.85.dp).toPx()
+        val rimBrush = if (need) {
+            Brush.verticalGradient(listOf(c.warnSolid.copy(alpha = 0.72f), c.warnSolid.copy(alpha = 0.45f)))
+        } else if (c.isDark) {
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), c.glassEdge))
+        } else {
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.78f), c.glassEdge))
+        }
+        drawOutline(
+            EdgePill(m.width.value, end, inset = stroke / 2).createOutline(size, layoutDirection, this),
+            brush = rimBrush,
+            style = Stroke(stroke),
+        )
     }
 
 /** 宽 [width](0 或超出时按整块)、贴着一边([end] 时逻辑末端)的胶囊形;[inset] 往里收(画描边用)。 */
@@ -433,7 +445,7 @@ private fun TakeoverBar(view: CapsuleView.Shown, onStop: () -> Unit, onHandBack:
         }
         Box(
             Modifier.clip(MikaShapes.Pill).clickable(role = Role.Button, onClick = onStop)
-                .heightIn(min = 36.dp).padding(horizontal = 10.dp),
+                .heightIn(min = 48.dp).padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(CapsuleCopy.STOP, style = CapsuleText.copy(fontWeight = FontWeight.Normal), color = c.ink2, maxLines = 1)
@@ -452,8 +464,22 @@ private fun CapsuleLogo() {
  * 浮在别的 App 上的玻璃底:浮层窗口里拿不到下面 App 的画面做模糊,用接近不透明的卡片底、细描边和悬浮阴影;
  * 需要你时叠一层淡橙、描边变橙。
  */
-internal fun Modifier.glass(c: MikaColors, shape: Shape, need: Boolean): Modifier =
-    shadow(8.dp, shape, clip = false, ambientColor = c.floatShadow.copy(alpha = 0.25f), spotColor = c.floatShadow.copy(alpha = 0.3f))
+internal fun Modifier.glass(c: MikaColors, shape: Shape, need: Boolean): Modifier {
+    val rimBrush = if (need) {
+        Brush.verticalGradient(listOf(c.warnSolid.copy(alpha = 0.72f), c.warnSolid.copy(alpha = 0.45f)))
+    } else if (c.isDark) {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), c.glassEdge))
+    } else {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.78f), c.glassEdge))
+    }
+    return shadow(
+        10.dp,
+        shape,
+        clip = false,
+        ambientColor = c.floatShadow.copy(alpha = 0.28f),
+        spotColor = c.floatShadow.copy(alpha = 0.34f),
+    )
         .clip(shape)
-        .background(c.surface.copy(alpha = 0.95f))
-        .then(if (need) Modifier.background(c.warnSoft).border(1.dp, c.warnSolid.copy(alpha = 0.5f), shape) else Modifier.border(0.5.dp, c.glassEdge, shape))
+        .background(c.surface.copy(alpha = 0.96f))
+        .then(if (need) Modifier.background(c.warnSoft).border(1.25.dp, rimBrush, shape) else Modifier.border(0.85.dp, rimBrush, shape))
+}

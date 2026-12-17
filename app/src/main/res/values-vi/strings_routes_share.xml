@@ -12,13 +12,13 @@
     <string name="routes_import_pick_file">Chọn tệp</string>
     <string name="routes_import_read_failed">Không đọc được tệp này</string>
     <string name="routes_import_clipboard_empty">Bộ nhớ tạm không có văn bản</string>
-    <string name="routes_import_not_route">Đây không phải lộ trình được chia sẻ từ Mika. Hãy dán toàn bộ nội dung được chia sẻ, hoặc chọn tệp được chia sẻ.</string>
-    <string name="routes_import_unsupported">Lộ trình này đến từ phiên bản Mika khác mà phiên bản này không đọc được. Hãy cập nhật Mika rồi thử lại.</string>
+    <string name="routes_import_not_route">Đây không phải mẫu cách làm được chia sẻ từ Vela. Bạn hãy dán đầy đủ đoạn văn bản được chia sẻ hoặc chọn đúng tệp nhé.</string>
+    <string name="routes_import_unsupported">Mẫu cách làm này được tạo từ phiên bản Vela mới hơn nên bản hiện tại chưa đọc được. Hãy cập nhật Vela rồi thử lại.</string>
     <string name="routes_import_invalid">Lộ trình này không đầy đủ hoặc đã bị sửa, nên không thể nhập:\n%1$s</string>
     <string name="routes_import_add">Thêm lộ trình này</string>
     <string name="routes_import_phrase">Dùng khi nào</string>
     <string name="routes_import_apps">Ứng dụng liên quan</string>
-    <string name="routes_import_privacy">Lộ trình chỉ ghi lại ở ứng dụng nào và chạm vào đâu. Sau khi thêm, Mika sẽ làm theo khi bạn yêu cầu cùng việc đó và vẫn kiểm tra màn hình ở từng bước.</string>
+    <string name="routes_import_privacy">Mẫu cách làm chỉ ghi lại mở ứng dụng nào và bấm vào nút nào. Sau khi thêm, Vela sẽ làm theo khi bạn nhờ việc tương tự và vẫn luôn kiểm tra màn hình ở từng bước.</string>
     <string name="routes_import_duplicate_title">Đã có lộ trình này</string>
     <string name="routes_import_duplicate_body">“%1$s” đã có trong lộ trình của bạn. Thay thế, hay lưu bản sao?</string>
     <string name="routes_import_overwrite">Thay thế</string>

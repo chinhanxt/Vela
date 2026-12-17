@@ -1,6 +1,7 @@
 package com.wangzan101.mika.voice.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -23,6 +24,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -102,8 +104,11 @@ import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.ui.theme.MikaRadius
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.voice.model.VoiceModelError
+import com.wangzan101.mika.settings.ConnectionWarmer
 import com.wangzan101.mika.voice.HoldToTalk
+import com.wangzan101.mika.voice.SpeechEndDetector
 import com.wangzan101.mika.voice.SpeechEngineSpec
+import com.wangzan101.mika.voice.SpeechEvent
 import com.wangzan101.mika.voice.model.VoiceModelEnvironment
 import com.wangzan101.mika.voice.ondevice.OnDeviceSttException
 import com.wangzan101.mika.voice.SpeechFailure
@@ -125,7 +130,7 @@ import com.wangzan101.mika.settings.ui.models.edit
  */
 
 /** 按住约这么久(毫秒)才开始听;不到就是点一下打字。 */
-private const val HOLD_MS = 300L
+private const val HOLD_MS = 240L
 
 /** 从手指按下算,不到这么久(毫秒)松开就当误触、没听清。 */
 private const val MIN_TOTAL_MS = 500L
@@ -298,7 +303,11 @@ internal object VoiceCopy {
  * 开会话、转事件、收尾都交给 [hold]。
  */
 @Stable
-internal class VoiceHold(private val voice: VoiceSource, private val scope: CoroutineScope) {
+internal class VoiceHold(
+    private val voice: VoiceSource,
+    private val scope: CoroutineScope,
+    private val context: Context? = null,
+) {
     // 「太短」按手指按下算不到半秒:开始听时已经按了 HOLD_MS,状态机只再数剩下的
     val hold = HoldToTalk(clock = SystemClock::elapsedRealtime, maxMs = MAX_MS, minMs = MIN_TOTAL_MS - HOLD_MS)
 
@@ -314,6 +323,11 @@ internal class VoiceHold(private val voice: VoiceSource, private val scope: Coro
     /** 长按开始以后手指还没离开。 */
     var holding by mutableStateOf(false)
         private set
+
+    /** 点一下免提听写进行中(说完自动发出,再点一下立刻发出)。 */
+    var tapListening by mutableStateOf(false)
+        private set
+
     var engine by mutableStateOf("")
         private set
     var sheet by mutableStateOf<VoiceSheet?>(null)
@@ -321,6 +335,7 @@ internal class VoiceHold(private val voice: VoiceSource, private val scope: Coro
 
     /** 有录音权限时返回 true;没有时去要(或弹说明)并返回 false,这一次不开始。由界面装上(要 Activity)。 */
     internal var ensureMic: () -> Boolean = { true }
+    internal var pendingHandsFreeOnGrant = false
     internal var haptic: () -> Unit = {}
     private var collector: Job? = null
 
@@ -333,26 +348,112 @@ internal class VoiceHold(private val voice: VoiceSource, private val scope: Coro
     internal var canSend = false
 
     /**
-     * 长按到时:先看能不能用、有没有权限,都行才开始听。
+     * 长按到时(> 300ms):预热网络套接字,再看能不能用、有没有权限,都行才开始按住说话。
      * 上一段松开后还在转(服务商卡住、或自带识别在收尾)也可以重新按:上一段不要了,由 [HoldToTalk.press] 取消。
      */
     fun begin() {
+        context?.let { ConnectionWarmer.warmAll(it) }
         if (holding) return
+        startSession(handsFree = false)
+    }
+
+    /**
+     * 点一下免提听写:第一次点开启免提录音并按 `SpeechEndDetector(0.065f, 0.040f, 1_050L, 7_000L)` 自动收尾发送;
+     * 正在免提听写时再点一下立刻收尾发送;长按 `> 300ms` 仍保持原有按住说话。
+     */
+    fun onMicTap() {
+        val cur = hold.state.value
+        if (tapListening && cur is HoldToTalk.State.Listening) {
+            finishTapListening()
+            return
+        }
+        if (holding || cur is HoldToTalk.State.Converting || cur is HoldToTalk.State.Done) return
+        context?.let { ConnectionWarmer.warmAll(it) }
+        startSession(handsFree = true)
+    }
+
+    private fun startSession(handsFree: Boolean) {
         toast = null
+        tapListening = false
         hold.reset()
         val spec = voice.spec()
         if (spec is SpeechEngineSpec.Unavailable) {
             sheet = VoiceSheet.Unavailable(spec.why)
             return
         }
-        if (!ensureMic()) return
+        if (!ensureMic()) {
+            pendingHandsFreeOnGrant = handsFree
+            return
+        }
+        pendingHandsFreeOnGrant = false
         haptic()
         val session = voice.start()
         engine = VoiceCopy.engine(spec)
         hold.press(session)
-        holding = true
+        if (handsFree) {
+            tapListening = true
+            holding = false
+        } else {
+            holding = true
+            tapListening = false
+        }
+        val endDetector = if (handsFree && spec !is SpeechEngineSpec.System) {
+            SpeechEndDetector(
+                speechLevel = TAP_SPEECH_LEVEL,
+                quietLevel = TAP_QUIET_LEVEL,
+                silenceMs = TAP_SILENCE_MS,
+                noSpeechMs = TAP_NO_SPEECH_MS,
+            )
+        } else {
+            null
+        }
+        var ambientNoiseFloor = -1f
         collector?.cancel()
-        collector = scope.launch { session.events.collect { hold.onEvent(it) } }
+        collector = scope.launch {
+            session.events.collect { event ->
+                hold.onEvent(event)
+                if (tapListening) {
+                    val nowState = hold.state.value
+                    if (nowState is HoldToTalk.State.Listening && nowState.ended) {
+                        finishTapListening()
+                    } else if (event is SpeechEvent.Level && endDetector != null) {
+                        val rawLevel = event.value.coerceIn(0f, 1f)
+                        if (ambientNoiseFloor < 0f) {
+                            ambientNoiseFloor = if (rawLevel < TAP_SPEECH_LEVEL) {
+                                rawLevel.coerceAtMost(MAX_ADAPTIVE_NOISE_FLOOR)
+                            } else {
+                                NOMINAL_NOISE_FLOOR
+                            }
+                        } else if (rawLevel < ambientNoiseFloor) {
+                            ambientNoiseFloor = ambientNoiseFloor * 0.85f + rawLevel * 0.15f
+                        } else if (rawLevel < TAP_SPEECH_LEVEL && rawLevel < ambientNoiseFloor + 0.025f) {
+                            ambientNoiseFloor = (ambientNoiseFloor * 0.96f + rawLevel * 0.04f)
+                                .coerceAtMost(MAX_ADAPTIVE_NOISE_FLOOR)
+                        }
+                        val excessNoise = (ambientNoiseFloor - NOMINAL_NOISE_FLOOR).coerceAtLeast(0f)
+                        val adjustedLevel = if (rawLevel >= TAP_SPEECH_LEVEL && rawLevel >= ambientNoiseFloor + 0.022f) {
+                            rawLevel
+                        } else {
+                            (rawLevel - excessNoise).coerceAtLeast(0f)
+                        }
+                        if (endDetector.onLevel(adjustedLevel, SystemClock.elapsedRealtime())) {
+                            finishTapListening()
+                        } else if (nowState !is HoldToTalk.State.Listening) {
+                            tapListening = false
+                        }
+                    } else if (nowState !is HoldToTalk.State.Listening) {
+                        tapListening = false
+                    }
+                }
+            }
+        }
+    }
+
+    internal fun finishTapListening() {
+        if (!tapListening) return
+        tapListening = false
+        hold.aim(cancel = false, send = canSend)
+        hold.release()
     }
 
     /** 手指移到了根布局里的 [finger],比按下处往上 [upPx]:算出落点告诉状态机。 */
@@ -372,9 +473,19 @@ internal class VoiceHold(private val voice: VoiceSource, private val scope: Coro
     /** 手势被打断、离开页面、转屏、App 到后台:这一段不要了。 */
     fun abort() {
         holding = false
+        tapListening = false
         hold.dispose()
         collector?.cancel()
         collector = null
+    }
+
+    internal companion object {
+        const val TAP_SPEECH_LEVEL = 0.065f
+        const val TAP_QUIET_LEVEL = 0.040f
+        const val TAP_SILENCE_MS = 720L
+        const val TAP_NO_SPEECH_MS = 7_000L
+        private const val NOMINAL_NOISE_FLOOR = 0.015f
+        private const val MAX_ADAPTIVE_NOISE_FLOOR = 0.050f
     }
 }
 
@@ -391,11 +502,25 @@ internal fun rememberVoiceHold(voice: VoiceSource?, onText: (String) -> Unit, on
         voice == null || (spec is SpeechEngineSpec.Unavailable && spec.why == SpeechEngineSpec.Why.Off)
     }
     val scope = rememberCoroutineScope()
-    val vh = remember(voice, off) { if (off || voice == null) null else VoiceHold(voice, scope) } ?: return null
     val context = LocalContext.current
+    val appContext = context.applicationContext ?: context
+    val vh = remember(voice, off) { if (off || voice == null) null else VoiceHold(voice, scope, appContext) } ?: return null
     val haptics = LocalHapticFeedback.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         MicDenial.InputBar.record(context, denied = !granted)
+        if (granted) {
+            if (vh.pendingHandsFreeOnGrant) {
+                vh.pendingHandsFreeOnGrant = false
+                vh.onMicTap()
+            }
+        } else {
+            vh.pendingHandsFreeOnGrant = false
+            if (MicDenial.InputBar.blocked(context)) {
+                vh.sheet = VoiceSheet.Permission
+            } else {
+                vh.toast = VoiceCopy.failure(SpeechFailure.NoPermission)
+            }
+        }
     }
     vh.haptic = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     vh.canSend = onSend != null
@@ -431,11 +556,18 @@ internal fun rememberVoiceHold(voice: VoiceSource?, onText: (String) -> Unit, on
             else -> Unit
         }
     }
-    // 按着时由界面推着走:计时、到 60 秒收尾(录音到点自己停,不收尾字就丢了)
+    // 按着或免提听写时由界面推着走:计时、到 60 秒收尾(录音到点自己停,不收尾字就丢了)
     val listening = state is HoldToTalk.State.Listening
     LaunchedEffect(listening) {
         while (listening) {
             delay(100)
+            if (vh.tapListening) {
+                val cur = vh.hold.state.value as? HoldToTalk.State.Listening
+                if (cur != null && !cur.unlimited && cur.elapsedMs + 100 >= MAX_MS) {
+                    vh.finishTapListening()
+                    continue
+                }
+            }
             vh.hold.tick()
         }
     }
@@ -527,16 +659,21 @@ internal fun Modifier.holdToTalk(vh: VoiceHold, onTap: () -> Unit): Modifier {
 @Composable
 internal fun VoiceBarCover(vh: VoiceHold, state: HoldToTalk.State, reduceMotion: Boolean, modifier: Modifier = Modifier) {
     val s = state as? HoldToTalk.State.Listening
-    if (!vh.holding || s == null) return
+    if ((!vh.holding && !vh.tapListening) || s == null) return
     val c = MikaTheme.colors
     val label = when {
+        vh.tapListening -> stringResource(R.string.voice_listening)
         s.cancelArmed -> stringResource(R.string.voice_release_cancel)
         s.sendArmed -> stringResource(R.string.voice_release_send)
         s.live -> stringResource(R.string.voice_release_fill)
         else -> stringResource(R.string.voice_release_convert)
     }
     Row(
-        modifier.clip(CircleShape).background(aimTone(s, c.accent)).testTag("voice-bar"),
+        modifier
+            .clip(CircleShape)
+            .background(aimTone(s, c.accent))
+            .then(if (vh.tapListening) Modifier.clickable(onClick = vh::onMicTap) else Modifier)
+            .testTag("voice-bar"),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -732,9 +869,9 @@ internal fun VoicePlaceholder(mode: ComposerMode, modifier: Modifier = Modifier)
 /** 按着说话时对话内容虚化变淡,注意力在卡片上;安卓 12 以下只变淡。 */
 @Composable
 internal fun Modifier.voiceDim(on: Boolean, reduceMotion: Boolean): Modifier {
-    val p by animateFloatAsState(if (on) 1f else 0f, if (reduceMotion) snap() else tween(250), label = "voice-dim")
-    if (p == 0f) return this
+    val pState = animateFloatAsState(if (on) 1f else 0f, if (reduceMotion) snap() else tween(250), label = "voice-dim")
     return graphicsLayer {
+        val p = pState.value
         alpha = 1f - 0.55f * p
         if (GlassBlurSupported) {
             val r = 1.5.dp.toPx() * p

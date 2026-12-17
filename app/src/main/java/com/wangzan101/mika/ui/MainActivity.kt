@@ -132,7 +132,6 @@ import com.wangzan101.mika.memory.ui.rememberMemoryViewModel
 import com.wangzan101.mika.memory.ui.Segment
 import com.wangzan101.mika.personal.ui.PersonalAgentScreen
 import com.wangzan101.mika.settings.ui.Fix
-import com.wangzan101.mika.settings.ui.LanguagePromptDialog
 import com.wangzan101.mika.settings.ui.PersonaScreen
 import com.wangzan101.mika.settings.ui.PhoneSetupScreen
 import com.wangzan101.mika.settings.ui.SettingsModelRoute
@@ -183,8 +182,9 @@ class MainActivity : ComponentActivity() {
         monitor.refresh()
     }
 
-    // 安卓 12 及以前套上 App 里选的语言;13 起系统自己套
+    // 首次冷启动在 attachBaseContext 即确保越南语默认生效，避免首帧闪英文
     override fun attachBaseContext(newBase: Context) {
+        AppLanguage.ensureDefaultVietnamese(newBase)
         super.attachBaseContext(AppLanguage.wrap(newBase))
     }
 
@@ -361,8 +361,10 @@ class MainActivity : ComponentActivity() {
         foreground = true
         monitor.refresh()
         recentsExclusion.reapply()
+        val app = application as MikaApp
         // 回到前台时按最新设置查一次自动归档(启动时也查过,这里照顾长期不退出的进程)
-        (application as MikaApp).autoArchiveNow()
+        app.autoArchiveNow()
+        com.wangzan101.mika.settings.ConnectionWarmer.warmAll(app)
     }
 
     override fun onStop() {
@@ -747,11 +749,8 @@ private fun MikaRoot(
             null -> nav.reset()
         }
     }
-    LaunchedEffect(Unit) {
-        if (onboarding == null && requestedConversation == null && nav.current != Route.Personal) {
-            Onboarding.start(onboardingInputs())?.let(::goOnboarding)
-        }
-    }
+    // 首次启动不强制拦截进入 WelcomeScreen / ModelSetupScreen，直接进入主界面使用本地语音、快捷卡与自动连接的模型；
+    // 用户仍可随时从设置页或温和提示中打开模型配置与手机操作引导。
     val phoneSetupNeed by phoneSetup.needed.collectAsState()
     // 页面有自己的返回处理时(设置页里的子页、侧栏)由它们先接;这里只管退回上一页
     BackHandler(enabled = nav.canGoBack) { nav.back() }
@@ -1122,22 +1121,6 @@ private fun MikaRoot(
         // 标准通话缺的是听和说的模型,去「通话方式」;实时通话缺凭据,去电话页的语音设置
         nav.push(if (gate == com.wangzan101.mika.voicecall.ui.VoiceCallGateStage.NeedListenSpeak) Route.CallMode else Route.Calls)
     })
-
-    var showLanguagePrompt by rememberSaveable { mutableStateOf(!AppLanguage.hasPrompted(context)) }
-    if (showLanguagePrompt && onboarding == null) {
-        LanguagePromptDialog(
-            initial = AppLanguage.current(context),
-            onConfirm = { lang ->
-                showLanguagePrompt = false
-                AppLanguage.markPrompted(context)
-                AppLanguage.set(context, lang)
-            },
-            onDismiss = {
-                showLanguagePrompt = false
-                AppLanguage.markPrompted(context)
-            },
-        )
-    }
 
     // 备份恢复好了:进程里还是导入前那份服务商、对话和项目,盘上已经是恢复回来的数据。
     // 盖在最上面、只留「关闭 Mika」:不点它就够不着任何页面,再写的东西也就不会落在刚恢复的文件上。

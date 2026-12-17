@@ -4,15 +4,16 @@ import androidx.compose.ui.graphics.Color
 import com.wangzan101.mika.settings.ThemeAccent
 import kotlin.math.pow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 强调色只换强调色那三项;每种颜色上的字不比默认蓝色难认,放在页面上也看得清。 */
+/** 强调色只换强调色组;默认余烬橙与全部七种颜色均满足 WCAG 2.x AA(floor >= 4.5,背景对比 >= 3.0)。 */
 class AccentPaletteTest {
-    @Test fun blueIsTheExistingPalette() {
-        assertSame(LightColors, palette(dark = false, accent = ThemeAccent.Blue))
-        assertSame(DarkColors, palette(dark = true, accent = ThemeAccent.Blue))
+    @Test fun emberIsTheDefaultPalette() {
+        assertSame(LightColors, palette(dark = false, accent = ThemeAccent.Ember))
+        assertSame(DarkColors, palette(dark = true, accent = ThemeAccent.Ember))
     }
 
     @Test fun otherAccentsOnlyReplaceAccentColors() {
@@ -28,6 +29,8 @@ class AccentPaletteTest {
                 assertEquals(color.copy(alpha = 1f), c.accentSoft.copy(alpha = 1f))
                 assertEquals(base.bg, c.bg)
                 assertEquals(base.surface, c.surface)
+                assertEquals(base.surfaceElevated, c.surfaceElevated)
+                assertEquals(base.activeSegment, c.activeSegment)
                 assertEquals(base.ink, c.ink)
                 assertEquals(base.ok, c.ok)
                 assertEquals(base.warn, c.warn)
@@ -38,14 +41,17 @@ class AccentPaletteTest {
         }
     }
 
-    @Test fun textOnEveryAccentIsAtLeastAsLegibleAsOnDefaultBlue() {
+    @Test fun textOnEveryAccentMeetsWcagAaAndDefaultEmberFloor() {
         for (dark in listOf(false, true)) {
-            val blue = palette(dark, ThemeAccent.Blue)
-            val floor = contrast(blue.accent, blue.onAccent)
+            val ember = palette(dark, ThemeAccent.Ember)
+            val floor = contrast(ember.accent, ember.onAccent)
+            assertTrue("Ember floor dark=$dark must meet WCAG AA 4.5: ${"%.2f".format(floor)}", floor >= 4.5)
             for (accent in ThemeAccent.entries) {
                 val c = palette(dark, accent)
                 val ratio = contrast(c.accent, c.onAccent)
                 assertTrue("$accent dark=$dark: ${"%.2f".format(ratio)} < ${"%.2f".format(floor)}", ratio >= floor - 0.01)
+                val inkOnSurface = contrast(c.accentInk, c.surface)
+                assertTrue("$accent accentInk on surface dark=$dark: ${"%.2f".format(inkOnSurface)} < 4.5", inkOnSurface >= 4.5)
             }
         }
     }
@@ -54,11 +60,22 @@ class AccentPaletteTest {
         for (dark in listOf(false, true)) {
             for (accent in ThemeAccent.entries) {
                 val c = palette(dark, accent)
-                // WCAG 对图形元素和大字的最低要求;链接、选中标记都是强调色画在页面背景上
                 val ratio = contrast(c.accent, c.bg)
                 assertTrue("$accent dark=$dark: ${"%.2f".format(ratio)}", ratio >= 3.0)
             }
         }
+    }
+
+    @Test fun plainListAndChatPreserveSmokedObsidianHierarchy() {
+        val plainDark = DarkColors.forPlainList()
+        assertNotEquals(Color.Black, plainDark.bg)
+        assertEquals(Color(0xFF111316), plainDark.bg)
+        assertEquals(Color(0xFF1A1D22), plainDark.surface)
+        assertEquals(Color(0xFF23272E), plainDark.surfaceElevated)
+
+        val chatDark = DarkColors.forChat()
+        assertEquals(Color(0xFF111316), chatDark.bg)
+        assertEquals(Color(0xFF1E2229), chatDark.answer)
     }
 
     private fun contrast(a: Color, b: Color): Double {

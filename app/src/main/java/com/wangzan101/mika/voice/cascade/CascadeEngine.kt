@@ -154,8 +154,8 @@ class CascadeEngine(private val context: Context, private val environment: Voice
                     ?: throw VoiceModelError.Protocol(VoiceErrorCategory.UNSUPPORTED, "Speech is not WAV audio")
                 CascadeVoiceSession.PcmAudioOut(Pcm16.toBytes(wav.samples), wav.sampleRate)
             },
-            // 电话里边合成边播(朗读服务支持流式 PCM、语速是默认时),第一块声音一到就开始说
-            speakStream = if (use == CallUse.Phone) streamSpeaker(speakRef, voice, speed) else null,
+            // 通话与 App 内语音对话均边合成边播(朗读服务支持流式 PCM 时),第一块声音一到就开始说
+            speakStream = streamSpeaker(speakRef, voice, speed),
             // 设置里的静音时长是给 App 里语音通话的;电话对方说完 0.7 秒就算一句,用户设得更短时照用户的
             silenceMs = (if (use == CallUse.Phone) minOf(s.silenceMs, PHONE_SILENCE_MS) else s.silenceMs)
                 .coerceIn(VoiceSelections.MIN_SILENCE_MS, VoiceSelections.MAX_SILENCE_MS),
@@ -172,16 +172,15 @@ class CascadeEngine(private val context: Context, private val environment: Voice
     }
 
     /**
-     * 能边合成边出声的朗读(服务回 PCM 分块,见 [StreamingTtsModel]);不支持流式、或语速不是默认时为 null,照旧整句合成。
+     * 能边合成边出声的朗读(服务回 PCM 分块,见 [StreamingTtsModel]);不支持流式时为 null,照旧整句合成。
      * 流式请求被拒时 [StreamingTtsModel.streamAudio] 自己退回整句合成,交一份完整音频。
      */
     private fun streamSpeaker(ref: VoiceModelRef, voice: String?, speed: Float?): ((String) -> Flow<CascadeVoiceSession.PcmAudioOut>)? {
-        if (speed != null) return null
         val tts = runCatching { environment.tts.createSpeaker(context, ref, TtsCapabilities(formats = setOf("wav", "mp3", "pcm"))) }
             .getOrNull() as? StreamingTtsModel ?: return null
         return { text ->
             flow {
-                tts.streamAudio(TtsRequest(text, voice = voice, format = "wav")).collect { part ->
+                tts.streamAudio(TtsRequest(text, voice = voice, speed = speed, format = "wav")).collect { part ->
                     when (part) {
                         is TtsAudioPart.Pcm -> emit(CascadeVoiceSession.PcmAudioOut(Pcm16.toBytes(Pcm16.downmix(Pcm16.toSamples(part.bytes), part.channels)), part.sampleRate))
                         is TtsAudioPart.Complete -> {

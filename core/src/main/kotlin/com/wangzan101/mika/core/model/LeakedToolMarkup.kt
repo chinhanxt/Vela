@@ -87,8 +87,14 @@ object LeakedToolMarkup {
         }
 
         // 2. <tool_call>{…}</tool_call>(里面是 JSON,可能是一个对象或一组)
-        rest = extractJsonBlocks(rest, TOOL_CALL_BLOCK, calls)
-        rest = extractJsonBlocks(rest, PIPE_TOOL_CALL_BLOCK, calls)
+        if (rest.contains("tool_call")) {
+            if (rest.contains("<tool_call>")) {
+                rest = extractJsonBlocks(rest, TOOL_CALL_BLOCK, calls)
+            }
+            if (rest.contains("\uFF5Ctool_call") || rest.contains("|tool_call")) {
+                rest = extractJsonBlocks(rest, PIPE_TOOL_CALL_BLOCK, calls)
+            }
+        }
 
         // 流式预览:末尾还没收全的半个标记(<｜｜DSML｜、<｜…)也别显示出来
         val lt = rest.lastIndexOf('<')
@@ -115,7 +121,7 @@ object LeakedToolMarkup {
                 // 思考内容里漏出来的标记只剥掉、不当成调用:调用只能从正文里认
                 val cleaned = stripMarkup(p.text)
                 if (cleaned != p.text) changed = true
-                if (cleaned.isNotEmpty()) out += Part.Thinking(cleaned)
+                if (cleaned.isNotEmpty()) out += Part.Thinking(cleaned, p.opaque)
                 continue
             }
             if (p !is Part.Text) {

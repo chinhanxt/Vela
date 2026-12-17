@@ -44,9 +44,11 @@ class PcmRecorder(
     private val lock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var record: AudioRecord? = null
+    private var effectsHandle: AutoCloseable? = null
     private var job: Job? = null
     private var pcm = ShortArray(0)
     private var size = 0
+    private var maxSamples = 0
 
     @SuppressLint("MissingPermission") // 权限由调用方在 start 之前检查
     override fun start(): Boolean {
@@ -55,21 +57,32 @@ class PcmRecorder(
             val minBuf = AudioRecord.getMinBufferSize(Wav.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (minBuf <= 0) return false
             val chunk = chunkSamples
-            val rec = try {
-                AudioRecord(
-                    inputSource, Wav.RATE,
-                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                    maxOf(minBuf, chunk * 2 * 4),
-                )
-            } catch (_: SecurityException) {
-                return false
-            } catch (_: IllegalArgumentException) {
-                return false
+            val bufBytes = maxOf(minBuf, chunk * 2 * 4)
+            val sources = if (inputSource == MediaRecorder.AudioSource.MIC) {
+                intArrayOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)
+            } else {
+                intArrayOf(inputSource, MediaRecorder.AudioSource.MIC)
             }
-            if (rec.state != AudioRecord.STATE_INITIALIZED) {
-                rec.release()
-                return false
+            var rec: AudioRecord? = null
+            for (src in sources) {
+                val candidate = try {
+                    AudioRecord(
+                        src, Wav.RATE,
+                        AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                        bufBytes,
+                    )
+                } catch (_: SecurityException) {
+                    return false
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+                if (candidate != null && candidate.state == AudioRecord.STATE_INITIALIZED) {
+                    rec = candidate
+                    break
+                }
+                candidate?.release()
             }
+            if (rec == null) return false
             try {
                 rec.startRecording()
             } catch (_: IllegalStateException) {
@@ -80,7 +93,10 @@ class PcmRecorder(
                 rec.release()
                 return false
             }
-            pcm = ShortArray(if (unbounded && streaming) 0 else Wav.RATE * maxMs / 1000)
+            effectsHandle = runCatching { VelaAudioDsp.attachRecorderEffects(rec.audioSessionId) }.getOrNull()
+            maxSamples = if (unbounded && streaming) 0 else (Wav.RATE.toLong() * maxMs / 1000L).toInt().coerceAtLeast(1)
+            val initialCapacity = if (unbounded && streaming) 0 else minOf(maxSamples, Wav.RATE * 8)
+            pcm = ShortArray(initialCapacity)
             size = 0
             _level.value = 0f
             record = rec
@@ -91,6 +107,8 @@ class PcmRecorder(
 
     private fun readLoop(rec: AudioRecord, chunk: Int) {
         val buf = ShortArray(chunk)
+        val levelBuf = ShortArray(chunk)
+        val highPass = BiquadHighPass80Hz(Wav.RATE)
         while (scope.isActive) {
             val n = rec.read(buf, 0, chunk)
             if (n <= 0) {
@@ -99,8 +117,13 @@ class PcmRecorder(
                 }
                 break // 读失败或已被停掉
             }
+            System.arraycopy(buf, 0, levelBuf, 0, n)
+            highPass.processInPlace(levelBuf, 0, n)
             var sum = 0.0
-            for (i in 0 until n) sum += buf[i].toDouble() * buf[i]
+            for (i in 0 until n) {
+                val s = levelBuf[i].toDouble()
+                sum += s * s
+            }
             val lvl = (sqrt(sum / n) / 8000.0).coerceIn(0.0, 1.0).toFloat()
             val full = synchronized(lock) {
                 if (record !== rec) return // 已被 stop/cancel
@@ -108,8 +131,13 @@ class PcmRecorder(
                 _level.value = lvl
                 // API 29 起;配置偶尔取不到时保留上次的值
                 rec.activeRecordingConfiguration?.let { _silenced.value = it.isClientSilenced }
-                val take = if (unbounded && streaming) n else minOf(n, pcm.size - size)
-                if (!(unbounded && streaming)) {
+                val streamOnly = unbounded && streaming
+                val take = if (streamOnly) n else minOf(n, maxSamples - size)
+                if (!streamOnly && take > 0) {
+                    if (size + take > pcm.size) {
+                        val grown = minOf(maxSamples, maxOf(pcm.size * 2, size + take))
+                        pcm = pcm.copyOf(grown)
+                    }
                     System.arraycopy(buf, 0, pcm, size, take)
                     size += take
                 }
@@ -117,7 +145,7 @@ class PcmRecorder(
                     audio.close(IOException("Audio stream buffer exceeded"))
                     return@synchronized true
                 }
-                !(unbounded && streaming) && size >= pcm.size
+                !streamOnly && size >= maxSamples
             }
             if (full) break
         }
@@ -143,13 +171,17 @@ class PcmRecorder(
         // 等读循环退出,保证之后取到的 PCM 不再变
         if (rec != null) runBlocking { j?.join() }
         if (streaming) audio.close()
-        return synchronized(lock) {
-            val out = pcm.copyOf(size)
+        val out = synchronized(lock) {
+            val trimmed = pcm.copyOf(size)
             pcm = ShortArray(0)
             size = 0
             _level.value = 0f
-            out
+            trimmed
         }
+        if (out.isNotEmpty()) {
+            VelaAudioDsp.enhanceRecordedSpeechInPlace(out, Wav.RATE)
+        }
+        return out
     }
 
     /** 放弃这次录音,丢掉已录内容;可重复调用。 */
@@ -167,6 +199,8 @@ class PcmRecorder(
     }
 
     private fun release(rec: AudioRecord) {
+        runCatching { effectsHandle?.close() }
+        effectsHandle = null
         try { rec.stop() } catch (_: IllegalStateException) {}
         rec.release()
     }

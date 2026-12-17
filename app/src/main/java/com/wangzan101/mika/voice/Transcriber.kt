@@ -40,7 +40,7 @@ class Transcriber(
      */
     suspend fun transcribe(
         p: Provider, key: String?, model: String, method: TranscribeMethod, wav: ByteArray, language: String?,
-        mime: String = "audio/wav", filename: String = "audio.wav",
+        mime: String = "audio/wav", filename: String = "audio.wav", prompt: String? = null,
     ): String {
         val base = p.baseUrl.trim().trimEnd('/')
         val gemini = p.kind == ProviderConfig.Kind.Gemini
@@ -49,10 +49,15 @@ class Transcriber(
             TranscribeMethod.AudioTranscriptions -> {
                 // 服务商已下线的模型换成替代(见 RetiredVoiceModels),兜住还没迁进语音目录的旧配置
                 val sent = RetiredVoiceModels.current(RetiredVoiceModels.hostOf(base), VoiceCapability.STT, model)
+                val resolvedPrompt = prompt?.takeIf { it.isNotBlank() }
+                    ?: VIETNAMESE_PROMPT_HINT.takeIf { language?.trim()?.startsWith("vi", ignoreCase = true) == true }
                 val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                     .addFormDataPart("file", filename, wav.toRequestBody(mime.toMediaType()))
                     .addFormDataPart("model", sent)
-                    .apply { if (!language.isNullOrBlank()) addFormDataPart(languageField(sent), language) }
+                    .apply {
+                        if (!language.isNullOrBlank()) addFormDataPart(languageField(sent), language)
+                        if (!resolvedPrompt.isNullOrBlank()) addFormDataPart("prompt", resolvedPrompt)
+                    }
                     .build()
                 builder("$base/audio/transcriptions", key, gemini).post(body).build()
             }
@@ -160,6 +165,9 @@ class Transcriber(
 
         /** 发给模型的指令:只要原话,不要解释(模型面向英文)。 */
         private const val INSTRUCTION = "Transcribe this recording word for word. Output only the transcript text."
+
+        internal const val VIETNAMESE_PROMPT_HINT =
+            "Vela, trợ lý giọng nói tiếng Việt. Mở Zalo, MoMo, VNeID, Shopee, Grab, Xanh SM, YouTube, Bản đồ, bật đèn pin, đặt báo thức, kiểm tra lừa đảo, gọi điện, đọc tin nhắn."
 
         /** 这家能不能做语音转文字:有 Key 的 OpenAI 兼容、Responses、Gemini 可以;Anthropic 和账号登录的不行。 */
         fun supports(p: Provider): Boolean = when (p.kind) {

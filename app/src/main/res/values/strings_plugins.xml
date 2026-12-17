@@ -4,7 +4,7 @@
     <string name="plugins_install">Install plugin</string>
     <string name="plugins_installing">Installing…</string>
     <string name="plugins_empty">No plugins yet</string>
-    <string name="plugins_empty_sub">Install a plugin zip to add skills Mika can read. A plugin with only skills is just text and cannot read your data. A plugin with script tools or a prompt rewrite runs its scripts as Mika, so it can read your conversations, memory and model keys and change Mika\'s data and settings. Only install plugins you trust.</string>
+    <string name="plugins_empty_sub">Install a plugin zip to add skills Vela can read. A plugin with only skills is just text and cannot read your data. A plugin with script tools or a prompt rewrite runs its scripts as Vela, so it can read your conversations, memory and model keys and change Vela\'s data and settings. Only install plugins you trust.</string>
     <string name="plugins_enabled">Enabled</string>
     <string name="plugins_skills">Skills</string>
     <string name="plugins_no_skills">No skills</string>
@@ -15,7 +15,7 @@
     <string name="plugins_uninstall_body">Remove this plugin and its skills? Conversations and memories are not affected.</string>
     <string name="plugins_install_failed">Installation failed: %1$s</string>
     <string name="plugins_unsupported_in_version">This version only supports plugins that contain skills.</string>
-    <string name="plugins_error_too_new">This plugin needs a newer version of Mika.</string>
+    <string name="plugins_error_too_new">This plugin needs a newer version of Vela.</string>
     <string name="plugins_error_unsafe">The package contains an unsafe path and was rejected.</string>
     <string name="plugins_error_too_large">The package is too large.</string>
     <string name="plugins_error_missing_manifest">The package has no manifest.json at its root.</string>
@@ -38,12 +38,12 @@
     <string name="env_vars_delete_title">Delete variable?</string>
     <string name="env_vars_delete_body">Remove “%1$s”? Plugin scripts and prompt hooks will no longer receive it.</string>
     <string name="env_vars_value_hidden">Hidden value</string>
-    <string name="env_vars_name_placeholder">e.g. MIKA_TRANSLATE_KEY</string>
+    <string name="env_vars_name_placeholder">e.g. VELA_TRANSLATE_KEY</string>
     <string name="env_vars_name_invalid">Name cannot contain “=” or line breaks.</string>
     <string name="env_vars_overwrite_hint">A variable with this name already exists and will be replaced.</string>
     <string name="plugins_disclosure_title">What this plugin can do</string>
     <string name="plugins_disclosure_prompt">Rewrites the system prompt</string>
-    <string name="plugins_disclosure_reads">Its scripts run as Mika: they can read your conversations, memory and model keys, and change Mika\'s data and settings. Only keep it if you trust it.</string>
+    <string name="plugins_disclosure_reads">Its scripts run as Vela: they can read your conversations, memory and model keys, and change Vela\'s data and settings. Only keep it if you trust it.</string>
     <string name="plugins_rules">Prompt rules</string>
     <string name="plugins_rules_view">View</string>
     <string name="plugins_rules_restore">Restore default</string>

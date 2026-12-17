@@ -8,7 +8,7 @@
     <string name="usage_title">Mức dùng token</string>
     <string name="usage_none">Chưa có</string>
     <string name="usage_empty_title">Không có mức dùng trong giai đoạn này</string>
-    <string name="usage_empty_body">Hãy nhờ Mika làm gì đó và số token đã dùng sẽ được ghi lại ở đây.</string>
+    <string name="usage_empty_body">Hãy nhờ Vela làm thử một việc, lượng token đã dùng sẽ được thống kê tại đây.</string>
     <string name="usage_note">Số liệu do nhà cung cấp của bạn báo cáo và chỉ lưu trên điện thoại này.</string>
     <string name="usage_total">Tổng</string>
     <string name="usage_trend">Xu hướng</string>
@@ -53,7 +53,7 @@
     <string name="chat_request_context">Yêu cầu gần nhất tới mô hình chính</string>
     <string name="chat_no_context">Chưa ghi lại phân tích ngữ cảnh nào.</string>
     <string name="chat_request_size">%1$s · Bước %2$d · Ước tính %3$s / %4$s token</string>
-    <string name="chat_context_instructions">Prompt hệ thống và định nghĩa công cụ</string>
+    <string name="chat_context_instructions">Lời dặn hệ thống và danh sách công cụ</string>
     <string name="chat_context_dialogue">Lịch sử cuộc trò chuyện</string>
     <string name="chat_context_references">Bộ nhớ, kiến thức và kỹ năng</string>
     <string name="chat_context_tools">Lượt gọi công cụ, kết quả và hình ảnh</string>

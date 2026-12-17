@@ -365,4 +365,38 @@ class VoiceInputUnifiedTest {
         assertEquals(listOf("sense" to "zh-CN"), f.onDevice.started)
         assertTrue(f.cloud.started.isEmpty())
     }
+
+    @Test fun `unreachable vn-voice without offline pack pre-flight falls back to system STT with vi-VN`() {
+        val system = RecordingAdapter(SttProtocol.AndroidSystem)
+        val cloud = RecordingAdapter(SttProtocol.AudioTranscriptions)
+        val registry = VoiceAdapterRegistry(sttAdapters = listOf(system, cloud))
+        val catalog = VoiceCatalogStore(MemoryVoiceCatalogBackend(), migrated = true)
+        val owned = FakeVoiceOwnedAccountSource()
+        catalog.upsertService(VoiceService(VN_VOICE_SERVICE, "VN", VoiceAccount.VoiceOwned(VN_VOICE_SERVICE)))
+        catalog.upsertModel(
+            VoiceModel(
+                VN_VOICE_SERVICE,
+                "phowhisper-medium",
+                "PhoWhisper",
+                stt = SttBinding(SttProtocol.AudioTranscriptions, endpoint = "http://192.0.2.1:8811/v1", language = "vi"),
+            ),
+        )
+        val env = voiceTestEnvironment(catalog, FakeVoiceProviderAccountSource(), owned, registry)
+        env.stt.select(VoiceModelRef(VN_VOICE_SERVICE, "phowhisper-medium", VoiceCapability.STT))
+
+        val unreachableVoice = VoiceInput(
+            context = context,
+            settings = SpeechSettings(MemoryPrefs()),
+            providers = legacyStore(),
+            voiceModels = env,
+            systemCapability = { SystemCapability(available = true, onDevice = false) },
+            systemCompatibility = { false },
+            autoPack = { null },
+            appSpeechTag = { "en-US" },
+            vnHostReachable = { false },
+        )
+        unreachableVoice.start(null)
+        assertEquals(listOf("system-stt" to "vi-VN"), system.started)
+        assertTrue(cloud.started.isEmpty())
+    }
 }
