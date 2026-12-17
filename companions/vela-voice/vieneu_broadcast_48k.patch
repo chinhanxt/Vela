@@ -1,0 +1,92 @@
+diff --git a/apps/openai_speech.py b/apps/openai_speech.py
+index dd1a679..64bf03c 100644
+--- a/apps/openai_speech.py
++++ b/apps/openai_speech.py
+@@ -62,6 +62,7 @@ import logging
+ import os
+ import re
+ import struct
++import sys
+ import threading
+ import time
+ import uuid
+@@ -79,6 +80,12 @@ from pydantic import BaseModel, Field
+ 
+ from vieneu import Vieneu
+ 
++_VOICE_STACK_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
++if _VOICE_STACK_DIR not in sys.path:
++    sys.path.insert(0, _VOICE_STACK_DIR)
++
++from audio_dsp_pipeline import StreamingVoiceMaster48k, normalize_vi_tts_text
++
+ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+ log = logging.getLogger("vieneu.api")
+ 
+@@ -329,21 +336,34 @@ def _speech_chunks(eng: Engine, req: SpeechRequest, rid: str, slot: _Slot) -> It
+     first = None
+     emitted = 0
+     rs = _Resampler(req.sample_rate)
++    master = StreamingVoiceMaster48k()
++    clean_input = normalize_vi_tts_text(req.input) or req.input
+     audio = eng.tts.infer_stream(
+-        req.input, voice=req.voice or None, apply_watermark=eng.watermark,
++        clean_input, voice=req.voice or None, apply_watermark=eng.watermark,
+         temperature=req.temperature, top_k=req.top_k, top_p=req.top_p,
+         repetition_penalty=req.repetition_penalty, max_chars=req.max_chars,
+     )
+     try:
+         for chunk in audio:
+-            if chunk is None or len(chunk) == 0:
++            if chunk is None:
++                continue
++            c1d = np.asarray(chunk, dtype=np.float32).reshape(-1)
++            if c1d.size == 0:
+                 continue
+             if first is None:
+                 first = time.perf_counter() - t0
+-            emitted += len(chunk)
++            emitted += c1d.size
++            chunk = master.process_chunk(c1d)
++            if len(chunk) == 0:
++                continue
+             out = rs(chunk)
+             if len(out):
+                 yield out
++        decay = master.flush_tail()
++        if decay.size:
++            out_d = rs(decay)
++            if len(out_d):
++                yield out_d
+         tail = rs(np.zeros(0, np.float32), last=True)
+         if len(tail):
+             yield tail
+@@ -402,7 +422,8 @@ def speech(req: SpeechRequest):
+     eng.acquire()   # 429 if the server is full; released when the stream ends
+     slot = _Slot(eng)
+     chunks = _speech_chunks(eng, req, rid, slot)
+-    headers = {"X-Request-Id": rid, "X-Sample-Rate": str(req.sample_rate), "Cache-Control": "no-store"}
++    headers = {"X-Request-Id": rid, "X-Sample-Rate": str(req.sample_rate), "Cache-Control": "no-store",
++               "X-Audio-Sample-Rate": str(req.sample_rate), "X-Audio-Channels": "1"}
+     ignored = [k for k in ("speed", "instructions") if getattr(req, k) is not None]
+     if ignored:
+         headers["X-VieNeu-Ignored"] = ",".join(ignored)
+@@ -475,11 +496,17 @@ def add_voice(name: str = Form(...), file: UploadFile = File(...), denoise: bool
+     return {"id": name, "name": name, "description": description}
+ 
+ 
++@app.api_route("/v1", methods=["GET", "HEAD"])
++def v1_root():
++    return {"status": "ok"}
++
++
+ @app.get("/health")
+ def health():
+     eng = engine()
+     body = {"status": "ok", "backend": eng.backend, "max_streams": eng.max_streams,
+-            "active": eng.active, "waiting": eng.waiting, "sample_rate": SAMPLE_RATE}
++            "active": eng.active, "waiting": eng.waiting, "sample_rate": SAMPLE_RATE,
++            "mastering": "pedalboard_broadcast_48k_lufs16"}
+     err = eng.stream_error()
+     if err is not None:
+         # 503 so a container healthcheck restarts us: the scheduler does not recover.
