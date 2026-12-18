@@ -228,6 +228,8 @@
     <string name="voice_streaming">Reproducción en streaming</string>
     <string name="voice_streaming_note">Requiere un proveedor compatible y una velocidad de 1×.</string>
     <string name="voice_auto_read">Leer en voz alta todas las respuestas</string>
+    <string name="voice_brief">Hablar menos</string>
+    <string name="voice_brief_note">Actúa en silencio; habla para preguntas, problemas y resultados breves</string>
     <string name="voice_speak_tool">Permitir que Mika hable por su cuenta</string>
     <string name="voice_max_chars">Lectura más larga (caracteres)</string>
     <string name="voice_test">Decir una frase de prueba</string>

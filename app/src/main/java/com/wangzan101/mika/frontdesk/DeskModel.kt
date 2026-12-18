@@ -3,10 +3,12 @@ package com.wangzan101.mika.frontdesk
 import android.content.Context
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.agent.RetryingChatModel
+import com.wangzan101.mika.core.net.LocalHosts
 import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.model.ModelSession
 import com.wangzan101.mika.settings.ModelChoice
 import com.wangzan101.mika.settings.ProviderStore
+import com.wangzan101.mika.settings.configFor
 import com.wangzan101.mika.settings.effectiveRoles
 import com.wangzan101.mika.settings.fallbackChain
 import com.wangzan101.mika.settings.primaryModelFor
@@ -14,6 +16,7 @@ import com.wangzan101.mika.settings.modelForRoleConfig
 import com.wangzan101.mika.voice.model.ThinkModel
 import com.wangzan101.mika.voice.model.VoiceModelEnvironment
 import com.wangzan101.mika.voice.model.VoiceSelections
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * 前台(聊天和通话)用的思考模型:按「通话方式」里选的自定/轻/主模型及其备援链构建。
@@ -95,3 +98,23 @@ internal fun resolveDeskModelList(
         }
     }
 }
+
+/**
+ * The desk's main model runs on a server of one's own (Ollama, LM Studio, a machine at home or behind one's tunnel):
+ * reading a prompt costs nothing there, so warming its cache ahead of a turn is worth it. On a paid service it would
+ * bill the whole prompt once more, so it is not done.
+ */
+fun deskServerIsOwn(context: Context): Boolean {
+    val store = ProviderStore.get(context)
+    val provider = store.configFor(ModelRole.Main)?.providerId?.let(store::provider) ?: return false
+    return ownServer(provider.name, provider.baseUrl)
+}
+
+internal fun ownServer(name: String, baseUrl: String): Boolean {
+    if (name in OWN_SERVERS) return true
+    val host = baseUrl.trim().toHttpUrlOrNull()?.host ?: return false
+    return LocalHosts.isLocal(host) || LocalHosts.isPrivateOrMesh(host)
+}
+
+/** The presets for servers people run themselves. */
+private val OWN_SERVERS by lazy { com.wangzan101.mika.settings.ProviderPresets.all.filter { it.selfHosted }.map { it.label }.toSet() }

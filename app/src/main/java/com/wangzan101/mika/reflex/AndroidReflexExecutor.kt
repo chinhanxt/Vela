@@ -1,11 +1,13 @@
 package com.wangzan101.mika.reflex
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityService
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Path
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -15,22 +17,31 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.provider.Telephony
+import android.view.KeyEvent
 import com.wangzan101.mika.MikaApp
+import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
 import com.wangzan101.mika.core.device.shell.PermissionCommands
 import com.wangzan101.mika.core.reflex.ReflexIntent
 import com.wangzan101.mika.core.reflex.ReflexIntent.BrightnessAction
 import com.wangzan101.mika.core.reflex.ReflexIntent.ControlCommand
+import com.wangzan101.mika.core.reflex.ReflexIntent.NavAction
 import com.wangzan101.mika.core.reflex.ReflexIntent.SettingTarget
 import com.wangzan101.mika.core.reflex.ReflexIntent.ToggleOp
 import com.wangzan101.mika.core.reflex.ReflexIntent.VolumeAction
 import com.wangzan101.mika.core.reflex.ReflexOutcome
 import com.wangzan101.mika.core.reflex.ReflexPort
+import com.wangzan101.mika.core.reflex.ScamSource
+import com.wangzan101.mika.velahub.LocalVnScamDetector
+import com.wangzan101.mika.velahub.RiskLevel
+import com.wangzan101.mika.velahub.callscam.VelaCallScamGuardian
 import com.wangzan101.mika.core.reflex.VietnameseNormalizer
 import com.wangzan101.mika.task.TaskService
+import com.wangzan101.mika.voice.VoicePlayback
 import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -47,8 +58,20 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
     @Volatile private var torchActive: Boolean = false
     @Volatile private var torchCallbackRegistered: Boolean = false
     @Volatile private var savedPreMuteVolume: Int = -1
+    /** When a reflex last paused someone else's music ([SystemClock.elapsedRealtime]); a bare "tiếp tục" resumes it. */
+    @Volatile private var mediaPausedAt: Long = 0L
 
-    override suspend fun execute(intent: ReflexIntent): ReflexOutcome = when (intent) {
+    private val everyday by lazy { EverydayActions(app, ::findContactPhone) }
+
+    private val starter = ActivityStarter { spec -> runCatching { app.startActivity(spec.toIntent()); true }.getOrDefault(false) }
+
+    override suspend fun execute(intent: ReflexIntent): ReflexOutcome = execute(intent, voiceWasSpeaking = false)
+
+    /**
+     * [voiceWasSpeaking]: the phone's own voice was reading a reply when this came in (the caller has already cut it), so a
+     * bare "dừng" was meant for Vela, not for the music.
+     */
+    suspend fun execute(intent: ReflexIntent, voiceWasSpeaking: Boolean): ReflexOutcome = when (intent) {
         ReflexIntent.QueryTime -> handleTime()
         ReflexIntent.QueryDate -> handleDate()
         ReflexIntent.QueryBattery -> handleBattery()
@@ -64,11 +87,48 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
         is ReflexIntent.QuickCall -> handleQuickCall(intent)
         ReflexIntent.ReadUnreadSms -> handleReadUnreadSms()
         ReflexIntent.ReadNotifications -> handleReadNotifications()
-        is ReflexIntent.TaskControl -> handleTaskControl(intent)
+        is ReflexIntent.TaskControl -> handleTaskControl(intent, voiceWasSpeaking)
+        is ReflexIntent.YouTubeSearch -> launchFirst(DeepLinkPlans.youTube(intent.query, youtubePackages()), starter)
+        is ReflexIntent.PlayMusic -> launchFirst(DeepLinkPlans.music(intent.query, youtubePackages()), starter)
+        is ReflexIntent.MapsQuery -> launchFirst(
+            DeepLinkPlans.maps(
+                intent.place,
+                intent.directions,
+                VietnameseAppCatalog.packagesFor("ban do").firstOrNull() ?: DeepLinkPlans.MAPS_PACKAGE,
+            ),
+            starter,
+        )
+        is ReflexIntent.WebSearch -> launchFirst(DeepLinkPlans.webSearch(intent.query), starter)
+        is ReflexIntent.ZaloChat -> handleZalo(intent)
+        is ReflexIntent.MediaControl -> pressMedia(intent.action)
+        is ReflexIntent.CheckScam -> checkScam(intent.source)
+        is ReflexIntent.ScamGuard -> scamGuard(intent.on)
+        is ReflexIntent.LookHelp, is ReflexIntent.Emergency,
+        is ReflexIntent.Weather, ReflexIntent.ReadNews, is ReflexIntent.OpenCamera, is ReflexIntent.ComposeSms,
+        is ReflexIntent.ZaloRead, is ReflexIntent.ZaloSend, ReflexIntent.SendDraft -> everyday.run(intent)
+        is ReflexIntent.Navigate -> navigate(intent.action, screenNavigator())
         is ReflexIntent.DirectAnswer -> ReflexOutcome.Handled(
             spokenReply = sanitizeReply(intent.answerVi),
             actionTag = intent.category,
         )
+    }
+
+    /** The accessibility service as a [ScreenNavigator] on the main display; null while accessibility is off. */
+    private fun screenNavigator(): ScreenNavigator? {
+        val service = ScreenAccessibility.instance.value ?: return null
+        val metrics = service.resources.displayMetrics
+        return object : ScreenNavigator {
+            override val width: Int = metrics.widthPixels
+            override val height: Int = metrics.heightPixels
+            override fun globalAction(action: Int): Boolean = service.performGlobalAction(action)
+            override suspend fun swipe(swipe: Swipe, durationMs: Long): Boolean {
+                val path = Path().apply {
+                    moveTo(swipe.x, swipe.fromY)
+                    lineTo(swipe.x, swipe.toY)
+                }
+                return service.gesture(displayId = 0, path = path, durationMs = durationMs)
+            }
+        }
     }
 
     private fun handleTime(): ReflexOutcome.Handled {
@@ -505,7 +565,7 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
         true
     }.getOrDefault(false)
 
-    private fun findContactPhone(rawQuery: String): Pair<String, String>? {
+    internal fun findContactPhone(rawQuery: String): Pair<String, String>? {
         if (app.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             return null
         }
@@ -625,9 +685,121 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
         return ReflexOutcome.Handled(spokenReply = sanitizeReply(reply), actionTag = "read_notifications")
     }
 
-    private fun handleTaskControl(intent: ReflexIntent.TaskControl): ReflexOutcome.Handled {
+    /** The offline scam check on the newest message, notification or copied text; the verdict is always spoken. */
+    private suspend fun checkScam(source: ScamSource): ReflexOutcome.Handled {
+        val text = when (source) {
+            ScamSource.LastMessage -> withContext(Dispatchers.IO) { newestSms() }
+            ScamSource.LastNotification -> newestNotification()
+            ScamSource.Clipboard -> withContext(Dispatchers.Main) { copiedText() }
+        }
+        if (text == null) {
+            val why = when (source) {
+                ScamSource.LastMessage -> if (app.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED)
+                    "Vela chưa được phép đọc tin nhắn, nên chưa kiểm tra được. Bạn có thể dán tin nhắn vào mục Kiểm tra lừa đảo trong Cài đặt."
+                else "Không thấy tin nhắn nào để kiểm tra."
+                ScamSource.LastNotification -> "Không thấy thông báo nào để kiểm tra."
+                ScamSource.Clipboard -> "Không thấy nội dung nào vừa sao chép. Bạn hãy sao chép tin nhắn hoặc đường link rồi hỏi lại."
+            }
+            return ReflexOutcome.Handled(spokenReply = why, actionTag = "scam_check_nothing")
+        }
+        val verdict = LocalVnScamDetector.analyze(text)
+        val spoken = when (verdict.level) {
+            RiskLevel.DANGER -> "Cảnh báo: ${verdict.spokenSummary}"
+            RiskLevel.CAUTION -> "Cần cẩn thận: ${verdict.spokenSummary}"
+            RiskLevel.SAFE -> verdict.spokenSummary
+        }
+        val shown = listOf(verdict.headline, verdict.reasons.joinToString("\n") { "• $it" }, verdict.advice).filter { it.isNotBlank() }.joinToString("\n")
+        return ReflexOutcome.Handled(spokenReply = sanitizeReply(spoken), displayReply = shown, actionTag = "scam_check_${verdict.level.name.lowercase()}")
+    }
+
+    private fun scamGuard(on: Boolean?): ReflexOutcome.Handled {
+        val guard = VelaCallScamGuardian.get(app)
+        if (on != null) guard.setShieldEnabled(on)
+        val enabled = on ?: guard.state.value.shieldEnabled
+        val reply = when {
+            on == true -> "Đã bật chống lừa đảo khi gọi. Vela sẽ nghe cùng và cảnh báo nếu thấy dấu hiệu lừa đảo."
+            on == false -> "Đã tắt chống lừa đảo khi gọi."
+            enabled -> "Chống lừa đảo khi gọi đang bật."
+            else -> "Chống lừa đảo khi gọi đang tắt. Bạn có thể nói: bật chống lừa đảo."
+        }
+        return ReflexOutcome.Handled(spokenReply = reply, actionTag = "scam_guard")
+    }
+
+    private fun newestSms(): String? {
+        if (app.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return null
+        return runCatching {
+            app.contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI, arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY), null, null,
+                "${Telephony.Sms.DATE} DESC")?.use { c -> if (c.moveToFirst()) listOfNotNull(c.getString(0), c.getString(1)).joinToString("\n") else null }
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun newestNotification(): String? {
+        val active = runCatching { if (app.proactiveCreated) app.proactive.activeNotifications() else null }.getOrNull() ?: return null
+        return active.asSequence()
+            .filter { !it.isOngoing && it.packageName != app.packageName }
+            .sortedByDescending { it.postTime }
+            .mapNotNull { sbn ->
+                val e = sbn.notification.extras
+                listOfNotNull(e.getCharSequence(Notification.EXTRA_TITLE), e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))
+                    .joinToString("\n").takeIf { it.isNotBlank() }
+            }.firstOrNull()
+    }
+
+    private fun copiedText(): String? = runCatching {
+        app.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(app)?.toString()
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    private fun youtubePackages(): List<String> =
+        VietnameseAppCatalog.packagesFor("youtube").ifEmpty { listOf(DeepLinkPlans.YOUTUBE_PACKAGE) }
+
+    /** The Zalo chat with a contact or number; no number resolves -> the agent. Never dials anything itself. */
+    private suspend fun handleZalo(intent: ReflexIntent.ZaloChat): ReflexOutcome {
+        // Zalo driven on screen (finds the person by contact, chat list or search; presses call / video call)
+        everyday.run(intent).let { if (it !is ReflexOutcome.PassToSystem2) return it }
+        val (name, phone) = DeepLinkPlans.zaloPhone(intent.target)?.let { intent.target to it }
+            ?: withContext(Dispatchers.IO) { findContactPhone(intent.target) }
+                ?.let { (name, number) -> DeepLinkPlans.zaloPhone(number)?.let { name to it } }
+            ?: return ReflexOutcome.PassToSystem2
+        val packages = VietnameseAppCatalog.packagesFor("zalo").ifEmpty { listOf(DeepLinkPlans.ZALO_PACKAGE) }
+        return launchFirst(DeepLinkPlans.zalo(phone, name, intent.call, packages), starter)
+    }
+
+    private fun mediaKeys(): MediaKeys? {
+        val audio = app.getSystemService(AudioManager::class.java) ?: return null
+        return object : MediaKeys {
+            override val musicActive: Boolean get() = runCatching { audio.isMusicActive }.getOrDefault(false)
+            override fun press(keyCode: Int): Boolean = runCatching {
+                val now = SystemClock.uptimeMillis()
+                audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+                audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    private fun pressMedia(action: ReflexIntent.MediaAction, keys: MediaKeys? = mediaKeys()): ReflexOutcome {
+        val outcome = mediaControl(action, keys)
+        if (outcome is ReflexOutcome.Handled) {
+            mediaPausedAt = if (action == ReflexIntent.MediaAction.PAUSE) SystemClock.elapsedRealtime() else 0L
+        }
+        return outcome
+    }
+
+    private fun handleTaskControl(intent: ReflexIntent.TaskControl, voiceWasSpeaking: Boolean): ReflexOutcome {
         return when (intent.command) {
             ControlCommand.STOP, ControlCommand.CANCEL -> {
+                val velaSpeaking = voiceWasSpeaking ||
+                    runCatching { app.voicePlayer.state.value.let { it is VoicePlayback.Playing || it is VoicePlayback.Loading } }
+                        .getOrDefault(true)
+                val runsNow = app.taskState.runs.value
+                if (intent.command == ControlCommand.STOP) {
+                    val keys = mediaKeys()
+                    if (keys != null && bareStopPausesMedia(runsNow.size, velaSpeaking, keys.musicActive)) {
+                        val paused = pressMedia(ReflexIntent.MediaAction.PAUSE, keys)
+                        if (paused is ReflexOutcome.Handled) return paused
+                    }
+                }
                 runCatching { app.voicePlayer.stop() }
                 val activeRuns = app.taskState.runs.value
                 activeRuns.forEach { run -> runCatching { TaskService.cancel(app, run.key) } }
@@ -642,6 +814,10 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
             }
             ControlCommand.RESUME -> {
                 val activeRuns = app.taskState.runs.value
+                if (bareResumePlaysMedia(activeRuns.size, mediaPausedAt, SystemClock.elapsedRealtime())) {
+                    val played = pressMedia(ReflexIntent.MediaAction.PLAY)
+                    if (played is ReflexOutcome.Handled) return played
+                }
                 activeRuns.forEach { run -> runCatching { TaskService.resume(app, run.key) } }
                 runCatching { TaskService.resume(app) }
                 val reply = if (activeRuns.isNotEmpty()) {
@@ -707,4 +883,63 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
             return if (clean.length <= maxChars) clean else clean.take(maxChars).trimEnd() + "..."
         }
     }
+}
+
+internal fun LaunchSpec.toIntent(): Intent = Intent(action).also { intent ->
+    data?.let { intent.data = Uri.parse(it) }
+    packageName?.let { intent.setPackage(it) }
+    categories.forEach { intent.addCategory(it) }
+    extras.forEach { (key, value) -> intent.putExtra(key, value) }
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+}
+
+/** One straight vertical swipe in screen pixels. */
+internal data class Swipe(val x: Float, val fromY: Float, val toY: Float)
+
+/** What a [ReflexIntent.Navigate] needs from the accessibility service (an interface so the decision is testable on the JVM). */
+internal interface ScreenNavigator {
+    val width: Int
+    val height: Int
+    fun globalAction(action: Int): Boolean
+    suspend fun swipe(swipe: Swipe, durationMs: Long): Boolean
+}
+
+internal const val SCROLL_SWIPE_FRACTION = 0.55f
+internal const val SCROLL_SWIPE_MS = 250L
+
+/**
+ * Swipe for one scroll step: vertical, through the middle of the screen, over [SCROLL_SWIPE_FRACTION] of its height.
+ * [down] means "show what is below", so the finger moves up.
+ */
+internal fun scrollPath(width: Int, height: Int, down: Boolean): Swipe {
+    val x = width / 2f
+    val mid = height / 2f
+    val half = height * SCROLL_SWIPE_FRACTION / 2f
+    val low = (mid + half).coerceIn(0f, height.toFloat())
+    val high = (mid - half).coerceIn(0f, height.toFloat())
+    return if (down) Swipe(x, fromY = low, toY = high) else Swipe(x, fromY = high, toY = low)
+}
+
+/**
+ * Do a navigation reflex right away. Nothing is spoken (like Skydive: it just acts); the chat shows a short note.
+ * No accessibility, or the system refuses the action -> [ReflexOutcome.PassToSystem2].
+ */
+internal suspend fun navigate(action: NavAction, navigator: ScreenNavigator?): ReflexOutcome {
+    if (navigator == null) return ReflexOutcome.PassToSystem2
+    val done = when (action) {
+        NavAction.BACK -> navigator.globalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        NavAction.HOME -> navigator.globalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        NavAction.RECENTS -> navigator.globalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
+        NavAction.SCROLL_DOWN -> navigator.swipe(scrollPath(navigator.width, navigator.height, down = true), SCROLL_SWIPE_MS)
+        NavAction.SCROLL_UP -> navigator.swipe(scrollPath(navigator.width, navigator.height, down = false), SCROLL_SWIPE_MS)
+    }
+    if (!done) return ReflexOutcome.PassToSystem2
+    val (note, tag) = when (action) {
+        NavAction.BACK -> "Đã quay lại." to "nav_back"
+        NavAction.HOME -> "Đã về màn hình chính." to "nav_home"
+        NavAction.RECENTS -> "Đã mở ứng dụng gần đây." to "nav_recents"
+        NavAction.SCROLL_DOWN -> "Đã cuộn xuống." to "nav_scroll_down"
+        NavAction.SCROLL_UP -> "Đã cuộn lên." to "nav_scroll_up"
+    }
+    return ReflexOutcome.Handled(spokenReply = "", displayReply = note, actionTag = tag)
 }

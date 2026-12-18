@@ -66,4 +66,15 @@
     <string name="capsule_voice_service_need_mic">Распознавание речи пока не может записывать · нажмите</string>
     <string name="capsule_voice_open">Открыть Mika</string>
     <string name="voice_tts_shut_down">Поставщик отключил %1$s. Озвучивание теперь использует системный голос; при желании выберите другую модель ниже.</string>
+    <string name="vela_listening">Слушаю</string>
+    <string name="vela_ear_title">Vela слушает</string>
+    <string name="vela_ear_text">Скажите «Vela» и что вам нужно — даже в других приложениях. Нажмите «Выключить», чтобы перестать слушать.</string>
+    <string name="vela_ear_off">Выключить</string>
+    <string name="vela_bubble_open">Открыть Vela</string>
+    <string name="vela_bubble_tap_talk">Нажмите, чтобы говорить</string>
+    <string name="vela_bubble_off">Перестать слушать</string>
+    <string name="vela_bubble_ready">Скажите «Vela», чтобы говорить</string>
+    <string name="vela_bubble_thinking">Думаю</string>
+    <string name="vela_bubble_speaking">Говорю</string>
+    <string name="vela_bubble_drop_off">Отпустите здесь, чтобы перестать слушать</string>
 </resources>

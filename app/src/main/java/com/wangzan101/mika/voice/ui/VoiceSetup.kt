@@ -144,7 +144,8 @@ internal fun voiceSourceLabel(source: VoiceSource): String = when (source) {
     VoiceSource.Device -> stringResource(R.string.voice_source_device)
     VoiceSource.OnDevice -> stringResource(R.string.voice_engine_on_device)
     is VoiceSource.ChatAccount -> stringResource(R.string.voice_source_account, source.name)
-    is VoiceSource.Service -> stringResource(R.string.voice_source_service, source.name)
+    // 自己连的语音服务直接写它的名字,不再套一句「语音服务 …」
+    is VoiceSource.Service -> source.name
 }
 
 @Composable
@@ -198,15 +199,8 @@ internal fun VoiceOptionList(
                 modifier = Modifier.testTag("voice-choice-${choice.ref.serviceId}-${choice.ref.modelId}"),
                 below = {
                     Column {
-                        val note = badge(choice)
-                        if (choice.traits.isNotEmpty() || note != null) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                note?.let { StatusPill(it, PillTone.Warn, Modifier.testTag("voice-badge-${choice.ref.serviceId}-${choice.ref.modelId}")) }
-                                choice.traits.forEach { trait ->
-                                    CapabilityTag(voiceTraitLabel(trait), if (trait == VoiceTrait.Live || trait == VoiceTrait.StreamingRead || trait == VoiceTrait.Interruptible) TagTone.Accent else TagTone.Neutral)
-                                }
-                            }
-                        }
+                        // 只留要人动手的提醒(比如「需要下载」);能力小标签太多字,不再列
+                        badge(choice)?.let { StatusPill(it, PillTone.Warn, Modifier.padding(top = 4.dp).testTag("voice-badge-${choice.ref.serviceId}-${choice.ref.modelId}")) }
                         when (probe) {
                             VoiceProbeUi.Idle -> if (choice.verified) Text(stringResource(R.string.voice_catalog_verified), Modifier.padding(top = 4.dp), style = MikaType.Hint, color = c.ok)
                             VoiceProbeUi.Running -> Text(stringResource(R.string.voice_catalog_testing), Modifier.padding(top = 4.dp), style = MikaType.Hint, color = c.ink3)
@@ -315,6 +309,37 @@ internal fun voiceErrorText(error: VoiceModelError): String = when (error) {
     else -> error.detail
 }
 
+/** 模型页首屏的「听」「说」两行:现在用的是谁写在右边,一行一个。 */
+@Composable
+internal fun VoiceUseRows(snapshot: VoiceCatalogSnapshot, readAloudOn: Boolean, onStt: () -> Unit, onTts: () -> Unit) {
+    val selections = snapshot.selections
+    val stt = when (val s = selections.stt) {
+        SttSelection.Off -> stringResource(R.string.voice_hub_off)
+        SttSelection.Auto -> stringResource(R.string.voice_source_device)
+        is SttSelection.Model -> snapshot.nameOf(s.ref) ?: stringResource(R.string.voice_hub_none)
+    }
+    val tts = if (readAloudOn) snapshot.nameOf(selections.tts) ?: stringResource(R.string.voice_hub_none) else stringResource(R.string.voice_hub_off)
+    GroupCard(Modifier.padding(top = 8.dp).testTag("voice-hub")) {
+        ListRow(MikaIcons.Mic, stringResource(R.string.settings_listen), first = true, onClick = onStt,
+            modifier = Modifier.testTag("voice-hub-stt")) { RowValue(stt); RowChevron() }
+        ListRow(MikaIcons.Sound, stringResource(R.string.settings_speak), onClick = onTts,
+            modifier = Modifier.testTag("voice-hub-tts")) { RowValue(tts); RowChevron() }
+    }
+}
+
+/**
+ * 「更多」开关:语音各页把少用的东西(备用链、语音包、更多服务、细项开关)收在它下面,默认收起。
+ */
+@Composable
+internal fun MoreToggle(open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    GroupCard(modifier.padding(top = 8.dp)) {
+        ListRow(
+            MikaIcons.Plus, stringResource(if (open) R.string.settings_less else R.string.settings_more),
+            first = true, onClick = onToggle, modifier = Modifier.testTag("voice-more-toggle"),
+        ) { RowChevron() }
+    }
+}
+
 /** Shown under each use page: where to connect more services. */
 @Composable
 internal fun VoiceMoreServices(onOpenServices: () -> Unit) {
@@ -355,6 +380,8 @@ internal fun VoiceHubSection(
     onTts: () -> Unit,
     onCallMode: () -> Unit,
     onServices: () -> Unit,
+    /** false 时不列「听」「说」两行(它们放在模型页首屏),只留通话方式和语音服务。 */
+    showUses: Boolean = true,
 ) {
     val selections = snapshot.selections
     val sttLine = when (val stt = selections.stt) {
@@ -366,23 +393,25 @@ internal fun VoiceHubSection(
     val realtimeName = snapshot.nameOf(selections.realtime)
     GroupLabel(stringResource(R.string.voice_hub_group))
     GroupCard(Modifier.testTag("voice-hub")) {
-        ListRow(MikaIcons.Mic, stringResource(R.string.voice_hub_stt), sttLine, first = true, onClick = onStt,
-            modifier = Modifier.testTag("voice-hub-stt")) { RowChevron() }
-        ListRow(MikaIcons.Sound, stringResource(R.string.voice_hub_tts),
-            if (readAloudOn) ttsName ?: stringResource(R.string.voice_hub_none) else stringResource(R.string.voice_hub_off),
-            onClick = onTts, modifier = Modifier.testTag("voice-hub-tts")) { RowChevron() }
+        if (showUses) {
+            ListRow(MikaIcons.Mic, stringResource(R.string.voice_hub_stt), sttLine, first = true, onClick = onStt,
+                modifier = Modifier.testTag("voice-hub-stt")) { RowChevron() }
+            ListRow(MikaIcons.Sound, stringResource(R.string.voice_hub_tts),
+                if (readAloudOn) ttsName ?: stringResource(R.string.voice_hub_none) else stringResource(R.string.voice_hub_off),
+                onClick = onTts, modifier = Modifier.testTag("voice-hub-tts")) { RowChevron() }
+        }
         val engine = selections.resolvedEngine
         val needsSetup = when (engine) {
             CallEngine.Standard -> selections.listenUnusableForCalls() || selections.tts == null
             CallEngine.Realtime -> realtimeName == null
         }
         ListRow(MikaIcons.Handset, stringResource(R.string.voice_hub_call_mode), callModeLine(snapshot, engine),
-            onClick = onCallMode, modifier = Modifier.testTag("voice-hub-call-mode")) {
+            first = !showUses, onClick = onCallMode, modifier = Modifier.testTag("voice-hub-call-mode")) {
             if (needsSetup) StatusPill(stringResource(R.string.voice_hub_setup), PillTone.Warn)
             RowChevron()
         }
     }
-    GroupCard(Modifier.padding(top = 8.dp), note = stringResource(R.string.voice_hub_footer)) {
+    GroupCard(Modifier.padding(top = 8.dp), note = if (showUses) stringResource(R.string.voice_hub_footer) else null) {
         ListRow(MikaIcons.Key, stringResource(R.string.voice_hub_services),
             stringResource(R.string.voice_hub_services_sub, voiceServiceCount(snapshot, providers)),
             first = true, onClick = onServices, modifier = Modifier.testTag("voice-hub-services")) { RowChevron() }

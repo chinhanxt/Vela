@@ -66,4 +66,15 @@
     <string name="capsule_voice_service_need_mic">تشخیص گفتار هنوز نمی‌تواند ضبط کند · بزنید</string>
     <string name="capsule_voice_open">باز کردن میکا</string>
     <string name="voice_tts_shut_down">ارائه‌دهنده %1$s را متوقف کرده است. خواندن با صدای بلند اکنون از صدای سیستم استفاده می‌کند؛ اگر بخواهید مدل دیگری را در پایین انتخاب کنید.</string>
+    <string name="vela_listening">در حال گوش دادن</string>
+    <string name="vela_ear_title">Vela در حال گوش دادن است</string>
+    <string name="vela_ear_text">بگویید «Vela» و آنچه لازم دارید، حتی در برنامه‌های دیگر. برای توقف گوش دادن، خاموش را بزنید.</string>
+    <string name="vela_ear_off">خاموش</string>
+    <string name="vela_bubble_open">باز کردن Vela</string>
+    <string name="vela_bubble_tap_talk">برای صحبت ضربه بزنید</string>
+    <string name="vela_bubble_off">توقف گوش دادن</string>
+    <string name="vela_bubble_ready">برای صحبت بگویید «Vela»</string>
+    <string name="vela_bubble_thinking">در حال فکر کردن</string>
+    <string name="vela_bubble_speaking">در حال صحبت</string>
+    <string name="vela_bubble_drop_off">برای توقف گوش دادن اینجا رها کنید</string>
 </resources>

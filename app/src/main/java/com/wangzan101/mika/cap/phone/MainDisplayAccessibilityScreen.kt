@@ -72,6 +72,7 @@ import com.wangzan101.mika.core.screen.uistate.typeAndVerify
 import com.wangzan101.mika.core.screen.visual.FrameGrid
 import com.wangzan101.mika.core.tool.StepTimer
 import com.wangzan101.mika.media.ShareableFile
+import com.wangzan101.mika.velahub.orb.VelaStage
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -128,6 +129,33 @@ class MainDisplayAccessibilityScreen(
         clickNode = { click(it) },
     )
 
+    private val stage: VelaStage? get() = VelaStage.of(activeA11y)
+
+    /** Foreground mode: everything here happens on the screen the user is looking at. */
+    override val actsOnUserScreen: Boolean get() = true
+
+    init {
+        // touches from before this run (another task, the person starting this one) are not "the person stepped in"
+        stage?.forgetTouches()
+    }
+
+    private suspend fun shoot(): ScreenAccessibility.MainShot {
+        val service = activeA11y
+        return stage?.clean { service.takeMainScreenshot() } ?: service.takeMainScreenshot()
+    }
+
+    /** The person came first: after they used the screen themselves, the planned step may no longer fit what is there. */
+    private suspend fun yielded(): ActionResult.Failed? =
+        if (stage?.awaitTurn() == true) ActionResult.Failed("user_touched_screen", USER_TOUCHED) else null
+
+    /** Vela's light travels to the spot during the pause a finger would take anyway, so showing it costs little time. */
+    private suspend fun approach(x: Int, y: Int) {
+        val began = SystemClock.uptimeMillis()
+        stage?.aim(x, y)
+        val left = pacing.approach() - (SystemClock.uptimeMillis() - began)
+        if (left > 0) delay(left)
+    }
+
     private fun windows(): List<AccessibilityWindowInfo> = activeA11y.windowsOn(displayId)
     private fun read() = ScreenReader.read(windows(), screenWidth, screenHeight)
     private fun treeHash(): Long = ScreenReader.hash(windows())
@@ -170,16 +198,28 @@ class MainDisplayAccessibilityScreen(
         )
     }
 
-    override suspend fun screenshotPng(): ByteArray? = StepTimer.measure(StepTimer.Part.Shot) {
+    override suspend fun screenshotPng(): ByteArray? = shotPng(Int.MAX_VALUE)
+
+    /** The run record keeps small pictures anyway: shrinking before encoding saves most of the time. */
+    override suspend fun recordShot(): ByteArray? = shotPng(RECORD_WIDTH)
+
+    private suspend fun shotPng(maxWidth: Int): ByteArray? = StepTimer.measure(StepTimer.Part.Shot) {
         withContext(Dispatchers.IO) {
-            when (val shot = activeA11y.takeMainScreenshot()) {
+            when (val shot = shoot()) {
                 is ScreenAccessibility.MainShot.Ok -> {
                     lastProtected = false
                     lastProtectedPackage = null
                     try {
-                        ByteArrayOutputStream().use { out ->
-                            shot.bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                            out.toByteArray()
+                        val full = shot.bitmap
+                        val sent = if (full.width <= maxWidth) full
+                        else Bitmap.createScaledBitmap(full, maxWidth, (full.height.toLong() * maxWidth / full.width).toInt().coerceAtLeast(1), true)
+                        try {
+                            ByteArrayOutputStream().use { out ->
+                                sent.compress(Bitmap.CompressFormat.PNG, 100, out)
+                                out.toByteArray()
+                            }
+                        } finally {
+                            if (sent !== full) sent.recycle()
                         }
                     } finally {
                         shot.bitmap.recycle()
@@ -197,7 +237,7 @@ class MainDisplayAccessibilityScreen(
 
     override suspend fun readVisibleText(): List<VisibleTextLine>? = StepTimer.measure(StepTimer.Part.Ocr) {
         withContext(Dispatchers.IO) {
-            when (val shot = activeA11y.takeMainScreenshot()) {
+            when (val shot = shoot()) {
                 is ScreenAccessibility.MainShot.Ok -> {
                     lastProtected = false
                     lastProtectedPackage = null
@@ -216,7 +256,7 @@ class MainDisplayAccessibilityScreen(
     }
 
     override suspend fun frameGrid(): FrameGrid? = withContext(Dispatchers.IO) {
-        when (val shot = activeA11y.takeMainScreenshot()) {
+        when (val shot = shoot()) {
             is ScreenAccessibility.MainShot.Ok -> {
                 lastProtected = false
                 lastProtectedPackage = null
@@ -384,6 +424,7 @@ class MainDisplayAccessibilityScreen(
     // ---------- 点击 / 手势 / 滚动 / 滚轮 / 返回 / 按键 ----------
 
     override suspend fun tapRef(ref: String, snapshotId: String): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         val (node, relocatedTo) = resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
         val target = ancestorOrSelf(node) { isClickableTarget(it) }
         val rect = visibleBounds(node)
@@ -399,15 +440,19 @@ class MainDisplayAccessibilityScreen(
             fallback = { clock -> clock.mark(); touch(pacing.within(rect.left, rect.top, rect.right, rect.bottom)) },
             retryWhenUnchanged = !outward,
         ) {
+            stage?.aim(rect.centerX(), rect.centerY())
+            stage?.tapped(rect.centerX(), rect.centerY())
             target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
     }
 
     override suspend fun tapXY(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         verified(fallback = { clock -> clickNodeAt(x, y, clock) }) { tapAt(x, y) }
     }
 
     override suspend fun doubleTapRef(ref: String, snapshotId: String): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         val target = resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
         val rect = visibleBounds(target.first)
         verified(relocatedTo = target.second) {
@@ -416,10 +461,12 @@ class MainDisplayAccessibilityScreen(
     }
 
     override suspend fun doubleTapXY(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         verified { doubleTapAt(pacing.near(x, y)) }
     }
 
     override suspend fun longPressRef(ref: String, snapshotId: String, holdMs: Long): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         val (node, relocatedTo) = resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
         val rect = visibleBounds(node)
         val at = pacing.within(rect.left, rect.top, rect.right, rect.bottom)
@@ -429,30 +476,37 @@ class MainDisplayAccessibilityScreen(
             relocatedTo = relocatedTo,
             fallback = { clock -> clock.mark(); holdAt(at, holdMs) },
         ) {
+            stage?.aim(at.first, at.second)
+            stage?.held(at.first, at.second, HOLD_SHOWN_MS)
             target.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
         }
     }
 
     override suspend fun longPressXY(x: Int, y: Int, holdMs: Long): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         verified { holdAt(pacing.near(x, y), holdMs) }
     }
 
     override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         verified { drag(listOf(x1 to y1, x2 to y2), durationMs, bow = true) }
     }
 
     override suspend fun gesture(paths: List<List<Pair<Int, Int>>>, durationMs: Long): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         if (paths.isEmpty() || paths.size > 2 || paths.any { it.size < 2 || it.size > 32 }) {
             return@withContext ActionResult.Failed("invalid_gesture")
         }
         verified {
             if (paths.size == 1) return@verified drag(paths.single(), durationMs, bow = false)
-            delay(pacing.approach())
+            paths.first().first().let { approach(it.first, it.second) }
+            paths.forEach { stage?.swiped(it, durationMs) }
             activeA11y.gesture(displayId, paths.map(::pathOf), pacing.duration(durationMs))
         }
     }
 
     override suspend fun scroll(ref: String?, snapshotId: String?, down: Boolean): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         var relocatedTo: String? = null
         val start = if (ref != null && snapshotId != null) {
             val target = resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
@@ -469,7 +523,11 @@ class MainDisplayAccessibilityScreen(
             return@withContext if (r is ActionResult.Ok && relocatedTo != null) r.copy(relocated = true, relocatedTo = relocatedTo) else r
         }
         val action = if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-        verified(relocatedTo = relocatedTo) { node.performAction(action) }
+        val area = visibleBounds(node)
+        verified(relocatedTo = relocatedTo) {
+            stage?.scrolled(area.left, area.top, area.right, area.bottom, down)
+            node.performAction(action)
+        }
     }
 
     override suspend fun idleScroll(fraction: Double): Boolean = withContext(Dispatchers.IO) {
@@ -488,12 +546,14 @@ class MainDisplayAccessibilityScreen(
     }
 
     override suspend fun back(): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         verified(fallback = { clock -> tapBackControl(clock) }) {
             activeA11y.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         }
     }
 
     override suspend fun pressKey(keyCode: Int): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         if (!PressKeys.isAllowed(keyCode)) return@withContext ActionResult.Failed("key_not_allowed")
         if (keyCode == KeyEvent.KEYCODE_BACK) return@withContext back()
         verified {
@@ -502,6 +562,7 @@ class MainDisplayAccessibilityScreen(
     }
 
     override suspend fun setWheel(ref: String, snapshotId: String, value: String): WheelOutcome = withContext(Dispatchers.IO) {
+        stage?.awaitTurn()
         val (node, _) = resolve(ref, snapshotId) ?: return@withContext WheelOutcome(false, null, null, 0, "none", error = "ref_expired")
         val driver = WheelDriver(
             screenWidth,
@@ -518,6 +579,7 @@ class MainDisplayAccessibilityScreen(
     // ---------- 文本输入 (SET_TEXT + API 33+ 无障碍输入法 Unicode 直写) ----------
 
     override suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         when (val f = findField(ref, snapshotId, tapToFocus = true)) {
             is AndroidScreen.Field.Found -> typeField(f, text)
             is AndroidScreen.Field.Missing -> when {
@@ -529,6 +591,7 @@ class MainDisplayAccessibilityScreen(
     }
 
     override suspend fun clearText(ref: String?, snapshotId: String?): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         when (val f = findField(ref, snapshotId, tapToFocus = false)) {
             is AndroidScreen.Field.Found -> clearField(f)
             is AndroidScreen.Field.Missing -> when {
@@ -540,6 +603,7 @@ class MainDisplayAccessibilityScreen(
     }
 
     override suspend fun typeAt(x: Int, y: Int, text: String): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         val tapped = verified { tapAt(x, y) }
         if (tapped !is ActionResult.Ok) return@withContext tapped
         tapped.appSwitched?.takeIf { !tapped.switchedByTarget }?.let { return@withContext UnseenField.tapSwitched(it) }
@@ -553,6 +617,7 @@ class MainDisplayAccessibilityScreen(
     }
 
     override suspend fun clearAt(x: Int, y: Int): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
         val tapped = verified { tapAt(x, y) }
         if (tapped !is ActionResult.Ok) return@withContext tapped
         tapped.appSwitched?.takeIf { !tapped.switchedByTarget }?.let { return@withContext UnseenField.tapSwitched(it) }
@@ -596,6 +661,7 @@ class MainDisplayAccessibilityScreen(
         val web = ancestorOrSelf(field) { it.className == AndroidScreen.WEB_VIEW } != null
         val placeholder = ScreenReader.placeholderOf(field)
         val expectedPkg = field.packageName?.toString()
+        visibleBounds(field).let { stage?.typed(it.left, it.top, it.right, it.bottom) }
         fun writeByIme(value: String): Boolean =
             !field.isPassword && activeA11y.commitUnicodeText(value, replaceExisting = true, expectedPackage = expectedPkg)
         val io = object : TextField {
@@ -704,10 +770,10 @@ class MainDisplayAccessibilityScreen(
         appAccess.current().denial(top)?.let { throw it }
         targetPackage = top
         chooserPackage = null
-        ok(changed = false)
+        ok(changed = false, hint = "$top is already in front on the user's own screen, where you are working: continue in it here.")
     }
 
-    override suspend fun presentToUser(): ActionResult = ok(changed = false)
+    override suspend fun presentToUser(): ActionResult = ok(changed = false, hint = ALREADY_SHOWN)
 
     override suspend fun openLink(action: String?, uri: String?, packageName: String?): ActionResult = withContext(Dispatchers.IO) {
         if (action == null && uri.isNullOrBlank()) return@withContext ActionResult.Failed("invalid_link")
@@ -1149,15 +1215,17 @@ class MainDisplayAccessibilityScreen(
 
     private suspend fun touch(at: Pair<Int, Int>): Boolean {
         val pt = clampPoint(at)
-        delay(pacing.approach())
+        approach(pt.first, pt.second)
         val press = pacing.press()
-        return activeA11y.gesture(displayId, Path().apply { moveTo(pt.first.toFloat(), pt.second.toFloat()) }, press)
+        stage?.tapped(pt.first, pt.second)
+        return activeA11y.gesture(displayId, Path().apply { moveTo(pt.first.toFloat(), pt.second.toFloat()) }, press).also { stage?.injected() }
     }
 
     private suspend fun doubleTapAt(at: Pair<Int, Int>): Boolean {
         val pt = clampPoint(at)
-        delay(pacing.approach())
-        return activeA11y.taps(displayId, pt.first.toFloat(), pt.second.toFloat(), 2, pacing.doublePress(), pacing.doubleGap())
+        approach(pt.first, pt.second)
+        stage?.tapped(pt.first, pt.second)
+        return activeA11y.taps(displayId, pt.first.toFloat(), pt.second.toFloat(), 2, pacing.doublePress(), pacing.doubleGap()).also { stage?.injected() }
     }
 
     private suspend fun holdAt(at: Pair<Int, Int>, holdMs: Long): Boolean =
@@ -1165,9 +1233,11 @@ class MainDisplayAccessibilityScreen(
 
     private suspend fun drag(points: List<Pair<Int, Int>>, durationMs: Long, bow: Boolean): Boolean {
         if (!pacing.paced) return activeA11y.gesture(displayId, pathOf(points), durationMs)
-        delay(pacing.approach())
+        points.first().let { approach(it.first, it.second) }
         val stroke = pacing.stroke(points.map { it.first.toDouble() to it.second.toDouble() }, durationMs, bow, screenWidth to screenHeight)
-        return activeA11y.gesture(displayId, pathOf(stroke.points.map { it.x.roundToInt() to it.y.roundToInt() }), stroke.durationMs)
+        val path = stroke.points.map { it.x.roundToInt() to it.y.roundToInt() }
+        if (points.distinct().size == 1) stage?.held(points[0].first, points[0].second, stroke.durationMs) else stage?.swiped(path, stroke.durationMs)
+        return activeA11y.gesture(displayId, pathOf(path), stroke.durationMs).also { stage?.injected() }
     }
 
     private fun pathOf(points: List<Pair<Int, Int>>) = Path().apply {
@@ -1272,5 +1342,12 @@ class MainDisplayAccessibilityScreen(
             hint = hint,
             secret = secret,
         )
+    }
+
+    private companion object {
+        private const val RECORD_WIDTH = 720
+        const val HOLD_SHOWN_MS = 450L
+        const val ALREADY_SHOWN = "You are working on the user's own screen, so the app is already in front of them: nothing was moved."
+        const val USER_TOUCHED = "The person just used the screen themselves, so nothing was done. Read the screen again and continue from what is there now; do not undo what they did."
     }
 }

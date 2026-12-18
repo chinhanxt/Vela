@@ -6,6 +6,7 @@ import com.wangzan101.mika.core.model.TtsModel
 import com.wangzan101.mika.i18n.AppLanguage
 import com.wangzan101.mika.voice.AndroidSystemTtsEngine
 import com.wangzan101.mika.voice.SystemTtsEngine
+import com.wangzan101.mika.voice.SystemTtsKeeper
 import com.wangzan101.mika.voice.SystemTtsModel
 import com.wangzan101.mika.voice.model.ResolvedVoiceModel
 import com.wangzan101.mika.voice.model.TtsProtocol
@@ -23,6 +24,13 @@ class AndroidSystemTtsAdapter(
 ) : TtsAdapter {
     override val protocol = TtsProtocol.AndroidSystem
 
+    /** One warm engine per engine package, shared by every reply (see [SystemTtsKeeper]). */
+    private val keepers = java.util.concurrent.ConcurrentHashMap<String, SystemTtsKeeper>()
+
+    override fun prewarm(context: Context, model: ResolvedVoiceModel) {
+        (create(context, model, TtsCapabilities()) as SystemTtsModel).warm()
+    }
+
     override fun create(context: Context, model: ResolvedVoiceModel, capabilities: TtsCapabilities): TtsModel {
         val binding = model.model.tts ?: throw VoiceModelError.Unsupported(VoiceCapability.TTS)
         if (binding.protocol != protocol) throw VoiceModelError.Unsupported(VoiceCapability.TTS, binding.protocol.name)
@@ -34,6 +42,7 @@ class AndroidSystemTtsAdapter(
             resolvedLanguage = { AppLanguage.resolved(app) },
             outputDir = { File(app.cacheDir, "voice") },
             maxChars = capabilities.maxChars,
+            keeper = keepers.getOrPut(engine.orEmpty()) { SystemTtsKeeper() },
         )
     }
 }

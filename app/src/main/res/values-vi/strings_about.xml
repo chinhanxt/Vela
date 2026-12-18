@@ -130,6 +130,9 @@
     <string name="licenses_note_lobe">Lobe Icons phiên bản %1$s; bổ sung logo đơn sắc của các dịch vụ AI và tìm kiếm mà mục trước chưa có. %2$s</string>
     <string name="licenses_note_sherpa">Phiên bản %1$s (AAR liên kết tĩnh ONNX Runtime, chỉ arm64-v8a); nhận dạng giọng nói ngoại tuyến trên máy. %2$s</string>
     <string name="licenses_note_onnx">Được sherpa-onnx liên kết tĩnh; công cụ suy luận cho nhận dạng ngoại tuyến. %1$s</string>
+    <string name="licenses_note_vad">Đi kèm ứng dụng; nhận biết micro có đang nghe giọng người hay không. %1$s</string>
+    <string name="licenses_note_onnx_android">Phiên bản %1$s (chỉ arm64-v8a); chạy mô hình Smart Turn. Tách riêng với ONNX Runtime nằm trong sherpa-onnx. %2$s</string>
+    <string name="licenses_note_smart_turn">Đi kèm ứng dụng; nhận biết người nói đã nói xong lượt hay chưa. %1$s</string>
     <string name="licenses_note_voice_pack">Không đi kèm gói cài đặt; được lưu trên điện thoại sau khi bạn tải gói giọng nói. %1$s</string>
     <string name="licenses_note_models_dev">Dữ liệu mô hình tích hợp (ngữ cảnh, xem ảnh, gọi công cụ, suy luận) được tạo từ dữ liệu của nó. %1$s</string>
 </resources>

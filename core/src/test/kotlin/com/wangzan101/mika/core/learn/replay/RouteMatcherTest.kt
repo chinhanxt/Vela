@@ -33,6 +33,41 @@ class RouteMatcherTest {
     private val memo = Route("m", "在备忘录里写{1}", 1, listOf("com.notes"), emptyMap(), emptyList(), lastUsedMs = 0)
     private val goal = "在备忘录里写今天天气不错"
 
+    /** A candidate (same app) whose fixed text is not in the words cannot validate: no light-model call, same null result. */
+    @Test fun noFittingCandidateSkipsTheModelCall() = runTest {
+        val m = FakeModel(text("""{"route": 1, "slots": ["x"]}"""))
+        val decisions = mutableListOf<String>()
+        val other = Route("o", "打开备忘录看看{1}", 1, listOf("com.notes"), emptyMap(), emptyList(), lastUsedMs = 0)
+        val matcher = RouteMatcher(m, MemRoutes(other), null, onDecision = decisions::add)
+        val asked = "打开备忘录看看"
+        // it is a candidate (similar words), so before this change the model was asked
+        assertEquals(listOf(other), matcher.candidates(asked))
+        assertNull(matcher.choose(asked))
+        assertTrue(m.requests.isEmpty())
+        assertEquals(listOf("no_fit"), decisions)
+    }
+
+    /** fits never rejects what validated would accept (it only gates the model call). */
+    @Test fun fitsIsANecessaryConditionOfValidated() {
+        val cases = listOf(
+            memo to listOf("今天天气不错"),
+            memo.copy(template = "把 {1} 发给 {2}", slots = 2) to listOf("报告", "张三"),
+            memo.copy(template = "{1}然后{2}", slots = 2) to listOf("先开灯", "关门"),
+            memo.copy(template = "打开设置", slots = 0) to emptyList(),
+        )
+        for ((route, slots) in cases) {
+            var said = PageValues.plain(route.template)
+            slots.forEachIndexed { i, v -> said = said.replace("{${i + 1}}", v) }
+            assertTrue(route.template, RouteMatcher.validated(route, slots, said) != null)
+            assertTrue(route.template, RouteMatcher.fits(route, said))
+            assertTrue(route.template, RouteMatcher.fits(route, " " + said.replace("给", "给 ") + "\n"))
+        }
+        assertTrue(!RouteMatcher.fits(memo, "在备忘录里写"))          // a slot cannot be empty
+        assertTrue(!RouteMatcher.fits(memo, "备忘录里写点东西"))        // first piece must start the words
+        assertTrue(!RouteMatcher.fits(memo.copy(template = "写{2}"), "写东西")) // slot number past Route.slots
+        assertTrue(!RouteMatcher.fits(memo.copy(template = "打开设置", slots = 0), "打开设置页"))
+    }
+
     @Test fun decisionSelectsValidatedRouteWithoutCallingTextModel() = runTest {
         val m = FakeModel()
         val selected = RouteMatcher(m, MemRoutes(memo), null, DecisionModel { _, _, options, applicable ->

@@ -42,7 +42,7 @@ class SystemPromptTest {
         val ref = p.indexOf("To tap something, phone_tap its ref")
         assertTrue(ref >= 0)
         assertTrue(p.indexOf("phone_find_visually", ref) in ref until p.indexOf("phone_describe", ref))
-        assertTrue("exact on-screen label as text" in p && "say in target\n  what you are tapping" in p)
+        assertTrue("exact on-screen label as text" in p && "say in target what you are tapping" in p)
     }
 
     @Test fun warnsAboutUnavailableToolsInReferenceDocs() {
@@ -261,7 +261,8 @@ class SystemPromptAssemblyTest {
         assertFalse(none.contains(SandboxCapability.NETWORK_OFF))
         val sb = FakeSandbox()
         val with = promptOf(toolDispatcher(FakeScreen(), sandbox = sb, workspace = { "w" }))
-        assertTrue(with.startsWith(SystemPrompt.identity()))
+        // the base prompt goes out with its <!-- needs: --> lines gated by the offered tools (no Mika self tools here)
+        assertTrue(with.startsWith(SystemPrompt.identity().lines().filterNot { "<!-- needs: mika_" in it }.joinToString("\n")))
         assertTrue(with.contains(SandboxCapability.NETWORK_OFF))
         assertFalse(with.contains(SandboxCapability.SHARED_WORKSPACE))
         val withProject = promptOf(toolDispatcher(FakeScreen(), sandbox = sb, workspace = { "p:proj-1" }))

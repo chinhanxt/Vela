@@ -4,6 +4,7 @@ import com.wangzan101.mika.core.agent.IntentGate
 import com.wangzan101.mika.core.prompt.PersonaPrompt
 import com.wangzan101.mika.core.reflex.ReflexIntent.BrightnessAction
 import com.wangzan101.mika.core.reflex.ReflexIntent.ControlCommand
+import com.wangzan101.mika.core.reflex.ReflexIntent.NavAction
 import com.wangzan101.mika.core.reflex.ReflexIntent.SettingTarget
 import com.wangzan101.mika.core.reflex.ReflexIntent.ToggleOp
 import com.wangzan101.mika.core.reflex.ReflexIntent.VolumeAction
@@ -168,9 +169,7 @@ class VietnameseReflexTest {
     fun compoundMultiStepAndHypotheticalCommandsPassCleanlyToSystem2() {
         val system2Cases = listOf(
             "Mở Zalo nhắn cho Lan chiều nay về ăn cơm sớm nhé",
-            "Mở YouTube tìm nhạc Bolero Trịnh Công Sơn",
             "Mở Grab đặt xe đi bệnh viện Chợ Rẫy",
-            "Mở bản đồ chỉ đường tới Hồ Gươm",
             "Bật wifi rồi mở YouTube cho bác",
             "Tại sao đèn pin không bật được?",
             "Nếu tắt wifi thì có nhận được tin nhắn không?",
@@ -178,8 +177,9 @@ class VietnameseReflexTest {
             "Có nên bật chế độ máy bay khi ngủ không?",
             "Ở Mỹ bây giờ là mấy giờ?",
             "Hôm nay là mùng mấy âm lịch?",
-            "Gọi Zalo cho Lan giúp mẹ",
             "Hủy đơn hàng trên Shopee giúp em",
+            "Mở YouTube tìm nhạc Bolero rồi chia sẻ cho con",
+            "Mở bản đồ chỉ đường tới Hồ Gươm rồi gọi Grab",
         )
         for (utterance in system2Cases) {
             assertNull("Expected System 2 pass-through for: $utterance", VietnameseReflexClassifier.classify(utterance))
@@ -224,6 +224,37 @@ class VietnameseReflexTest {
             ReflexIntent.TaskControl(ControlCommand.RESUME),
             VietnameseReflexClassifier.classify("Tiếp tục đi"),
         )
+    }
+
+    @Test
+    fun shortNavigationCommandsBecomeNavigateIntents() {
+        val table = mapOf(
+            NavAction.BACK to listOf("quay lại", "trở lại", "lùi lại", "Quay lại nhé", "trở lại đi", "lùi lại giúp tôi"),
+            NavAction.HOME to listOf("về màn hình chính", "ra màn hình chính", "về trang chủ", "Về màn hình chính nhé"),
+            NavAction.RECENTS to listOf("mở ứng dụng gần đây", "xem các app đang mở", "mở ứng dụng gần đây giúp tôi"),
+            NavAction.SCROLL_DOWN to listOf("cuộn xuống", "kéo xuống", "xuống nữa", "xuống tiếp", "cuộn xuống đi", "Kéo xuống nhé"),
+            NavAction.SCROLL_UP to listOf("cuộn lên", "kéo lên", "lên trên", "cuộn lên giúp tôi", "kéo lên đi"),
+        )
+        for ((action, phrases) in table) {
+            for (phrase in phrases) {
+                assertEquals(phrase, ReflexIntent.Navigate(action), VietnameseReflexClassifier.classify(phrase))
+            }
+        }
+    }
+
+    @Test
+    fun navigationWordsInsideLongerRequestsAreNotNavigate() {
+        listOf(
+            "quay lại bài hát trước",
+            "kéo xuống thông báo",
+            "lên mạng tìm",
+            "lên mạng tìm giá vàng",
+            "quay lại Zalo nhắn cho Lan",
+            "cuộn xuống rồi mở bài đầu tiên",
+            "xuống dưới nhà lấy đồ",
+        ).forEach { phrase ->
+            assertFalse(phrase, VietnameseReflexClassifier.classify(phrase) is ReflexIntent.Navigate)
+        }
     }
 
     @Test

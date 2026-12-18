@@ -243,6 +243,8 @@
     <string name="voice_streaming">التشغيل المتدفق</string>
     <string name="voice_streaming_note">يتطلب مزودًا يدعم البث وسرعة تشغيل 1×.</string>
     <string name="voice_auto_read">قراءة كل رد بصوت عالٍ</string>
+    <string name="voice_brief">تحدث أقل</string>
+    <string name="voice_brief_note">يعمل بهدوء؛ يتحدث فقط للأسئلة والمشكلات والنتائج القصيرة</string>
     <string name="voice_speak_tool">السماح لـ Mika بالتحدث من تلقاء نفسه</string>
     <string name="voice_max_chars">أطول قراءة (أحرف)</string>
     <string name="voice_test">قل جملة تجريبية</string>

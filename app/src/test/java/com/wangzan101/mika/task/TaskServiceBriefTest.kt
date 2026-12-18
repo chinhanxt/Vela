@@ -25,4 +25,10 @@ class TaskServiceBriefTest {
         assertEquals("查 牛奶", TaskService.startExtras(asked, "c1", null, brief = asked).toMap()[TaskService.EXTRA_BRIEF])
         assertEquals(asked, TaskService.startExtras(asked, "c1", null, null, fromPage = true).toMap()[TaskService.EXTRA_GOAL])
     }
+
+    /** A task dispatched from a spoken turn carries the voice mark (lean tool set); others do not carry the extra at all. */
+    @Test fun voiceMarkOnlyWhenSpoken() {
+        assertEquals("1", TaskService.startExtras("đặt báo thức", "c1", null, null, voice = true).toMap()[TaskService.EXTRA_VOICE])
+        assertFalse(TaskService.EXTRA_VOICE in TaskService.startExtras("đặt báo thức", "c1", null, null).toMap())
+    }
 }

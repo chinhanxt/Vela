@@ -166,5 +166,10 @@
     <string name="desk_report_failed">沒辦成：%1$s</string>
     <string name="desk_report_cancelled">已取消</string>
     <string name="desk_task_not_started">任務沒能開始，打開 Mika 再試一次</string>
+    <string name="desk_action_started">好的，馬上去辦，辦好了告訴你。</string>
+    <string name="desk_action_started_no_access">我會試試，但無障礙權限沒開，可能沒辦法在手機上幫你點。請給 Mika 打開無障礙權限。</string>
+    <string name="desk_action_not_started">這件事沒能開始，請再說一次。</string>
+    <string name="desk_claim_in_progress">還在辦，沒辦完，辦好了馬上告訴你。</string>
+    <string name="desk_claim_not_done">這件事我還沒辦。</string>
     <string name="sheet_no_matches">沒有符合的項目</string>
 </resources>

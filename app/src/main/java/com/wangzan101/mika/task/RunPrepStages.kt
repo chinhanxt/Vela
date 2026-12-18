@@ -11,6 +11,7 @@ import com.wangzan101.mika.core.learn.memory.UserUtterances
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.run.RunId
 import com.wangzan101.mika.core.run.RunSpec
+import com.wangzan101.mika.core.run.ToolProfile
 import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.learn.knowledge.KnowledgeStore
 import com.wangzan101.mika.core.learn.knowledge.GuideCatalog
@@ -219,6 +220,8 @@ internal suspend fun TaskRun.assemblePrompt(a: RunAssembly, priorTurns: List<Tur
         stepBudget = stepLimit, tokenBudget = tokenBudget, preauthorizedCallNumber = preauthorizedCallNumber,
         // 条件检查只读、不装小应用,限定只给写入的那一次
         miniappScope = miniappScope.takeIf { !conditionCheck }, miniappFeed = miniappFeed.takeIf { !conditionCheck },
-        guest = guest)
+        guest = guest,
+        // spoken phone task: lean tool set (condition checks keep their own read-only set)
+        toolProfile = if (voice && !conditionCheck) ToolProfile.Voice else ToolProfile.Full)
     return RunPrompt(userScreens, basePrompt, personaLabel, runSpec)
 }

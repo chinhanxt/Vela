@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">AI 大腦</string>
+    <string name="settings_listen">Vela 聽</string>
+    <string name="settings_speak">Vela 說</string>
+    <string name="settings_setup">安裝者設定</string>
+    <string name="settings_setup_sub">訊息管道、資料、進階</string>
+    <string name="settings_more">更多</string>
+    <string name="settings_less">收起</string>
+    <string name="scam_check">檢查詐騙</string>
+    <string name="scam_calls">通話防詐騙</string>
+    <string name="scam_on">已開啟</string>
+    <string name="scam_off">已關閉</string>
+</resources>

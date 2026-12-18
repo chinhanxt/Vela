@@ -170,7 +170,7 @@ internal class StreamingAsrSession(
     init {
         if (!recorder.start()) out.finish(SpeechEvent.Failed(SpeechFailure.MicUnavailable))
         else {
-            levels = scope.launch { recorder.level.collect { out.send(SpeechEvent.Level(it)) } }
+            levels = scope.launch { recorder.level.collect { out.send(SpeechEvent.Level(it, recorder.voice)) } }
             work = scope.launch { runSession() }
         }
     }

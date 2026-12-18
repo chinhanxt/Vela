@@ -223,6 +223,8 @@
     <string name="voice_streaming">Akışlı oynatma</string>
     <string name="voice_streaming_note">Uyumlu bir sağlayıcı ve 1× oynatma hızı gerekir.</string>
     <string name="voice_auto_read">Her yanıtı sesli oku</string>
+    <string name="voice_brief">Az konuş</string>
+    <string name="voice_brief_note">Sessizce çalışır; sorular, sorunlar ve kısa sonuçlar için konuşur</string>
     <string name="voice_speak_tool">Mika\'nın kendi kendine konuşmasına izin ver</string>
     <string name="voice_max_chars">En uzun okuma (karakter)</string>
     <string name="voice_test">Bir test cümlesi söyle</string>

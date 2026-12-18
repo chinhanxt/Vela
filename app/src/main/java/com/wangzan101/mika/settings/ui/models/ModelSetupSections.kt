@@ -85,9 +85,11 @@ internal fun ProbeNote(ui: ModelSetupUi, actions: ModelSetupActions) {
 internal fun RolesSection(ui: ModelSetupUi, onPick: (ModelRole) -> Unit, onReasoning: (ModelRole, String?) -> Unit,
     onContext: ((String, ModelContextSettings) -> Boolean)? = null,
     onVoice: (() -> Unit)? = null, voiceChoice: VoiceChoice? = null,
+    /** 列哪几种用途;设置首屏只列主模型,其余在「更多」里。 */
+    roles: List<ModelRole> = ModelRole.entries,
 ) {
     GroupCard {
-        ModelRole.entries.forEachIndexed { i, role ->
+        roles.forEachIndexed { i, role ->
             RoleCard(ModelsCopy.roleIcon(role), ModelsCopy.roleLabel(role), ModelsCopy.roleLine(ui, role), first = i == 0, tag = "role-${role.name.lowercase()}") {
                 onPick(role)
             }

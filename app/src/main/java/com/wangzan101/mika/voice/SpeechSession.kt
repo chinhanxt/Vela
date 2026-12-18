@@ -11,10 +11,15 @@ import kotlinx.coroutines.flow.receiveAsFlow
  */
 sealed interface SpeechEvent {
     /** 0..1,画波形。 */
-    data class Level(val value: Float) : SpeechEvent
+    data class Level(val value: Float, /** Chance of a human voice 0..1; negative when this engine cannot tell. */ val voice: Float = -1f) : SpeechEvent
 
     /** 到此刻听到的全文:[tail] 是末尾还可能变的几个字,其余是 [stable]。 */
-    data class Partial(val stable: String, val tail: String) : SpeechEvent
+    data class Partial(
+        val stable: String,
+        val tail: String,
+        /** Written down after the fact, from sound already heard (a pause): words, but no proof that anyone is still talking. */
+        val late: Boolean = false,
+    ) : SpeechEvent
 
     /** 服务商:松开后在转。 */
     data object Converting : SpeechEvent
@@ -57,6 +62,12 @@ interface SpeechSession {
      * 默认 false(手机自带识别、整段转写和其余引擎照旧封顶)。
      */
     val unlimited: Boolean get() = false
+
+    /**
+     * The sound of this turn so far (16 kHz mono), as it would be handed over now; null where this engine keeps no
+     * recording of its own. For Smart Turn ([com.wangzan101.mika.voice.turn.SmartTurn]); may copy, so call it off the main thread.
+     */
+    fun soFar(): ShortArray? = null
 
     /** 松开:收尾并给 Final。 */
     fun release()

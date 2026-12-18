@@ -218,6 +218,8 @@
     <string name="voice_streaming">Phát trực tuyến</string>
     <string name="voice_streaming_note">Yêu cầu nhà cung cấp tương thích và tốc độ 1×.</string>
     <string name="voice_auto_read">Đọc to mọi câu trả lời</string>
+    <string name="voice_brief">Nói ít</string>
+    <string name="voice_brief_note">Làm lặng lẽ; chỉ nói khi hỏi, khi có lỗi và báo xong ngắn gọn</string>
     <string name="voice_speak_tool">Cho phép Vela chủ động phát giọng nói</string>
     <string name="voice_max_chars">Độ dài đọc tối đa (ký tự)</string>
     <string name="voice_test">Nói một câu kiểm tra</string>

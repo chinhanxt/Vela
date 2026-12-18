@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">AI brain</string>
+    <string name="settings_listen">Vela listens</string>
+    <string name="settings_speak">Vela speaks</string>
+    <string name="settings_setup">For the installer</string>
+    <string name="settings_setup_sub">Channels, data, advanced</string>
+    <string name="settings_more">More</string>
+    <string name="settings_less">Show less</string>
+    <string name="scam_check">Check for scams</string>
+    <string name="scam_calls">Scam guard on calls</string>
+    <string name="scam_on">On</string>
+    <string name="scam_off">Off</string>
+</resources>

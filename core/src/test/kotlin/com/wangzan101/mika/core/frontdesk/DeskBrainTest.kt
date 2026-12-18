@@ -180,7 +180,12 @@ class DeskBrainTest {
         val brain = LlmBrain(model, "rules", emptyList())
         brain.seed(listOf(Turn("列一份很长的", "长".repeat(DESK_SEED_LATEST_MAX_CHARS + 100), "desk")))
         brain.reply("还有吗？", Recorder())
-        val text = model.seen.single()[1].text()
+        // 全文在历史后面的尾注里(历史里那条照旧截到 DESK_RESULT_MAX_CHARS)
+        val sent = model.seen.single()
+        assertTrue(sent[1].text().length <= DESK_RESULT_MAX_CHARS)
+        val note = sent.last { it.text().startsWith(LlmBrain.LATEST_FULL_PREFIX) }
+        assertTrue(note.uncached)
+        val text = note.text().removePrefix(LlmBrain.LATEST_FULL_PREFIX)
         assertTrue(text.length <= DESK_SEED_LATEST_MAX_CHARS)
         // 不是一件任务的汇报:只标截断,不给读剩下的办法
         assertTrue(text.endsWith("\n[truncated: showing ${text.count { it == '长' }} of ${DESK_SEED_LATEST_MAX_CHARS + 100} chars]"))

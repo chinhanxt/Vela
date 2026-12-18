@@ -43,6 +43,7 @@ import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.RowValue
 import com.wangzan101.mika.voice.VoicePlayback
 import com.wangzan101.mika.voice.VoicePlayer
+import com.wangzan101.mika.voice.VoiceStyle
 import com.wangzan101.mika.voice.model.VoiceCapability
 import com.wangzan101.mika.voice.model.VoiceModelEnvironment
 import com.wangzan101.mika.voice.model.VoiceModelError
@@ -93,6 +94,11 @@ internal fun VoiceModelContent(store: ProviderStore, settings: VoiceSettings, on
             ListRow(
                 null, tr(R.string.voice_enable), note = tr(R.string.voice_enable_note), first = true,
                 trailing = { MikaSwitch(state.enabled, settings::setEnabled) },
+            )
+            ListRow(
+                null, tr(R.string.voice_brief), note = tr(R.string.voice_brief_note),
+                modifier = Modifier.testTag("voice-brief"),
+                trailing = { VoiceBriefSwitch(state.style, settings) },
             )
         }
 
@@ -308,11 +314,17 @@ private fun MigratedVoiceModelContent(
             }
         }
     }
-    Page(tr(R.string.role_voice), onBack) {
+    var more by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Page(tr(R.string.settings_speak), onBack) {
         GroupCard {
             ListRow(
-                null, tr(R.string.voice_enable), note = tr(R.string.voice_enable_note), first = true,
+                null, tr(R.string.voice_enable), first = true,
                 trailing = { MikaSwitch(state.enabled, settings::setEnabled) },
+            )
+            ListRow(
+                null, tr(R.string.voice_brief), note = tr(R.string.voice_brief_note),
+                modifier = Modifier.testTag("voice-brief"),
+                trailing = { VoiceBriefSwitch(state.style, settings) },
             )
         }
 
@@ -349,9 +361,6 @@ private fun MigratedVoiceModelContent(
                 },
             )
         }
-        VoiceFallbackSection(VoiceCapability.TTS, catalog, providers, voiceVm)
-        onOpenServices?.let { VoiceMoreServices(it) }
-
         selectedModel?.let { model ->
             GroupCard {
                 val pickable = if (model.tts?.protocol == com.wangzan101.mika.voice.model.TtsProtocol.AndroidSystem) {
@@ -399,7 +408,7 @@ private fun MigratedVoiceModelContent(
                 )
                 if (model.tts?.protocol in STREAMING_TTS) {
                     ListRow(
-                        null, tr(R.string.voice_streaming), note = tr(R.string.voice_streaming_note),
+                        null, tr(R.string.voice_streaming),
                         trailing = {
                             MikaSwitch(state.streaming, onCheckedChange = {
                                 settings.setStreaming(it)
@@ -411,7 +420,9 @@ private fun MigratedVoiceModelContent(
             }
         }
 
-        GroupCard {
+        // 细项开关、备用链和更多服务少用:收在「更多」下面
+        MoreToggle(more, { more = !more })
+        if (more) GroupCard(Modifier.padding(top = 4.dp)) {
             ListRow(
                 null, tr(R.string.voice_auto_read), first = true,
                 trailing = { MikaSwitch(state.autoRead, settings::setAutoRead) },
@@ -421,7 +432,7 @@ private fun MigratedVoiceModelContent(
                 trailing = { MikaSwitch(state.speakTool, settings::setSpeakTool) },
             )
             ListRow(
-                null, tr(R.string.voice_save_enabled), note = tr(R.string.voice_save_note),
+                null, tr(R.string.voice_save_enabled),
                 trailing = { MikaSwitch(state.saveEnabled, settings::setSaveEnabled) },
             )
             ListRow(
@@ -436,6 +447,10 @@ private fun MigratedVoiceModelContent(
                 parseValid = { it.trim().toIntOrNull()?.let { n -> n > 0 } == true },
                 onSave = { raw -> raw.trim().toIntOrNull()?.takeIf { it > 0 }?.let(settings::setMaxChars) },
             )
+        }
+        if (more) {
+            VoiceFallbackSection(VoiceCapability.TTS, catalog, providers, voiceVm)
+            onOpenServices?.let { VoiceMoreServices(it) }
         }
 
         val isPlaying = playback is VoicePlayback.Loading || playback is VoicePlayback.Playing
@@ -490,8 +505,13 @@ private fun MigratedVoiceModelContent(
             line?.let { FooterNote(it, Modifier.padding(top = 8.dp)) }
         }
         test?.let { FooterNote(it, Modifier.padding(top = 8.dp)) }
-        FooterNote(tr(R.string.voice_footer), Modifier.padding(top = 10.dp))
     }
+}
+
+/** One switch for the two styles: on is "Nói ít", off is "Đầy đủ". */
+@Composable
+private fun VoiceBriefSwitch(style: VoiceStyle, settings: VoiceSettings) {
+    MikaSwitch(style == VoiceStyle.Brief, onCheckedChange = { settings.setStyle(if (it) VoiceStyle.Brief else VoiceStyle.Full) })
 }
 
 @Composable

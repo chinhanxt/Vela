@@ -66,4 +66,15 @@
     <string name="capsule_voice_service_need_mic">Speech recognition can’t record yet · tap</string>
     <string name="capsule_voice_open">Open Vela</string>
     <string name="voice_tts_shut_down">%1$s has been shut down by the provider. Read-aloud now uses the system voice; pick another model below if you prefer.</string>
+    <string name="vela_listening">Listening</string>
+    <string name="vela_ear_title">Vela is listening</string>
+    <string name="vela_ear_text">Say “Vela” and what you need, even in other apps. Tap Turn off to stop listening.</string>
+    <string name="vela_ear_off">Turn off</string>
+    <string name="vela_bubble_open">Open Vela</string>
+    <string name="vela_bubble_tap_talk">Tap to talk</string>
+    <string name="vela_bubble_off">Stop listening</string>
+    <string name="vela_bubble_ready">Say “Vela” to talk</string>
+    <string name="vela_bubble_thinking">Thinking</string>
+    <string name="vela_bubble_speaking">Speaking</string>
+    <string name="vela_bubble_drop_off">Drop here to stop listening</string>
 </resources>

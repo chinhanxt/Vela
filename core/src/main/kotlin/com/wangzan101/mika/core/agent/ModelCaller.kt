@@ -10,6 +10,7 @@ import com.wangzan101.mika.core.model.ModelError
 import com.wangzan101.mika.core.model.ModelNeed
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.Part
+import com.wangzan101.mika.core.model.PrimableChatModel
 import com.wangzan101.mika.core.model.Role
 import com.wangzan101.mika.core.model.SingleToolCall
 import com.wangzan101.mika.core.model.StreamingChatModel
@@ -179,6 +180,21 @@ internal class ModelCaller(
         onText?.invoke("")
         restarted(now())
         return askRouted(history, specs, step, onText = onText)
+    }
+
+    /**
+     * Warms the server's prompt cache for the next main request: the system prompt, [specs] and [history] exactly as the
+     * next [ask] would send them (same model in the chain, same [viewFor], same compressed view, same [promptTransform]),
+     * so that request only adds what comes after [history]. Nothing is answered. A model that cannot be primed
+     * ([PrimableChatModel]), or a group, is left alone; failures are swallowed by the model.
+     */
+    suspend fun primeNext(history: List<Message>, specs: List<ToolSpec>) {
+        val using = chain[chainIndex]
+        val target = using as? PrimableChatModel ?: return
+        val view = viewFor(history, using)
+        val sent = ContextRecovery.ensure(view, compressorFor(using).current(view, using.capabilities.contextTokens))
+        val prompt = promptTransform?.invoke(systemPrompt) ?: systemPrompt
+        target.prime(prompt, sent, specs)
     }
 
     /** 最后一条模型回复之后有用户自己的话(插话,见 [Author.User]);开局那句在第一条回复之前,不算。 */

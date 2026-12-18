@@ -16,6 +16,19 @@ import org.junit.rules.TemporaryFolder
 class VoiceSettingsTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    @Test fun styleDefaultsToBriefAndIsKept() {
+        assertEquals(com.wangzan101.mika.voice.VoiceStyle.Brief, VoiceSettings(MemoryPrefs()).state.value.style)
+        // settings saved before the style existed read as Brief too
+        val old = MemoryPrefs()
+        old.edit().putString("voice_settings", "{\"enabled\":true,\"autoRead\":true}").apply()
+        assertEquals(com.wangzan101.mika.voice.VoiceStyle.Brief, VoiceSettings(old).state.value.style)
+        assertTrue(VoiceSettings(old).state.value.autoRead)
+
+        val prefs = MemoryPrefs()
+        VoiceSettings(prefs).setStyle(com.wangzan101.mika.voice.VoiceStyle.Full)
+        assertEquals(com.wangzan101.mika.voice.VoiceStyle.Full, VoiceSettings(prefs).state.value.style)
+    }
+
     @Test fun reconcileKeepsChoiceAndMarksMigrated() {
         val store = ProviderStore(tmp.root, AesGcmKeyCipher { error("No credentials in this fixture") })
         val p = store.connect("Speech", ProviderConfig.Kind.OpenAiCompat, "https://tts.test/v1", null, emptyList())

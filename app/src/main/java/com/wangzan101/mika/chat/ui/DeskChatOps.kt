@@ -8,7 +8,10 @@ import com.wangzan101.mika.chat.SharedFile
 import com.wangzan101.mika.core.agent.DeskTurn
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.agent.UserWords
+import com.wangzan101.mika.core.frontdesk.ClaimGate
+import com.wangzan101.mika.core.frontdesk.DESK_LINE_MAX_CHARS
 import com.wangzan101.mika.core.frontdesk.DESK_RESULT_MAX_CHARS
+import com.wangzan101.mika.core.frontdesk.DeskTaskPhase
 import com.wangzan101.mika.core.frontdesk.DeskBrain
 import com.wangzan101.mika.core.frontdesk.DeskEvent
 import com.wangzan101.mika.core.frontdesk.DeskReport
@@ -18,6 +21,10 @@ import com.wangzan101.mika.core.frontdesk.DeskTools
 import com.wangzan101.mika.core.frontdesk.DeskWords
 import com.wangzan101.mika.core.frontdesk.FrontDesk
 import com.wangzan101.mika.core.frontdesk.ReplyContext
+import com.wangzan101.mika.core.frontdesk.DeskTaskView
+import com.wangzan101.mika.core.frontdesk.TaskContinuation
+import com.wangzan101.mika.core.reflex.PhoneActionRequest
+import com.wangzan101.mika.core.reflex.ReflexIntent
 import com.wangzan101.mika.core.reflex.ReflexOutcome
 import com.wangzan101.mika.core.reflex.VietnameseReflexClassifier
 import com.wangzan101.mika.frontdesk.DeskNotifier
@@ -49,6 +56,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -69,6 +78,24 @@ class DeskChatDeps(
     val title: suspend (conversationId: String, first: String) -> Unit = { _, _ -> },
     /** 可选的 System 1 本机快反射钩子（< 50ms）；未显式注入时在真实 App 进程内自动走 [DeskRegistry.appReflex]。 */
     val reflex: (suspend (userText: String) -> ReflexOutcome)? = null,
+    /**
+     * Whether Vela can operate the phone's screen right now (accessibility on). A phone action started while it is off
+     * says so honestly instead of sounding like it will simply happen.
+     */
+    val phoneReady: () -> Boolean = { true },
+    /**
+     * A throwaway desk built exactly like [brain] would build the next one, around a
+     * [com.wangzan101.mika.core.frontdesk.PrimingModel]: used to warm the server's prompt cache while the person is still
+     * talking ([ChatDesk.prime]). Null where priming is not worth it (a paid service, no model), or not wired.
+     */
+    val primeBrain: ((conversationId: String?, mainOverride: ModelChoice?) -> DeskBrain?)? = null,
+    /**
+     * Whether the running task [taskId] works on a screen of its own (the hidden agent display) rather than on the user's
+     * screen. True: a screen gesture said now ("cuộn xuống nữa", "quay lại") is meant for the task and is handed to it as
+     * a steer instead of moving the user's screen. A mode that runs tasks on the user's own screen answers false, and the
+     * gesture is done there as a reflex. The single seam for that decision ([DeskChatOps.taskOwnsScreen]).
+     */
+    val taskOwnsScreen: (taskId: String) -> Boolean = { true },
 )
 
 /**
@@ -113,6 +140,22 @@ internal class ChatDesk(private val vm: ChatViewModel, private val session: Chat
      */
     fun handles(conversationId: String?): Boolean =
         conversationId == null || !children.getOrPut(conversationId) { vm.store.deskParent(conversationId) != null }
+
+    /** The desk of [conversationId] is still answering something: its server is busy and must not be primed now. */
+    fun answering(conversationId: String?): Boolean =
+        conversationId != null && synchronized(lines) { lines[conversationId] }?.answering == true
+
+    /**
+     * Has the server read what the desk will send for [conversationId] next (null: a conversation not started yet) —
+     * system prompt, tools, the stored turns — and answer nothing ([com.wangzan101.mika.core.frontdesk.primeDesk]).
+     */
+    suspend fun prime(conversationId: String?) {
+        val make = deps.primeBrain ?: return
+        val brain = make(conversationId, vm.effectiveMainModelChoice(conversationId)) ?: return
+        val prior = if (conversationId == null) emptyList()
+        else withContext(vm.io) { runCatching { vm.store.turns(conversationId) }.getOrDefault(emptyList()) }
+        com.wangzan101.mika.core.frontdesk.primeDesk(brain, prior)
+    }
 
     /** 这条会话的前台入口;同一条会话一直是同一个(它记着这条会话的前台说过的话)。 */
     fun line(conversationId: String): DeskChatOps = synchronized(lines) {
@@ -208,6 +251,9 @@ internal class DeskChatOps(
 
     private class Stopped : CancellationException("Chat stopped")
 
+    /** A reply (or a report) of this conversation is still being written. */
+    val answering: Boolean get() = replies.isNotEmpty()
+
     /** 停下这条会话的前台工作,不取消常驻前台的汇报投递循环。 */
     fun stopReplies() {
         replies.toList().forEach { it.cancel(Stopped()) }
@@ -221,6 +267,12 @@ internal class DeskChatOps(
 
     /** 附件还在导入当前会话、尚未派给子任务时也属于这次发送。 */
     fun trackAttachmentImport(job: Job) { tracked(job) }
+
+    /**
+     * When something the user asked for was last really done on the phone (a reflex reported it handled), by [ChatViewModel.clock].
+     * A reply saying an action is done is only let through shortly after that, or after a task of this conversation finished.
+     */
+    @Volatile private var actedAt = 0L
 
     /** 起标题这件事这条入口做过没有。 */
     @Volatile private var named = false
@@ -246,13 +298,15 @@ internal class DeskChatOps(
         beforeSend: (() -> Boolean)? = null,
     ): Boolean {
         val plainWords = UserWords.saidToDesk(text).trim()
+        // Only the user's own words (nothing quoted, no screen or file lines): the composer and the voice path hand over
+        // what was said to Vela, so such an utterance is addressed to it.
         val pureUtterance = plainWords.isNotEmpty() && plainWords == text.trim()
         val customReflex = deps.reflex
-        val matchedIntent = if (pureUtterance && customReflex == null) {
-            VietnameseReflexClassifier.classify(plainWords)
-        } else {
-            null
-        }
+        val classified = if (pureUtterance) VietnameseReflexClassifier.classify(plainWords) else null
+        val matchedIntent = classified?.takeIf { customReflex == null }
+        // Said while one task runs and plainly about it: may go straight into that task ([steerRunning]).
+        val gesture = (classified as? ReflexIntent.Navigate)?.action in TASK_GESTURES
+        val continuation = pureUtterance && TaskContinuation.matches(plainWords)
         val appCoordinator = if (matchedIntent != null) {
             DeskRegistry.appReflex ?: run {
                 runCatching { deps.desk(conversationId) }
@@ -262,9 +316,12 @@ internal class DeskChatOps(
             null
         }
         val canTryReflex = pureUtterance && (customReflex != null || (matchedIntent != null && appCoordinator != null))
+        // Asking for something to be done on the phone: never answered by the talking model (it cannot act and a small
+        // model happily says "Đã mở YouTube…"); what a reflex does not handle is started as work right away.
+        val actionRequest = pureUtterance && PhoneActionRequest.isRequest(plainWords)
 
         val brain = deps.brain(conversationId, vm.effectiveMainModelChoice(conversationId))
-        if (brain == null && !canTryReflex) {
+        if (brain == null && !canTryReflex && !gesture && !continuation) {
             _ui.update { it.copy(blocked = listOf(Problem.NoModel)) }
             return false
         }
@@ -292,6 +349,36 @@ internal class DeskChatOps(
         var blockedSynchronously = false
         val job = vm.scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val replyContext = currentCoroutineContext()
+            // Quick paths first and outside the turn queue, so they never wait behind a reply still being written:
+            // a correction of the one running task goes straight into it, then an instant reflex. Each utterance takes
+            // exactly one path; only what neither takes queues for the desk model below.
+            val quick = try {
+                val steered = if (gesture || continuation) steerRunning(plainWords, gesture) else null
+                if (steered != null) {
+                    QuickReply(tr(R.string.steer_received), toolLabel(DeskTools.ADD, steered), spoken = false)
+                } else if (canTryReflex) {
+                    val outcome = customReflex?.invoke(plainWords)
+                        ?: matchedIntent?.let { appCoordinator?.execute(it, speakFeedback = true) }
+                        ?: ReflexOutcome.PassToSystem2
+                    (outcome as? ReflexOutcome.Handled)?.let {
+                        actedAt = vm.clock()
+                        // the app's reflex speaks for itself; an injected one is read like any reply
+                        QuickReply(it.displayReply, null, spoken = customReflex == null)
+                    }
+                } else {
+                    null
+                }
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { inOrder { persist(Turn(text, "", DeskTurn.STATUS, runId = runId, atMs = startedAt)) } }
+                throw e
+            }
+            if (quick != null) {
+                update(runId) { it.copy(deskReply = quick.text, deskTool = quick.tool ?: it.deskTool, status = ExchangeStatus.Done(quick.text, null)) }
+                if (!quick.spoken) autoRead(runId)
+                // stored after the turns sent before it, so the conversation reads back in the order it was said
+                withContext(NonCancellable) { inOrder { persist(Turn(text, quick.text, DeskTurn.STATUS, runId = runId, atMs = startedAt)) } }
+                return@launch
+            }
             // 先按发送顺序排上队;停止只取消回话,不取消等待落库的位置。
             withContext(NonCancellable) {
                 turns.withLock {
@@ -300,38 +387,18 @@ internal class DeskChatOps(
                         // 模型仍在原来的可取消上下文里运行。
                         withContext(replyContext) {
                             answering = true
-                            val reflexOutcome = if (canTryReflex) {
-                                customReflex?.invoke(plainWords)
-                                    ?: matchedIntent?.let { appCoordinator?.execute(it, speakFeedback = true) }
-                                    ?: ReflexOutcome.PassToSystem2
+                            if (brain != null) {
+                                if (actionRequest && !busy()) act(text, plainWords, runId, startedAt)
+                                else answer(brain, text, runId, startedAt)
                             } else {
-                                ReflexOutcome.PassToSystem2
-                            }
-                            when (reflexOutcome) {
-                                is ReflexOutcome.Handled -> {
-                                    val spoken = reflexOutcome.displayReply
-                                    update(runId) {
-                                        it.copy(deskReply = spoken, status = ExchangeStatus.Done(spoken, null))
-                                    }
-                                    if (customReflex != null) {
-                                        autoRead(runId)
-                                    }
-                                    persist(Turn(text, spoken, DeskTurn.STATUS, runId = runId, atMs = startedAt))
-                                }
-                                ReflexOutcome.PassToSystem2 -> {
-                                    if (brain != null) {
-                                        answer(brain, text, runId, startedAt)
-                                    } else {
-                                        blockedSynchronously = true
-                                        remove(runId)
-                                        _ui.update { cur ->
-                                            if (cur.conversationId != conversationId) cur
-                                            else cur.copy(
-                                                blocked = listOf(Problem.NoModel),
-                                                input = cur.input.ifBlank { text },
-                                            )
-                                        }
-                                    }
+                                blockedSynchronously = true
+                                remove(runId)
+                                _ui.update { cur ->
+                                    if (cur.conversationId != conversationId) cur
+                                    else cur.copy(
+                                        blocked = listOf(Problem.NoModel),
+                                        input = cur.input.ifBlank { text },
+                                    )
                                 }
                             }
                         }
@@ -453,12 +520,16 @@ internal class DeskChatOps(
             }
             val reply = StringBuilder()
             val tasks = mutableListOf(taskId)
+            val gate = ClaimGate()
             try {
                 prepare(brain)
+                val ctx = context(runId, reply, tasks, executor(DeskWords.None), gate = gate)
                 withContext(vm.store.meter(conversationId)) {
-                    brain.notice(noticeText(report), context(runId, reply, tasks, executor(DeskWords.None)))
+                    brain.notice(noticeText(report), ctx)
                 }
+                ctx.emit(gate.finish())
             } catch (e: CancellationException) {
+                reply.append(gate.finish())
                 val text = reply.toString()
                 if (e is Stopped && text.isNotBlank()) {
                     withContext(NonCancellable) {
@@ -526,17 +597,24 @@ internal class DeskChatOps(
             null
         }
         page.setStreamingReader(streamingReader)
+        val plain = UserWords.saidToDesk(text).trim()
+        // A claim that something was done on the phone never reaches the user unless it really was
+        val gate = ClaimGate(::actionVerified)
         try {
             prepare(brain)
-            current = UserWords.saidToDesk(text).ifBlank { null }
+            current = plain.ifBlank { null }
+            val ctx = context(runId, reply, tasks, executor(words), streamingReader, gate)
             withContext(vm.store.meter(conversationId)) {
-                brain.reply(text, context(runId, reply, tasks, executor(words), streamingReader))
+                brain.reply(text, ctx)
             }
+            ctx.emit(gate.finish())
+            if (gate.blocked) ctx.emit(spacer(reply) + honestInstead(plain, tasks, runId))
         } catch (e: CancellationException) {
             current = null
             streamingReader?.cancel()
             page.clearStreamingReader(streamingReader)
-            // 被停下:已经说出来的留着,这一轮收尾
+            // 被停下:已经说出来的留着(还压在关卡里的半句核过再留),这一轮收尾
+            reply.append(gate.finish())
             val spoken = reply.toString()
             update(runId) { it.copy(deskReply = spoken, status = ExchangeStatus.Done(spoken, null)) }
             // 派出去的任务得记进这一轮,下次打开会话才接得回来
@@ -575,13 +653,30 @@ internal class DeskChatOps(
         tasks: MutableList<String>,
         exec: DeskToolExecutor,
         streamingReader: StreamingAutoReader? = null,
-    ) = object : ReplyContext {
+        gate: ClaimGate? = null,
+    ) = TurnContext(runId, reply, tasks, exec, streamingReader, gate)
+
+    /** One reply's context: what the model says goes through [gate] (when given) before it is shown and read aloud. */
+    private inner class TurnContext(
+        private val runId: String,
+        private val reply: StringBuilder,
+        private val tasks: MutableList<String>,
+        private val exec: DeskToolExecutor,
+        private val streamingReader: StreamingAutoReader?,
+        private val gate: ClaimGate?,
+    ) : ReplyContext {
         private var lastUiFlushNs = 0L
         private var pendingUiFlush = false
 
         override suspend fun say(delta: String) {
-            reply.append(delta)
-            if (delta.isNotEmpty()) streamingReader?.onDelta(delta)
+            emit(gate?.feed(delta) ?: delta)
+        }
+
+        /** Shows and reads [text] as part of this reply, past the gate. */
+        suspend fun emit(text: String) {
+            if (text.isEmpty()) return
+            reply.append(text)
+            streamingReader?.onDelta(text)
             val nowNs = System.nanoTime()
             if (uiCoalesceNs == 0L || lastUiFlushNs == 0L || nowNs - lastUiFlushNs >= uiCoalesceNs) {
                 lastUiFlushNs = nowNs
@@ -612,6 +707,125 @@ internal class DeskChatOps(
             return result
         }
     }
+
+    /**
+     * A phone action the user asked for ([PhoneActionRequest]) that no reflex handled: started as work straight away,
+     * with the user's own words, and answered with an honest line that it is being done (never that it is done).
+     * When it could not be started, or the screen cannot be operated (accessibility off), the line says so.
+     */
+    private suspend fun act(text: String, plain: String, runId: String, startedAt: Long) {
+        val tasks = mutableListOf<String>()
+        try {
+            val reply = startAction(plain, note = directRequestNote(plain), tasks = tasks)
+            update(runId) { it.copy(deskReply = reply, deskTasks = it.deskTasks + tasks, status = ExchangeStatus.Done(reply, null)) }
+            autoRead(runId)
+            withContext(NonCancellable) { persist(Turn(text, reply, DeskTurn.STATUS, runId = runId, atMs = startedAt, deskTasks = tasks)) }
+        } catch (e: CancellationException) {
+            update(runId) { it.copy(deskTasks = it.deskTasks + tasks, status = ExchangeStatus.Done("", null)) }
+            withContext(NonCancellable) { persist(Turn(text, "", DeskTurn.STATUS, runId = runId, atMs = startedAt, deskTasks = tasks)) }
+            throw e
+        }
+    }
+
+    /** Dispatches [plain] (the user's own words) as a task; returns the honest line to say. Started tasks go into [tasks]. */
+    private suspend fun startAction(plain: String, note: String?, tasks: MutableList<String>): String {
+        val before = current
+        current = plain
+        val result = try {
+            executor(words).execute(DeskTools.DISPATCH, buildJsonObject {
+                put("words", plain)
+                put("title", ChatCopy.plainTitle(plain).take(DESK_LINE_MAX_CHARS))
+                if (note != null) put("note", note)
+            })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } finally {
+            current = before
+        }
+        val status = result?.string("status")
+        val taskId = result?.string("task_id")
+        if (taskId == null || status !in STARTED) return tr(R.string.desk_action_not_started)
+        if (status != "already_dispatched") tasks += taskId
+        return if (deps.phoneReady()) tr(R.string.desk_action_started) else tr(R.string.desk_action_started_no_access)
+    }
+
+    /**
+     * What to say after a claim was cut out of the model's reply: already working on it → that it is in progress;
+     * the user asked for (or asked again for) a phone action and nothing is under way → start it now;
+     * otherwise → that it has not been done.
+     */
+    private suspend fun honestInstead(plain: String, tasks: MutableList<String>, runId: String): String {
+        if (tasks.isNotEmpty()) return tr(R.string.desk_claim_in_progress)
+        if (busy()) return tr(R.string.desk_claim_in_progress)
+        if (!PhoneActionRequest.needsAction(plain)) return tr(R.string.desk_claim_not_done)
+        val earlier = said.lastOrNull { it != plain && PhoneActionRequest.isRequest(it) }
+        val note = if (PhoneActionRequest.isRetry(plain) && earlier != null) "The user is asking again for an earlier request that was not done: $earlier"
+            else directRequestNote(plain)
+        val started = mutableListOf<String>()
+        val line = startAction(plain, note, started)
+        if (started.isNotEmpty()) {
+            tasks += started
+            update(runId) { it.copy(deskTasks = it.deskTasks + started) }
+        }
+        return line
+    }
+
+    /** A claimed action is true only right after a reflex did it or a task of this conversation finished. */
+    private fun actionVerified(): Boolean {
+        val now = vm.clock()
+        if (now - actedAt < ACTION_FRESH_MS) return true
+        val ui = _ui.value
+        return ui.conversationId == conversationId &&
+            ui.deskTasks.any { it.state == DeskTaskPhase.Done && now - it.updatedAt < ACTION_FRESH_MS }
+    }
+
+    /** Work of this conversation is under way or waiting on the user: what they say now belongs to it, not to a new task. */
+    private suspend fun busy(): Boolean = openTasks().isNotEmpty()
+
+    /** This conversation's tasks that are running, queued or waiting on the user. */
+    private suspend fun openTasks(): List<DeskTaskView> = withContext(vm.io) {
+        runCatching { deps.desk(conversationId).active.value }.getOrDefault(emptyList())
+    }.filter { it.state == DeskTaskPhase.Running || it.state == DeskTaskPhase.Queued || it.state == DeskTaskPhase.NeedsYou }
+
+    /** Whether the running task [taskId] works on its own screen, so a screen gesture said now is meant for it. */
+    private fun taskOwnsScreen(taskId: String): Boolean = runCatching { deps.taskOwnsScreen(taskId) }.getOrDefault(false)
+
+    /**
+     * Hands [plain] (the user's own words, already remembered as said) straight to the task of this conversation, without
+     * a desk model turn, when exactly one task is open and it is running (nothing queued, nothing waiting on an answer).
+     * [gesture]: a screen gesture, taken only while that task works on a screen of its own ([taskOwnsScreen]); otherwise
+     * a correction or continuation of the task ([TaskContinuation]). Goes through the desk's executor like `add_to_task`
+     * (task in the ledger, words verified). Returns the task steered, or null when it was not taken: the utterance then
+     * follows the ordinary path.
+     */
+    private suspend fun steerRunning(plain: String, gesture: Boolean): String? {
+        val only = openTasks().singleOrNull()?.takeIf { it.state == DeskTaskPhase.Running } ?: return null
+        if (gesture && !taskOwnsScreen(only.taskId)) return null
+        val result = try {
+            executor(words).execute(DeskTools.ADD, buildJsonObject {
+                put("task_id", only.taskId)
+                put("words", plain)
+            })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        return only.taskId.takeIf { result.string("status") == "ok" }
+    }
+
+    /** Runs [block] in this conversation's turn order: after the turns sent before, before the ones sent after. */
+    private suspend fun <T> inOrder(block: suspend () -> T): T = turns.withLock { block() }
+
+    /**
+     * The brief that goes with a phone action started straight from the user's words ([act]): they already read as a request
+     * to act on the phone ([PhoneActionRequest]), so the task is told so and does not ask a model again whether to act.
+     */
+    private fun directRequestNote(plain: String) = DIRECT_PHONE_NOTE_PREFIX + plain
+
+    private fun spacer(reply: CharSequence) = if (reply.isEmpty() || reply.last().isWhitespace()) "" else " "
 
     /**
      * 每一轮回话、汇报前:重读这条会话存下的轮次(别的入口写进来的也在),垫给这一轮新造的前台,记下其中用户说过的话。
@@ -706,10 +920,25 @@ internal class DeskChatOps(
 
     private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 
+    /** What a quick path ([send]) answered: shown and stored as the reply; [spoken] when it was already read aloud. */
+    private class QuickReply(val text: String, val tool: String?, val spoken: Boolean)
+
     companion object {
         private const val UI_COALESCE_NS = 24_000_000L
+
+        /** Screen gestures that, while a task works on its own screen, belong to the task, not the user's screen. */
+        private val TASK_GESTURES = setOf(ReflexIntent.NavAction.BACK, ReflexIntent.NavAction.SCROLL_UP, ReflexIntent.NavAction.SCROLL_DOWN)
+
+        /** How long after a reflex acted, or a task finished, a reply may still say it is done. */
+        private const val ACTION_FRESH_MS = 10 * 60_000L
+
+        /** Dispatch results that mean the work is (already) under way. */
+        private val STARTED = setOf("started", "queued", "already_dispatched")
 
         /** 前台那一轮的编号前缀(见 [DeskTurn.RUN_PREFIX]):只用来认这一轮,没有运行记录可看。 */
         const val RUN_PREFIX = DeskTurn.RUN_PREFIX
     }
 }
+
+/** Start of the brief [DeskChatOps] gives a phone action it dispatches straight from the user's words; such tasks get the lean voice tool set. */
+internal const val DIRECT_PHONE_NOTE_PREFIX = "The user asked for this phone action directly, in these words: "

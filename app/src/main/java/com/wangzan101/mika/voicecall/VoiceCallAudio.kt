@@ -118,7 +118,7 @@ class AndroidVoiceCallAudio(context: Context) : VoiceCallAudio {
     }
 
     override fun startCapture(inputSource: Int): Boolean {
-        val next = PcmRecorder(streaming = true, unbounded = true, inputSource = inputSource, chunkMs = 20)
+        val next = PcmRecorder(streaming = true, unbounded = true, inputSource = inputSource, chunkMs = 20, sensesVoice = false)
         if (!next.start()) return false
         recorder = next
         _micSilenced.value = false

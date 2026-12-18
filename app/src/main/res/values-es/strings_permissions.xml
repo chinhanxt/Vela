@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">Permitir a Vela</string>
+    <string name="perm_accept">Permitir</string>
+    <string name="perm_done">Listo</string>
+    <string name="perm_mic">Micrófono</string>
+    <string name="perm_notifications">Notificaciones</string>
+    <string name="perm_phone">Llamadas</string>
+    <string name="perm_contacts">Contactos</string>
+    <string name="perm_call_log">Historial de llamadas</string>
+    <string name="perm_sms">Mensajes</string>
+    <string name="perm_camera">Cámara</string>
+    <string name="perm_location">Ubicación</string>
+    <string name="perm_calendar">Calendario</string>
+    <string name="perm_media">Fotos y vídeos</string>
+    <string name="perm_accessibility">Controlar el teléfono</string>
+    <string name="perm_missing">Faltan %d</string>
+    <string name="perm_all">Todo listo</string>
+</resources>

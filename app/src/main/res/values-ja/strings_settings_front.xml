@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">AI ブレイン</string>
+    <string name="settings_listen">Vela が聞く</string>
+    <string name="settings_speak">Vela が話す</string>
+    <string name="settings_setup">設定する人向け</string>
+    <string name="settings_setup_sub">メッセージ、データ、詳細</string>
+    <string name="settings_more">その他</string>
+    <string name="settings_less">閉じる</string>
+    <string name="scam_check">詐欺をチェック</string>
+    <string name="scam_calls">通話中の詐欺対策</string>
+    <string name="scam_on">オン</string>
+    <string name="scam_off">オフ</string>
+</resources>

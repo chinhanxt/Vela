@@ -64,4 +64,15 @@
     <string name="capsule_voice_service_need_mic">Pengenalan ucapan belum bisa merekam · ketuk</string>
     <string name="capsule_voice_open">Buka Mika</string>
     <string name="voice_tts_shut_down">%1$s telah dihentikan oleh penyedia. Bacakan kini memakai suara sistem; pilih model lain di bawah jika mau.</string>
+    <string name="vela_listening">Mendengarkan</string>
+    <string name="vela_ear_title">Vela sedang mendengarkan</string>
+    <string name="vela_ear_text">Ucapkan “Vela” lalu apa yang Anda perlukan, bahkan di aplikasi lain. Ketuk Matikan untuk berhenti mendengarkan.</string>
+    <string name="vela_ear_off">Matikan</string>
+    <string name="vela_bubble_open">Buka Vela</string>
+    <string name="vela_bubble_tap_talk">Ketuk untuk bicara</string>
+    <string name="vela_bubble_off">Berhenti mendengarkan</string>
+    <string name="vela_bubble_ready">Ucapkan “Vela” untuk bicara</string>
+    <string name="vela_bubble_thinking">Berpikir</string>
+    <string name="vela_bubble_speaking">Berbicara</string>
+    <string name="vela_bubble_drop_off">Lepas di sini untuk berhenti mendengarkan</string>
 </resources>

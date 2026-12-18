@@ -92,6 +92,14 @@ class TtsSelectionController(private val environment: VoiceModelEnvironment) {
         return FallbackTtsModel.of(chain, model, ::requireModel, environment.accountResolver, create)
     }
 
+    /** Readies the chosen voice and its backups while the person is still talking, so the reply starts at once. */
+    fun prewarm(context: Context) {
+        val ref = current() ?: return
+        for (each in listOf(ref) + backupsFor(ref)) {
+            runCatching { requireModel(each).let { environment.registry.tts(it).prewarm(context, it) } }
+        }
+    }
+
     /** [ref] 的备援链:它是朗读选中的那个模型时是 [VoiceSelections.ttsFallbacks],否则(比如 AI 电话自己选的朗读模型)没有。 */
     fun backupsFor(ref: VoiceModelRef): List<VoiceModelRef> {
         val selections = environment.catalog.state.value.selections

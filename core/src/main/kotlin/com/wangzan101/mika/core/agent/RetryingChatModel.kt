@@ -6,6 +6,7 @@ import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelError
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.Part
+import com.wangzan101.mika.core.model.PrimableChatModel
 import com.wangzan101.mika.core.model.StreamingChatModel
 import com.wangzan101.mika.core.model.ToolSpec
 import kotlinx.coroutines.CancellationException
@@ -24,7 +25,7 @@ import kotlinx.coroutines.CancellationException
 class RetryingChatModel(
     private val models: List<ChatModel>,
     private val retry: RetryPolicy = RetryPolicy(),
-) : StreamingChatModel {
+) : StreamingChatModel, PrimableChatModel {
     init {
         require(models.isNotEmpty()) { "RetryingChatModel requires at least one model" }
     }
@@ -44,6 +45,11 @@ class RetryingChatModel(
         tools: List<ToolSpec>,
         onText: (String) -> Unit,
     ): ModelReply = attempt(system, messages, tools, onText)
+
+    /** Every call starts with the first model, so that is the one whose cache is warmed; best effort, never retried. */
+    override suspend fun prime(system: String, messages: List<Message>, tools: List<ToolSpec>) {
+        (models.first() as? PrimableChatModel)?.prime(system, messages, tools)
+    }
 
     private suspend fun attempt(system: String, messages: List<Message>, tools: List<ToolSpec>, onText: ((String) -> Unit)?): ModelReply {
         var waited = 0L

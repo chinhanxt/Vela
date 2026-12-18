@@ -84,7 +84,9 @@ class SherpaOnnxBackend(
                 }
                 stream.acceptWaveform(toFloat(pcm), Wav.RATE)
                 recognizer.decode(stream)
-                return recognizer.getResult(stream).text.trim()
+                val text = recognizer.getResult(stream).text.trim()
+                // Zipformer 的词表是全大写的(越南语那个包):转成小写,和别的模型、和界面上的写法一致
+                return if (family == ZIPFORMER_TRANSDUCER) text.lowercase(java.util.Locale.ROOT) else text
             } finally {
                 stream.release()
             }

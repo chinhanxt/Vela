@@ -90,7 +90,6 @@ import com.wangzan101.mika.velahub.ui.VelaQuickLaunchers
 import com.wangzan101.mika.velahub.ui.VelaScamShieldSheet
 import com.wangzan101.mika.velahub.ui.VelaScreenTorchDialog
 import com.wangzan101.mika.velahub.ui.VelaSheetDragHandle
-import com.wangzan101.mika.velahub.ui.VelaSkydiveScreen
 import com.wangzan101.mika.velahub.ui.dialVelaFamilyContact
 import com.wangzan101.mika.velahub.ui.dispatchVelaAlarm
 import com.wangzan101.mika.velahub.ui.formatSpeedLabel
@@ -177,6 +176,8 @@ internal fun EmptyState(
     onStopSpeaking: () -> Unit = {},
     onOpenVoiceSettings: () -> Unit = {},
     onSendDirect: ((String) -> Unit)? = null,
+    /** Opens the Vela voice screen; without a host route it brings Vela's main screen (the voice screen) forward. */
+    onOpenVela: (() -> Unit)? = null,
 ) {
     val baseDensity = LocalDensity.current
     val context = LocalContext.current
@@ -190,7 +191,6 @@ internal fun EmptyState(
 
     var showScamShield by rememberSaveable { mutableStateOf(false) }
     var showCallScamShield by remember { mutableStateOf(false) }
-    var showSkydive by remember { mutableStateOf(false) }
     var showHandsFree by rememberSaveable { mutableStateOf(false) }
     var showMedicineAlarm by rememberSaveable { mutableStateOf(false) }
     var showFamilyCall by rememberSaveable { mutableStateOf(false) }
@@ -239,6 +239,10 @@ internal fun EmptyState(
     }
 
     val speaker = rememberVelaSpeaker()
+
+    fun openVela() {
+        if (onOpenVela != null) onOpenVela() else app?.stage?.openVela()
+    }
     val torch = rememberVelaTorchController()
 
     fun refreshFamilyContactAsync() {
@@ -463,11 +467,11 @@ internal fun EmptyState(
                         )
 
                         VelaPriorityFeatureCard(
-                            icon = MikaIcons.TouchControl,
-                            title = "Vela Skydive · Cầm tay Chỉ việc",
-                            subtitle = "Nhìn màn hình trực tiếp 60fps, khoanh vòng chỉ nút bấm hoặc làm thay vừa nói vừa chạy",
-                            tag = "vela-card-skydive",
-                            onClick = { showSkydive = true },
+                            icon = MikaIcons.Mic,
+                            title = "Nói chuyện với Vela",
+                            subtitle = "Cứ nói điều bạn cần, Vela làm giúp và chỉ lên tiếng khi cần",
+                            tag = "vela-card-voice",
+                            onClick = { openVela() },
                         )
                     }
 
@@ -733,11 +737,11 @@ internal fun EmptyState(
                                     onClick = { showCallScamShield = true },
                                 )
                                 VelaQuickAppChip(
-                                    label = "Skydive · Chỉ dẫn",
-                                    icon = MikaIcons.TouchControl,
-                                    tag = "vela-chat-skydive-btn",
+                                    label = "Nói với Vela",
+                                    icon = MikaIcons.Mic,
+                                    tag = "vela-chat-voice-btn",
                                     modifier = Modifier.fillMaxWidth(),
-                                    onClick = { showSkydive = true },
+                                    onClick = { openVela() },
                                 )
                                 VelaQuickAppChip(
                                     label = "Chế độ Buổi tối",
@@ -772,11 +776,11 @@ internal fun EmptyState(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 VelaQuickAppChip(
-                                    label = "Skydive · Chỉ dẫn",
-                                    icon = MikaIcons.TouchControl,
-                                    tag = "vela-chat-skydive-btn",
+                                    label = "Nói với Vela",
+                                    icon = MikaIcons.Mic,
+                                    tag = "vela-chat-voice-btn",
                                     modifier = Modifier.weight(1f),
-                                    onClick = { showSkydive = true },
+                                    onClick = { openVela() },
                                 )
                                 VelaQuickAppChip(
                                     label = "Chế độ Buổi tối",
@@ -881,12 +885,6 @@ internal fun EmptyState(
             speaker = speaker,
         )
     }
-
-    VelaSkydiveScreen(
-        visible = showSkydive,
-        onDismiss = { showSkydive = false },
-        speaker = speaker,
-    )
 
     VelaHandsFreeScreen(
         visible = showHandsFree,

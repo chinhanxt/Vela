@@ -20,6 +20,7 @@ import com.wangzan101.mika.core.miniapp.MiniAppMark
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.i18n.trPlural
 import com.wangzan101.mika.task.TaskService
+import com.wangzan101.mika.task.alertQuietly
 import com.wangzan101.mika.ui.MarkdownModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -122,6 +123,7 @@ class DeskNotifier(
                         .setStyle(Notification.BigTextStyle().bigText(notice.text))
                         .setContentIntent(TaskService.openApp(context, notice.conversationId))
                         .setAutoCancel(true)
+                        .apply { if ((context.applicationContext as? com.wangzan101.mika.MikaApp)?.stage?.showing == true) alertQuietly() }
                         .build())
             } catch (e: Exception) {
                 // 发不出通知(没有通知权限等)时汇报已经写回会话,打开会话照样看得到。

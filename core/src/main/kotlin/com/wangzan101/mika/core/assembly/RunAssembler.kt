@@ -4,6 +4,9 @@ import com.wangzan101.mika.core.capability.Capability
 import com.wangzan101.mika.core.agent.CoreSections
 import com.wangzan101.mika.core.general.GeneralGroup
 import com.wangzan101.mika.core.run.GUEST_VERBS
+import com.wangzan101.mika.core.run.ToolProfile
+import com.wangzan101.mika.core.run.VOICE_CAPABILITIES
+import com.wangzan101.mika.core.run.VOICE_VERBS
 import com.wangzan101.mika.core.run.RunSpec
 import com.wangzan101.mika.core.run.Attendance
 import com.wangzan101.mika.core.run.RunOrigin
@@ -27,7 +30,10 @@ internal class RunAssembler(private val providers: List<CapabilityProvider>) {
         check(providers.map { it.id }.distinct().size == providers.size) { "duplicate capability provider ids" }
         val child = spec.provenance.origin == RunOrigin.Child
         val readOnly = spec.readOnly || child
+        val voice = spec.toolProfile == ToolProfile.Voice
         val capabilities = providers.filter { !spec.guest && (spec.capabilities == null || it.id in spec.capabilities) &&
+            // spoken phone task: only the phone screen, phone data and calls (see VOICE_CAPABILITIES)
+            (!voice || it.id in VOICE_CAPABILITIES) &&
             // 子任务只读:小应用也只剩 miniapp_open、miniapp_query(设计稿 §10.1);要 SpawnAgent 把它放进 capabilities 才有
             (!child || it.id in setOf("web", "sandbox", com.wangzan101.mika.core.miniapp.MINIAPP)) }
             .mapNotNull { it.open(spec) }
@@ -39,8 +45,10 @@ internal class RunAssembler(private val providers: List<CapabilityProvider>) {
             .filter { !readOnly || it.risk == Risk.Read }
             // 不是主人在说话:只留不碰主人数据的那几样(白名单,新加的通用工具默认不给)
             .filter { !spec.guest || it.verb in GUEST_VERBS }
+            .filter { !voice || it.verb in VOICE_VERBS }
         val capabilityTools = capabilities.flatMap { it.tools() }.filter { !readOnly || it.risk == Risk.Read ||
             it.capability == "web" && it.verb == Verb.Navigate }
+            .filter { !voice || it.capability == "calls" || it.verb in VOICE_VERBS }
         return ToolDispatcher(capabilities, general + capabilityTools,
             listOf(CoreSections) + capabilities, config, { ctx -> capabilities.mapNotNull { it.surface }.takeIf { it.isNotEmpty() }?.let { Interfaces.attach(ctx, it, stableRefs) } ?: NoSurfaces },
             formerPrefix, renamed, retired, moved,

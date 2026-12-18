@@ -26,6 +26,16 @@ object EffectTuning {
     const val SETTLE_MS = 1_500L
     /** 看起来没变时再等这么久重看一次(界面可能是异步更新的)。 */
     const val RECHECK_MS = 700L
+
+    /**
+     * How long to wait before the second look when an action seems to have had no effect; 0 = no second look.
+     * A phone port that reports changed=false (and not still loading) has already watched accessibility events, the
+     * tree and the frames for its whole change window (ChangeWait.CAP_MS, 2.5 s) and found nothing: another
+     * [RECHECK_MS] only added 0.7 s to every no_effect step. Everything else (the port did not wait, it saw a change
+     * we do not, it says the page is still loading, or another surface) keeps the second look.
+     */
+    fun recheckMs(phone: Boolean, portChanged: Boolean?, loading: Boolean): Long =
+        if (phone && portChanged == false && !loading) 0L else RECHECK_MS
     /** 动作前看一眼最多花的时间;来不及就只按端口的事实判。 */
     const val PROBE_MS = 1_000L
     /** 动作之后判效果最多多花的时间(等待加读界面);到了就按已有的事实下结论。 */

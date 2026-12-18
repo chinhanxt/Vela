@@ -422,7 +422,7 @@ class AgentLoop(
         fun recordPromptVersion(): List<String> {
             // 提示词版本按每组都展开的样子算:同一版提示词不因这次展开了哪几组而不同
             val everything = tools.offeredNow(extra, all = true).filter(::keep)
-            emit(RunEvent.PromptVersion(now(), PromptVersion.of(SystemPrompt.assemble(basePrompt, tools.promptSections(everything, all = true)), everything)))
+            emit(RunEvent.PromptVersion(now(), PromptVersion.of(SystemPrompt.assemble(tools.gatePrompt(basePrompt, everything), tools.promptSections(everything, all = true)), everything)))
             return everything.map { it.name }
         }
 
@@ -431,7 +431,7 @@ class AgentLoop(
             val offer = tools.offeredNow(extra).filter(::keep)
             if (offer == current) return
             current = offer
-            caller.systemPrompt = SystemPrompt.assemble(basePrompt, tools.promptSections(current))
+            caller.systemPrompt = SystemPrompt.assemble(tools.gatePrompt(basePrompt, current), tools.promptSections(current))
             (tools.expanded - openGroups).forEach { emit(RunEvent.State(now(), "tools_opened", it)) }
             openGroups = tools.expanded
         }

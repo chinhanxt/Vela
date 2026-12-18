@@ -440,6 +440,12 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Vela hears "stop" and spoken answers while it works inside other apps; only during such a conversation. -->
+        <service
+            android:name=".velahub.orb.VelaEar"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <!-- 用户绑定并打开微信渠道后保持长轮询；没有本地服务器，任务仍交给 TaskService。 -->
         <service
             android:name=".wechat.WechatService"
@@ -501,6 +507,28 @@
                 android:value="Keeps sign-in alive while the user finishes account login in the external browser, for a loopback callback or device-code polling" />
         </service>
 
+        <!-- "Nhìn giúp tôi": camera -> vision model -> answer read aloud. Started by voice from anywhere (also the bubble). -->
+        <activity
+            android:name=".velahub.look.ui.LookActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.wangzan101.mika.look"
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Mika" />
+
+        <!-- Khẩn cấp: full-screen countdown, then SMS + Zalo message with location, then calls down the list. -->
+        <activity
+            android:name=".velahub.sos.EmergencyActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.wangzan101.mika.sos"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Mika" />
+
         <!-- 后台准备运行环境(解出随 APK 自带的根文件系统),只在准备期间运行 -->
         <service
             android:name=".sandbox.SandboxService"
@@ -552,6 +580,14 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/report_files" />
         </provider>
+
+        <!-- onnxruntime-android (Smart Turn) ships a telemetry ContentProvider. It runs before the ORT JNI library is
+             loaded (UnsatisfiedLinkError at every start, then a finalizer exception) and would send usage data to
+             Microsoft. Smart Turn does not need it. -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
 
         <!-- 小应用页面分享、打开文件:cache/miniapp-share/ 里的复制件,以只读地址交出去,不对外导出 -->
         <provider

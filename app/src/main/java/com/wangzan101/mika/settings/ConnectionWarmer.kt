@@ -33,6 +33,7 @@ object ConnectionWarmer {
     private const val PORT_OLLAMA = 11434
     private const val PORT_STT = 8811
     private const val PORT_TTS = 8812
+    private const val LLM_GATE_PREFIX = "llm"
     private const val DEFAULT_OLLAMA_MODEL = "qwen3.5:9b"
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -69,14 +70,16 @@ object ConnectionWarmer {
                 val origin = originKey(url)
                 val prev = lastWarmedAtMs[origin]
                 val needsSocketWarm = prev == null || now - prev >= WARM_TTL_MS
-                val prevVram = if (url.port == PORT_OLLAMA) lastOllamaVramAtMs[origin] else null
-                val needsOllamaVram = url.port == PORT_OLLAMA && (prevVram == null || now - prevVram >= OLLAMA_VRAM_TTL_MS)
+                val ollama = isOllama(url)
+                val prevVram = if (ollama) lastOllamaVramAtMs[origin] else null
+                val needsOllamaVram = ollama && (prevVram == null || now - prevVram >= OLLAMA_VRAM_TTL_MS)
                 if (!needsSocketWarm && !needsOllamaVram) continue
                 if (!inFlight.add(origin)) continue
                 val ollamaModel = if (needsOllamaVram) resolveOllamaModel(store, origin) else DEFAULT_OLLAMA_MODEL
+                val apiKey = if (ollama) runCatching { resolveApiKey(store, url) }.getOrNull() else null
                 scope.launch {
                     try {
-                        warmOrigin(url, origin, needsSocketWarm, needsOllamaVram, ollamaModel)
+                        warmOrigin(url, origin, needsSocketWarm, needsOllamaVram, ollamaModel, apiKey)
                     } catch (_: Exception) {
                         // Best-effort socket pre-warm; offline or local endpoints fail silently.
                     } finally {
@@ -93,16 +96,20 @@ object ConnectionWarmer {
         needsSocketWarm: Boolean,
         needsOllamaVram: Boolean,
         ollamaModel: String,
+        apiKey: String?,
     ) {
+        val ollama = isOllama(url)
         if (needsSocketWarm) {
-            val req = when (url.port) {
-                PORT_STT, PORT_TTS -> Request.Builder()
-                    .url(url.newBuilder().encodedPath("/health").query(null).fragment(null).build())
+            val req = if (ollama) {
+                Request.Builder()
+                    .url(ollamaApiUrl(url, "api/tags"))
                     .get()
                     .header("User-Agent", ProviderStore.DEFAULT_USER_AGENT)
+                    .withBearer(apiKey)
                     .build()
-                PORT_OLLAMA -> Request.Builder()
-                    .url(url.newBuilder().encodedPath("/api/tags").query(null).fragment(null).build())
+            } else when (url.port) {
+                PORT_STT, PORT_TTS -> Request.Builder()
+                    .url(url.newBuilder().encodedPath("/health").query(null).fragment(null).build())
                     .get()
                     .header("User-Agent", ProviderStore.DEFAULT_USER_AGENT)
                     .build()
@@ -117,20 +124,43 @@ object ConnectionWarmer {
         }
 
         if (needsOllamaVram) {
-            val generateUrl = url.newBuilder()
-                .encodedPath("/api/generate")
-                .query(null)
-                .fragment(null)
-                .build()
             val vramReq = Request.Builder()
-                .url(generateUrl)
+                .url(ollamaApiUrl(url, "api/generate"))
                 .post(buildOllamaKeepAliveJson(ollamaModel).toRequestBody(JSON_MEDIA_TYPE))
                 .header("User-Agent", ProviderStore.DEFAULT_USER_AGENT)
+                .withBearer(apiKey)
                 .build()
             ollamaVramHttp.newCall(vramReq).execute().close()
             lastOllamaVramAtMs[origin] = SystemClock.elapsedRealtime()
         }
     }
+
+    /** Ollama at home (port 11434) or behind the tunnel gate (`https://host/llm/v1`). */
+    private fun isOllama(url: HttpUrl): Boolean =
+        url.port == PORT_OLLAMA || url.pathSegments.firstOrNull() == LLM_GATE_PREFIX
+
+    /**
+     * Ollama's native [api] (e.g. `api/tags`) next to an OpenAI-compatible [baseUrl]: drops the trailing `v1`
+     * but keeps any path prefix, so `https://t/llm/v1` → `https://t/llm/api/tags`.
+     */
+    internal fun ollamaApiUrl(baseUrl: HttpUrl, api: String): HttpUrl {
+        val prefix = baseUrl.pathSegments.filter { it.isNotEmpty() }.let { if (it.lastOrNull() == "v1") it.dropLast(1) else it }
+        val path = (prefix + api.trim('/').split('/')).joinToString("/", prefix = "/")
+        return baseUrl.newBuilder().encodedPath(path).query(null).fragment(null).build()
+    }
+
+    /** The stored key of the provider at [url] (exact base URL first, then same origin); null when none. */
+    private fun resolveApiKey(store: ProviderStore?, url: HttpUrl): String? {
+        if (store == null) return null
+        val providers = store.providers.value
+        val provider = providers.firstOrNull { normalizeHttpUrl(it.baseUrl) == url }
+            ?: providers.firstOrNull { matchesOrigin(it.baseUrl, originKey(url)) }
+            ?: return null
+        return store.activeApiKey(provider.id)?.takeIf { it.isNotBlank() }
+    }
+
+    private fun Request.Builder.withBearer(key: String?): Request.Builder =
+        apply { if (!key.isNullOrBlank()) runCatching { header("Authorization", "Bearer $key") } }
 
     internal fun resolveOllamaModel(store: ProviderStore?, origin: String): String {
         if (store != null) {

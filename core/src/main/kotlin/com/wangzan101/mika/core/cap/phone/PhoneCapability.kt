@@ -67,7 +67,7 @@ internal class PhoneCapability(
         if (!env.isOpen(id) || tools.none { it.verb in SECTION_VERBS && it.name in env.offered }) return emptyList()
         val access = screen.appAccess.current()
         return listOfNotNull(
-            env.gate(Prompts.capability(PHONE)),
+            env.gate(screenIntro(Prompts.capability(PHONE), screen.actsOnUserScreen)),
             Prompts.capability(APP_ACCESS).takeIf { !access.available || access.blocked.isNotEmpty() },
         )
     }
@@ -143,6 +143,25 @@ internal class PhoneCapability(
         fun tools(): List<AgentTool> = PhoneGroup.tools
     }
 }
+
+/**
+ * Foreground mode: the phone section's opening says actions run on a hidden virtual display; on the user's own screen that
+ * paragraph is swapped for [FOREGROUND_INTRO] (put in front when that wording ever changes). Hidden-screen runs get the text unchanged.
+ */
+internal fun screenIntro(section: String, onUserScreen: Boolean): String {
+    if (!onUserScreen) return section
+    val intro = VIRTUAL_INTRO.find(section) ?: return "$FOREGROUND_INTRO\n\n$section"
+    return section.replaceRange(intro.range, FOREGROUND_INTRO)
+}
+
+private val VIRTUAL_INTRO = Regex("Your actions run on a dedicated virtual display;[\\s\\S]*?at the same time\\.")
+
+internal const val FOREGROUND_INTRO =
+    "Your actions run on the user's own screen, in front of them: they watch every step and hear the app's sound, " +
+        "so work one clear step at a time. The app they have open is already where you work: for \"this app\" or " +
+        "\"this page\" just observe, do not call phone_take_user_app or phone_present_to_user (there is nothing to move) " +
+        "and never ask whether to put an app back on their screen. If a result says user_touched_screen, they used the " +
+        "phone themselves: observe again and continue from what is there; never undo what they did."
 
 /** 本任务的手机能力。 */
 internal val ToolContext.phone: PhoneCapability get() = this[PhoneCapability.KEY]!!

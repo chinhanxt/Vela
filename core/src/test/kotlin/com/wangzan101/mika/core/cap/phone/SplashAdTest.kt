@@ -48,6 +48,18 @@ class SplashAdTest {
         assertNull(SplashAd.pick(scan(node("跳过", listOf(0, 800, 999, 999))), "com.shop"))
     }
 
+    /** A small app's quiet normal page is released early; a sparse page (ad maybe drawn outside the tree), another app or a page still changing is not. */
+    @Test fun settledSmallPageIsReleasedWithoutWaitingTheFullAppearWindow() {
+        val q = SplashAdSkipper.SETTLED_QUIET_MS
+        assertTrue(SplashAdSkipper.settledSmallPage(sameApp = true, elements = SplashAd.OCR_PAGE_ELEMENTS + 1, quietMs = q))
+        assertFalse(SplashAdSkipper.settledSmallPage(sameApp = true, elements = SplashAd.OCR_PAGE_ELEMENTS, quietMs = 10_000))
+        assertFalse(SplashAdSkipper.settledSmallPage(sameApp = false, elements = 20, quietMs = 10_000))
+        assertFalse(SplashAdSkipper.settledSmallPage(sameApp = true, elements = 20, quietMs = q - 1))
+        assertFalse(SplashAdSkipper.settledSmallPage(sameApp = true, elements = -1, quietMs = 10_000))
+        // longer than a 1 s countdown tick, shorter than the old fixed window
+        assertTrue(q > 1_000 && q < SplashAdSkipper.APPEAR_MS)
+    }
+
     @Test fun ocrFindsSkipDrawnOutsideTheTree() {
         val t = SplashAd.findInText(listOf(VisibleTextLine("Logo", listOf(300, 400, 700, 500)), VisibleTextLine("跳过 4", corner)), 1080, 2400)!!
         assertEquals("ocr", t.how)

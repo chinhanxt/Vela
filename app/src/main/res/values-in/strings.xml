@@ -166,5 +166,10 @@
     <string name="desk_report_failed">Tidak berhasil: %1$s</string>
     <string name="desk_report_cancelled">Dibatalkan</string>
     <string name="desk_task_not_started">Tugas tidak sempat dimulai. Buka Mika lalu coba lagi.</string>
+    <string name="desk_action_started">Baik, saya kerjakan sekarang. Nanti saya kabari kalau sudah selesai.</string>
+    <string name="desk_action_started_no_access">Saya coba, tapi aksesibilitas mati, jadi mungkin saya belum bisa mengetuk di ponsel untuk Anda. Nyalakan aksesibilitas untuk Mika.</string>
+    <string name="desk_action_not_started">Saya belum bisa memulainya. Coba ucapkan lagi.</string>
+    <string name="desk_claim_in_progress">Masih saya kerjakan, belum selesai. Nanti saya kabari kalau sudah.</string>
+    <string name="desk_claim_not_done">Itu belum saya lakukan.</string>
     <string name="sheet_no_matches">Tidak ada yang cocok</string>
 </resources>

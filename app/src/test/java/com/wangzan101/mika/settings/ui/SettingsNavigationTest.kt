@@ -14,11 +14,15 @@ class SettingsNavigationTest {
         assertEquals(SettingsPage.Home, SettingsPage.Home.parent())
 
         for (page in listOf(
-            SettingsPage.Advanced, SettingsPage.AppAccess, SettingsPage.SmsLogin, SettingsPage.PhoneOps,
-            SettingsPage.Calls, SettingsPage.MessagingChannels, SettingsPage.DuringWork, SettingsPage.Capsule,
-            SettingsPage.Language, SettingsPage.Notifications, SettingsPage.Recommendations,
-            SettingsPage.Proactive, SettingsPage.Backup, SettingsPage.Pause,
+            SettingsPage.Setup, SettingsPage.PhoneOps, SettingsPage.Language, SettingsPage.Pause,
         )) assertEquals("$page 应返回设置首页", SettingsPage.Home, page.parent())
+
+        for (page in listOf(
+            SettingsPage.Advanced, SettingsPage.AppAccess, SettingsPage.SmsLogin,
+            SettingsPage.Calls, SettingsPage.MessagingChannels, SettingsPage.DuringWork, SettingsPage.Capsule,
+            SettingsPage.Notifications, SettingsPage.Recommendations,
+            SettingsPage.Proactive, SettingsPage.Backup,
+        )) assertEquals("$page 应返回给安装的人", SettingsPage.Setup, page.parent())
 
         for (page in listOf(
             SettingsPage.Wechat, SettingsPage.Telegram, SettingsPage.Discord, SettingsPage.Slack,

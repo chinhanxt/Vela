@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">Vela 허용</string>
+    <string name="perm_accept">허용</string>
+    <string name="perm_done">완료</string>
+    <string name="perm_mic">마이크</string>
+    <string name="perm_notifications">알림</string>
+    <string name="perm_phone">전화</string>
+    <string name="perm_contacts">연락처</string>
+    <string name="perm_call_log">통화 기록</string>
+    <string name="perm_sms">메시지</string>
+    <string name="perm_camera">카메라</string>
+    <string name="perm_location">위치</string>
+    <string name="perm_calendar">캘린더</string>
+    <string name="perm_media">사진 및 동영상</string>
+    <string name="perm_accessibility">휴대폰 조작</string>
+    <string name="perm_missing">%d개 남음</string>
+    <string name="perm_all">모두 완료</string>
+</resources>

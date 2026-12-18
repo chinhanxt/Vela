@@ -17,6 +17,7 @@ provider	com.wangzan101.mika.shell.HelperHandoffProvider
 provider	com.wangzan101.mika.ui.ReportFilesProvider
 provider	com.wangzan101.mika.web.WebFilesProvider
 provider	rikka.shizuku.ShizukuProvider
+provider	ai.onnxruntime.TelemetryInitializer
 receiver	com.wangzan101.mika.calls.CallNotificationAction
 receiver	com.wangzan101.mika.calls.OwnerReplyReceiver
 receiver	com.wangzan101.mika.setup.BootRestoreReceiver
@@ -42,3 +43,6 @@ service	com.wangzan101.mika.task.TaskService
 service	com.wangzan101.mika.telegram.TelegramService
 service	com.wangzan101.mika.voicecall.VoiceCallService
 service	com.wangzan101.mika.wechat.WechatService
+service	com.wangzan101.mika.velahub.orb.VelaEar
+activity	com.wangzan101.mika.velahub.look.ui.LookActivity
+activity	com.wangzan101.mika.velahub.sos.EmergencyActivity

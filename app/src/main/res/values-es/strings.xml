@@ -166,5 +166,10 @@
     <string name="desk_report_failed">No se pudo: %1$s</string>
     <string name="desk_report_cancelled">Cancelada</string>
     <string name="desk_task_not_started">La tarea no llegó a empezar. Abre Mika e inténtalo de nuevo.</string>
+    <string name="desk_action_started">Voy ahora mismo. Te aviso cuando esté hecho.</string>
+    <string name="desk_action_started_no_access">Lo intentaré, pero la accesibilidad está desactivada y quizá no pueda tocar el teléfono por ti. Activa la accesibilidad para Mika.</string>
+    <string name="desk_action_not_started">No pude empezarlo. Dilo otra vez, por favor.</string>
+    <string name="desk_claim_in_progress">Sigo con ello, aún no está hecho. Te aviso cuando lo esté.</string>
+    <string name="desk_claim_not_done">Eso no lo he hecho.</string>
     <string name="sheet_no_matches">No hay coincidencias</string>
 </resources>

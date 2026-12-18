@@ -93,6 +93,7 @@ class AppAccessScreenPort(
     override suspend fun snapshot() = observed { inner.snapshot() }
     override suspend fun peek() = observed { inner.peek() }
     override suspend fun screenshotPng() = checked { inner.screenshotPng() }
+    override suspend fun recordShot() = checked { inner.recordShot() }
     override suspend fun readVisibleText() = checked { inner.readVisibleText() }
     override suspend fun frameGrid() = checked { inner.frameGrid() }
     override suspend fun skipScan(thorough: Boolean, ids: List<String>) = checked { inner.skipScan(thorough, ids) }
@@ -193,6 +194,7 @@ class AppAccessScreenPort(
     override suspend fun otherProfiles() = inner.otherProfiles()
     override suspend fun appCopies() = inner.appCopies()
     override val afterTask: AfterTaskMarks? get() = inner.afterTask
+    override val actsOnUserScreen: Boolean get() = inner.actsOnUserScreen
     /** 接手前后都看名单:接过来的是受限 App 时照样拒,模型可再 presentToUser 放回去。 */
     override suspend fun takeUserApp() = checked { inner.takeUserApp() }
     override suspend fun presentToUser() = inner.presentToUser()

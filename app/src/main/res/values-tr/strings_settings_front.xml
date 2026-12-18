@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">Yapay zekâ beyni</string>
+    <string name="settings_listen">Vela dinler</string>
+    <string name="settings_speak">Vela konuşur</string>
+    <string name="settings_setup">Kurulumu yapan için</string>
+    <string name="settings_setup_sub">Kanallar, veriler, gelişmiş</string>
+    <string name="settings_more">Daha fazla</string>
+    <string name="settings_less">Daha az</string>
+    <string name="scam_check">Dolandırıcılık kontrolü</string>
+    <string name="scam_calls">Aramalarda dolandırıcılık koruması</string>
+    <string name="scam_on">Açık</string>
+    <string name="scam_off">Kapalı</string>
+</resources>

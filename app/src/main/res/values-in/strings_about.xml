@@ -130,6 +130,9 @@
     <string name="licenses_note_lobe">Lobe Icons versi %1$s; menambahkan logo monokrom layanan AI dan pencarian yang tidak ada di item sebelumnya. %2$s</string>
     <string name="licenses_note_sherpa">Versi %1$s (AAR dengan ONNX Runtime tertaut statis, hanya arm64-v8a); pengenalan suara offline di perangkat. %2$s</string>
     <string name="licenses_note_onnx">Ditautkan statis oleh sherpa-onnx; mesin inferensi untuk pengenalan offline. %1$s</string>
+    <string name="licenses_note_vad">Disertakan dalam aplikasi; mendeteksi apakah mikrofon mendengar suara manusia. %1$s</string>
+    <string name="licenses_note_onnx_android">Versi %1$s (hanya arm64-v8a); menjalankan model Smart Turn. Terpisah dari ONNX Runtime di dalam sherpa-onnx. %2$s</string>
+    <string name="licenses_note_smart_turn">Disertakan dalam aplikasi; mendeteksi apakah pembicara sudah selesai bicara. %1$s</string>
     <string name="licenses_note_voice_pack">Tidak disertakan dalam paket; disimpan di ponsel setelah Anda mengunduh paket suara. %1$s</string>
     <string name="licenses_note_models_dev">Data model bawaan (konteks, penglihatan, panggilan alat, penalaran) dibuat dari datanya. %1$s</string>
 </resources>

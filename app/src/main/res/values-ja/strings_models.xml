@@ -218,6 +218,8 @@
     <string name="voice_streaming">ストリーミング再生</string>
     <string name="voice_streaming_note">対応サービスと 1.0 倍速が必要です。</string>
     <string name="voice_auto_read">回答をすべて自動で読み上げる</string>
+    <string name="voice_brief">口数を減らす</string>
+    <string name="voice_brief_note">静かに作業し、質問・問題・短い完了報告のときだけ話します</string>
     <string name="voice_speak_tool">Mika が自分から話すことを許可</string>
     <string name="voice_max_chars">1 回に読み上げる最大文字数</string>
     <string name="voice_test">テストフレーズを聞く</string>

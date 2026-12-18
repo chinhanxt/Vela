@@ -377,6 +377,13 @@ class OverlayWindow internal constructor(
         update()
     }
 
+    /** Fixed width in pixels, height by content. Left to itself the system caps a wrapped window at a dialog's width. */
+    fun setWidth(px: Int) {
+        if (!isOpen || params.width == px) return
+        params.width = px
+        update()
+    }
+
     /** 能接收键盘时(见 [setFocusable])用户按了返回键;输入法开着时返回键先收起输入法,不到这里。 */
     fun onBack(onBack: (() -> Unit)?) {
         if (isOpen) frame.onBack = onBack

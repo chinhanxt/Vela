@@ -64,7 +64,10 @@ class OnDeviceSttAdapter(
         prewarm(model)
         val transcribe = utterance(context, model, languageTag(context, language))
         // 转写的上限由 utterance 自己按录音长短算,不套整段上传那 30 秒(到点会被当成「连不上」)
-        return categorizedSession { ProviderSpeech(recorder ?: PcmRecorder(), transcribe, timeoutMs = Long.MAX_VALUE) }
+        // the quick one-pass packs write down every pause while the person talks: the end of the turn is then known
+        // from the words, and the text is usually ready the moment they stop
+        val peek = transcribe.takeIf { entry(packId(model)).family in OnDeviceCatalog.CALL_FAMILIES }
+        return categorizedSession { ProviderSpeech(recorder ?: PcmRecorder(), transcribe, timeoutMs = Long.MAX_VALUE, peekWith = peek) }
     }
 
     /** 按下说话时就在后台开始加载模型,和录音同时进行;出错留到转写时再报。 */

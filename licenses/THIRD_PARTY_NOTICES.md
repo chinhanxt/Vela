@@ -403,6 +403,104 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Silero VAD
+
+- Project: https://github.com/snakers4/silero-vad;int8 ONNX 由 k2-fsa/sherpa-onnx 转换发布
+- File: `app/src/main/assets/voice-models/silero-vad.int8.onnx`(约 213 KB,未修改;SHA-256 `c36d490aff5ab924ca6c7aeec4d8f6bd3d22db6fa17611b9c5b17eae58ac3a20`)
+- License: MIT;Copyright (c) 2020-present Silero Team
+- Usage: 随 APK 发布;通过 sherpa-onnx 判断麦克风里有没有人声(Vela 判断说话开始、停顿和说完)。
+
+```
+MIT License
+
+Copyright (c) 2020-present Silero Team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## ONNX Runtime (onnxruntime-android)
+
+- Project: https://github.com/microsoft/onnxruntime
+- Artifact: `com.microsoft.onnxruntime:onnxruntime-android:1.32.0`(Maven Central,未修改;只打包 arm64-v8a 的原生库)
+- License: MIT;Copyright (c) Microsoft Corporation
+- Usage: 以库的形式依赖,未修改其代码;运行 Smart Turn v3 模型(`app/src/main/java/com/wangzan101/mika/voice/turn/SmartTurn.kt`)。
+  与 sherpa-onnx 静态链接的 ONNX Runtime 互不相干。库自带的遥测 `ai.onnxruntime.TelemetryInitializer` 在清单里移除。
+
+```
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Smart Turn v3
+
+- Project: https://github.com/pipecat-ai/smart-turn;模型 https://huggingface.co/pipecat-ai/smart-turn-v3
+- File: `app/src/main/assets/voice-models/smart-turn-v3.onnx`(Smart Turn v3.2 CPU int8 版,原名 `smart-turn-v3.2-cpu.onnx`,只改名未修改;来源、提交号和 SHA-256 见 `app/src/main/assets/voice-models/README.md`)
+- License: BSD-2-Clause;Copyright (c) 2024–2025, Daily
+- Usage: 随 APK 发布;判断说话的人是否已经说完(Vela 说话结束判断)。输入特征按上游 `inference.py` 的做法在
+  `app/src/main/java/com/wangzan101/mika/voice/turn/WhisperFeatures.kt` 里重写。
+
+```
+BSD 2-Clause License
+
+Copyright (c) 2024–2025, Daily
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## SenseVoice Small (offline)
 
 - Project: https://github.com/FunAudioLLM/SenseVoice(FunAudioLLM,阿里巴巴集团通义实验室);ONNX 转换:k2-fsa/sherpa-onnx
@@ -518,6 +616,12 @@ FunASR 模型开源协议
 
 版权所有© [2023-2028] [阿里巴巴集团]。保留所有权利。
 ```
+
+## Zipformer Vietnamese (offline)
+
+- Project: https://huggingface.co/zzasdf/viet_iter3_pseudo_label(约 7 万小时越南语训练,k2-fsa/icefall 配方);ONNX 转换:k2-fsa/sherpa-onnx
+- License: Apache-2.0
+- Usage: 不随 APK 发布;用户下载 `zipformer-vi-int8` 语音包后,模型文件和许可证全文一起存到手机上,用于本机离线识别越南语。
 
 ## Dolphin Base (offline)
 

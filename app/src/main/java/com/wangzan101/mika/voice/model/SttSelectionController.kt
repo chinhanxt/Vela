@@ -9,6 +9,7 @@ import com.wangzan101.mika.voice.ProviderSpeech
 import com.wangzan101.mika.voice.model.adapters.SttHooks
 import com.wangzan101.mika.voice.model.adapters.UtteranceTranscribe
 import com.wangzan101.mika.voice.model.adapters.categorizedSession
+import com.wangzan101.mika.voice.ondevice.OnDeviceCatalog
 import kotlinx.coroutines.withTimeoutOrNull
 import com.wangzan101.mika.core.model.ModelError
 import java.net.SocketTimeoutException
@@ -82,8 +83,10 @@ class SttSelectionController(private val environment: VoiceModelEnvironment) {
         // 链上有本机语音包时不设总上限:它按录音长短自己限时,慢机器上可能超过 30 秒;云端的每个仍各自限时
         val timeoutMs = if (candidates.any { isOnDevice(it) }) Long.MAX_VALUE
         else ProviderSpeech.TRANSCRIBE_TIMEOUT_MS * candidates.size
+        // a quick pack at the head writes down the pauses itself (see ProviderSpeech); the chain is only for the end
+        val peek = if (OnDeviceCatalog.callCapable(ref)) adapter.utterance(context, model, spokenLanguage(model, language)) else null
         return categorizedSession {
-            ProviderSpeech(hooks.recorder ?: PcmRecorder(), transcribe, timeoutMs = timeoutMs)
+            ProviderSpeech(hooks.recorder ?: PcmRecorder(), transcribe, timeoutMs = timeoutMs, peekWith = peek)
         }
     }
 

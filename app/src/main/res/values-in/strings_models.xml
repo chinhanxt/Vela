@@ -216,6 +216,8 @@
     <string name="voice_streaming">Pemutaran streaming</string>
     <string name="voice_streaming_note">Perlu penyedia yang kompatibel dan kecepatan 1×.</string>
     <string name="voice_auto_read">Bacakan setiap jawaban</string>
+    <string name="voice_brief">Sedikit bicara</string>
+    <string name="voice_brief_note">Bekerja diam-diam; bicara untuk pertanyaan, masalah, dan hasil singkat</string>
     <string name="voice_speak_tool">Izinkan Mika bicara atas kemauannya sendiri</string>
     <string name="voice_max_chars">Panjang bacaan maksimum (karakter)</string>
     <string name="voice_test">Ucapkan kalimat uji</string>

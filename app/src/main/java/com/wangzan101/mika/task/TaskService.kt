@@ -28,6 +28,7 @@ import com.wangzan101.mika.core.run.RunId
 import com.wangzan101.mika.core.run.SendOutcome
 import com.wangzan101.mika.core.run.ChannelInteraction
 import com.wangzan101.mika.core.run.RunProvenance
+import com.wangzan101.mika.core.run.ScreenTarget
 import com.wangzan101.mika.core.run.RunOrigin
 import com.wangzan101.mika.core.run.Attendance
 import com.wangzan101.mika.settings.FeatureFlags
@@ -178,7 +179,9 @@ class TaskService : Service() {
         val run = if (intent?.hasExtra(EXTRA_RUN) == true) intent.getStringExtra(EXTRA_RUN)?.let(center::byKey) else taskState.shownRun
         when (intent?.action) {
             ACTION_START -> begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION),
-                messageId = intent.getStringExtra(EXTRA_MESSAGE_ID), brief = intent.getStringExtra(EXTRA_BRIEF))
+                provenance = RunProvenance(screenTarget = screenTargetOf(intent.getStringExtra(EXTRA_SCREEN_TARGET))),
+                messageId = intent.getStringExtra(EXTRA_MESSAGE_ID), brief = intent.getStringExtra(EXTRA_BRIEF),
+                voice = intent.getStringExtra(EXTRA_VOICE) == "1")
             ACTION_ENQUEUE_FOLLOWUP -> {
                 val thread = intent.getStringExtra(EXTRA_CONVERSATION)
                 val text = intent.getStringExtra(EXTRA_GOAL).orEmpty()
@@ -382,6 +385,7 @@ class TaskService : Service() {
                     .setContentIntent(openApp(context, delivery.threadId))
                     .setAutoCancel(true)
                     .apply { if (scheduled) applyScheduledQuietHours(context) }
+                    .apply { if ((context.applicationContext as? com.wangzan101.mika.MikaApp)?.stage?.showing == true) alertQuietly() }
                     .build())
                 is Delivery.Notice -> nm.notify(nextResultId(), Notification.Builder(context, CHANNEL_RESULT)
                     .setSmallIcon(R.drawable.ic_notification).setContentTitle("Vela")
@@ -429,6 +433,13 @@ class TaskService : Service() {
         internal const val EXTRA_GOAL = "goal"
         internal const val EXTRA_MESSAGE_ID = "message_id"
         internal const val EXTRA_BRIEF = "brief"
+        /** "1" when the task was dispatched from a spoken turn (lean voice tool set, see [TaskRun.voice]). */
+        internal const val EXTRA_VOICE = "voice"
+        /** Optional [ScreenTarget] name for the run's phone actions; absent = decided per run. */
+        internal const val EXTRA_SCREEN_TARGET = "screen_target"
+
+        internal fun screenTargetOf(name: String?): ScreenTarget? =
+            ScreenTarget.entries.firstOrNull { it.name == name }
         internal const val EXTRA_SOURCE = "source"
         internal const val EXTRA_CONVERSATION = "conversation"
         internal const val EXTRA_TRIGGER_KEY = "trigger_key"
@@ -507,8 +518,9 @@ class TaskService : Service() {
          * 进来的字去掉小应用页面值的标记(粘贴、分享、语音、前台转来的字碰巧带着这两个看不见的字符,不能被当成页面填进来的值);
          * 只有小应用页面派的活([startFromPage])带着标记进来。
          */
-        fun start(context: Context, goal: String, conversationId: String? = null, messageId: String? = null, brief: String? = null) =
-            send(context, startExtras(goal, conversationId, messageId, brief))
+        fun start(context: Context, goal: String, conversationId: String? = null, messageId: String? = null, brief: String? = null,
+            screenTarget: ScreenTarget? = null, voice: Boolean = false) =
+            send(context, startExtras(goal, conversationId, messageId, brief, screenTarget = screenTarget, voice = voice))
 
         /** 小应用页面派的活(ask_mika):目标里页面填进来的值带着 [PageValues.mark] 的标记,原样交给任务,交给模型时包成数据。 */
         fun startFromPage(context: Context, goal: String, conversationId: String) =
@@ -524,9 +536,10 @@ class TaskService : Service() {
 
         /** [start] 发出的请求带的几项;没有的不带。 */
         internal fun startExtras(goal: String, conversationId: String?, messageId: String?, brief: String?,
-            fromPage: Boolean = false): List<Pair<String, String>> =
+            fromPage: Boolean = false, screenTarget: ScreenTarget? = null, voice: Boolean = false): List<Pair<String, String>> =
             listOfNotNull(EXTRA_GOAL to (if (fromPage) goal else PageValues.plain(goal)), conversationId?.let { EXTRA_CONVERSATION to it },
-                messageId?.let { EXTRA_MESSAGE_ID to it }, brief?.let { EXTRA_BRIEF to PageValues.plain(it) })
+                messageId?.let { EXTRA_MESSAGE_ID to it }, brief?.let { EXTRA_BRIEF to PageValues.plain(it) },
+                screenTarget?.let { EXTRA_SCREEN_TARGET to it.name }, (EXTRA_VOICE to "1").takeIf { voice })
 
         /**
          * 用户明确选了「排队」:先在调用方把原话写进持久账本,再让服务认领。

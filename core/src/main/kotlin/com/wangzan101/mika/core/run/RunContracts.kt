@@ -37,6 +37,11 @@ data class RunSpec(
      * 通知、设置、定时)一样都不给。宿主同时不往提示词里放主人的记忆和资料,也不从这一轮学东西。
      */
     val guest: Boolean = false,
+    /**
+     * Which tool set the run gets. [ToolProfile.Voice] is the lean set for phone tasks dispatched from a spoken turn
+     * (see [VOICE_CAPABILITIES], [VOICE_VERBS] and RunAssembler); the default keeps today's full set.
+     */
+    val toolProfile: ToolProfile = ToolProfile.Full,
 ) {
     init {
         require(goal.isNotBlank() && threadId.isNotBlank())
@@ -79,3 +84,30 @@ sealed interface RunPhase {
     data object Ended : RunPhase
     data object Interrupted : RunPhase
 }
+
+/** Tool set of a run; see [RunSpec.toolProfile]. */
+enum class ToolProfile { Full, Voice }
+
+/** Capabilities a [ToolProfile.Voice] run may install (others are not opened at all): the phone screen, phone data, calls. */
+val VOICE_CAPABILITIES: Set<String> = setOf("phone", "phonedata", "calls")
+
+/**
+ * Tools a [ToolProfile.Voice] run keeps, by verb (tools of the `calls` capability are kept whole; it is only installed when
+ * the user turned calls on). What a spoken phone task needs: read and operate the screen, batch predictable steps, open
+ * apps and links, alarms, timers and single calendar events, read phone data (contacts) and send a text (asks first),
+ * and the ways to talk to the user or stop. Web, sandbox, files, media, mini apps, memory, skills, schedules, sub-agents
+ * and Mika's own settings are left out.
+ */
+val VOICE_VERBS: Set<Verb> = setOf(
+    // screen
+    Verb.Observe, Verb.ListElements, Verb.FindVisually, Verb.Describe, Verb.Tap, Verb.TypeText, Verb.ClearText, Verb.Scroll, Verb.Swipe,
+    Verb.Back, Verb.PressKey, Verb.PhoneFind, Verb.PhoneDialog, Verb.SetWheel, Verb.PhoneRun, Verb.DoEach,
+    // apps and links
+    Verb.ListApps, Verb.LaunchApp, Verb.TakeUserApp, Verb.PresentToUser, Verb.OpenLink,
+    // clock and calendar
+    Verb.SetAlarm, Verb.SetTimer, Verb.ShowAlarms, Verb.AddCalendarEvent,
+    // phone data: read (contacts…) and send a text; sms_send always asks first (Irreversible)
+    Verb.PhoneDataRead, Verb.SmsSend,
+    // talking to the user, ending
+    Verb.Wait, Verb.AskUser, Verb.RequestConfirmation, Verb.HandToUser, Verb.HandleObstacle, Verb.EndNotDone,
+)

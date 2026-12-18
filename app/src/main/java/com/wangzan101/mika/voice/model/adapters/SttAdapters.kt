@@ -88,6 +88,7 @@ private class CategorizedSpeechSession(
     }
     override val live: Boolean get() = delegate.live
     override val unlimited: Boolean get() = delegate.unlimited
+    override fun soFar(): ShortArray? = delegate.soFar()
     override fun release() = delegate.release()
     override fun cancel() = delegate.cancel()
 }

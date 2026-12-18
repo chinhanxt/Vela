@@ -59,6 +59,12 @@ object VietnameseAppCatalog {
             webFallbackUrl = "https://m.youtube.com",
         ),
         KnownAppEntry(
+            displayName = "YouTube Music",
+            aliasesAscii = setOf("youtube music", "yt music"),
+            packages = listOf("com.google.android.apps.youtube.music"),
+            webFallbackUrl = "https://music.youtube.com",
+        ),
+        KnownAppEntry(
             displayName = "Grab",
             aliasesAscii = setOf("grab"),
             packages = listOf("com.grabtaxi.passenger"),
@@ -231,6 +237,9 @@ object VietnameseAppCatalog {
             }
         }
     }
+
+    /** Known package names for an alias ("youtube", "ban do", "zalo"), most common first; empty when unknown. */
+    fun packagesFor(aliasAscii: String): List<String> = ALIAS_LOOKUP[aliasAscii]?.packages.orEmpty()
 
     fun launch(context: Context, rawTarget: String): LaunchResult {
         val norm = VietnameseNormalizer.analyze(rawTarget)

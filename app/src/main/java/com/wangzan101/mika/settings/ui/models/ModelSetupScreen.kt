@@ -72,6 +72,8 @@ import com.wangzan101.mika.ui.rememberPageStates
 import com.wangzan101.mika.ui.Route
 import com.wangzan101.mika.ui.openInBrowser
 import com.wangzan101.mika.voice.ui.VoiceHubSection
+import com.wangzan101.mika.voice.ui.VoiceUseRows
+import com.wangzan101.mika.voice.ui.MoreToggle
 import com.wangzan101.mika.voice.ui.voiceState
 import kotlinx.coroutines.launch
 
@@ -463,9 +465,15 @@ fun ModelSetupContent(
     val scrollState = rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) {
         androidx.compose.foundation.ScrollState(initial = 0)
     }
+    // 设置里:首屏只有大脑、听、说;「更多」翻到其余各项,返回先回首屏
+    var more by rememberSaveable { mutableStateOf(false) }
+    if (more) androidx.activity.compose.BackHandler { more = false }
     PageBackground {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).windowInsetsPadding(WindowInsets.ime)) {
-            TopBar(if (onboarding) ModelSetupCopy.TITLE else ModelsCopy.TITLE, MikaIcons.Back, onBack, stringResource(R.string.back))
+            TopBar(
+                if (onboarding) ModelSetupCopy.TITLE else if (more) stringResource(R.string.settings_more) else stringResource(R.string.settings_brain),
+                MikaIcons.Back, if (more) ({ more = false }) else onBack, stringResource(R.string.back),
+            )
             Column(Modifier.weight(1f).verticalScroll(scrollState).padding(horizontal = 16.dp)) {
                 if (onboarding) {
                     PageIntro(ModelSetupCopy.LEAD)
@@ -484,7 +492,7 @@ fun ModelSetupContent(
                     RolesSection(ui, onPick, actions.setReasoningEffort)
                     FooterNote(ModelSetupCopy.ONBOARDING_NOTE)
                 } else {
-                    if (!ui.canNext) {
+                    if (!ui.canNext && !more) {
                         MikaButton(
                             text = "Kết nối nhanh máy chủ nội bộ (Ollama)",
                             onClick = actions.quickConnectLocal,
@@ -505,16 +513,6 @@ fun ModelSetupContent(
                         ui.providers.size,
                         ui.providers.sumOf { p -> ui.providerKeyMap[p.id]?.size ?: 0 },
                     )
-                    GroupCard {
-                        ListRow(MikaIcons.Key, ModelsCopy.PROVIDERS, providerSubtitle, first = true, onClick = actions.openProviders) {
-                            RowChevron()
-                        }
-                    }
-                    actions.openUsage?.let { openUsage ->
-                        GroupCard {
-                            ListRow(MikaIcons.Chart, UsageCopy.TITLE, first = true, onClick = openUsage) { RowChevron() }
-                        }
-                    }
                     // 存下服务商、推荐的模型没试通过时的说明和「选主模型」(上手时在服务商一组下面)
                     ProbeNote(ui, actions)
                     // 迁移到语音目录后,三种用途和来源账号收成一组「语音」;迁移前仍是旧的分散入口
@@ -522,14 +520,42 @@ fun ModelSetupContent(
                     val voiceCatalog = liveVoiceCatalog?.takeIf { it.legacyMigrationComplete } ?: ui.sttCatalog
                     val hubOpen = voiceCatalog != null && actions.openSpeech != null && actions.openVoice != null &&
                         actions.openCallMode != null && actions.openVoiceCatalog != null
-                    if (voiceCatalog != null && hubOpen) {
-                        RolesSection(ui, onPick, actions.setReasoningEffort, actions.setModelContext)
+                    if (!hubOpen) {
+                        GroupCard {
+                            ListRow(MikaIcons.Key, ModelsCopy.PROVIDERS, providerSubtitle, first = true, onClick = actions.openProviders) {
+                                RowChevron()
+                            }
+                        }
+                        actions.openUsage?.let { openUsage ->
+                            GroupCard {
+                                ListRow(MikaIcons.Chart, UsageCopy.TITLE, first = true, onClick = openUsage) { RowChevron() }
+                            }
+                        }
+                    }
+                    if (voiceCatalog != null && hubOpen && !more) {
+                        // 首屏只有三样:大脑、听、说;其余全在「更多」里
+                        RolesSection(ui, onPick, actions.setReasoningEffort, actions.setModelContext, roles = listOf(ModelRole.Main))
+                        VoiceUseRows(voiceCatalog, readAloudOn, onStt = actions.openSpeech!!, onTts = actions.openVoice!!)
+                        MoreToggle(open = false, onToggle = { more = true })
+                    } else if (voiceCatalog != null && hubOpen) {
+                        GroupCard {
+                            ListRow(MikaIcons.Key, ModelsCopy.PROVIDERS, providerSubtitle, first = true, onClick = actions.openProviders) {
+                                RowChevron()
+                            }
+                        }
+                        actions.openUsage?.let { openUsage ->
+                            GroupCard {
+                                ListRow(MikaIcons.Chart, UsageCopy.TITLE, first = true, onClick = openUsage) { RowChevron() }
+                            }
+                        }
+                        RolesSection(ui, onPick, actions.setReasoningEffort, actions.setModelContext, roles = listOf(ModelRole.Vision, ModelRole.Light))
                         ImageModelSection(ui, actions.openImage)
                         VideoModelSection(actions.openVideo)
                         VoiceHubSection(
                             voiceCatalog, ui.providers, readAloudOn,
                             onStt = actions.openSpeech!!, onTts = actions.openVoice!!,
                             onCallMode = actions.openCallMode!!, onServices = actions.openVoiceCatalog!!,
+                            showUses = false,
                         )
                     } else {
                         RolesSection(ui, onPick, actions.setReasoningEffort, actions.setModelContext, actions.openVoice, voiceChoice)
@@ -537,6 +563,10 @@ fun ModelSetupContent(
                         ImageModelSection(ui, actions.openImage)
                         VideoModelSection(actions.openVideo)
                         VoiceCatalogSection(actions.openVoiceCatalog)
+                    }
+                    if (hubOpen && !more) {
+                        Spacer(Modifier.height(16.dp))
+                        return@Column
                     }
                     GroupCard(Modifier.padding(top = 8.dp)) {
                         ListRow(MikaIcons.Leaf, ModelsCopy.GROUPS, first = true, onClick = actions.openGroups) { RowChevron() }

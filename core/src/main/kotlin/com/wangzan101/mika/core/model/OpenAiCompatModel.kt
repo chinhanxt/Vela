@@ -49,9 +49,11 @@ class OpenAiCompatModel(
     private val keySupplier: (() -> String?)? = null,
     /** 每把密钥的结果交给密钥池记账:被拒(429/401/403)带上 HTTP 状态码,用成功了报一声(见 [KeyLedger])。 */
     private val keyLedger: KeyLedger? = null,
-) : StreamingChatModel {
+) : StreamingChatModel, PrimableChatModel {
     override val name: String get() = model
     private val endpoint = baseUrl.trimEnd('/') + "/chat/completions"
+    /** Explicit cache marks: the preset says so, or OpenRouter routes to a breakpoint-caching family (see [CacheMarks]). */
+    private val cacheMarks = CacheMarks.explicit(capabilities.promptCaching, endpoint, model)
     private val declaredVia = ReasoningVia.ofField(reasoningField)
     private val json = Json { ignoreUnknownKeys = true }
     private val maxTokens = OutputLimit.known(capabilities)
@@ -86,6 +88,23 @@ class OpenAiCompatModel(
             return completeStreaming(system, messages, tools) {}
         }
         return reply
+    }
+
+    /**
+     * Warms the server's prompt cache: the very body [complete] would send, except `max_tokens = 1` (and
+     * `stream = false`), so the server reads the whole prompt but writes one token. Errors are swallowed.
+     */
+    override suspend fun prime(system: String, messages: List<Message>, tools: List<ToolSpec>) {
+        try {
+            HttpSupport.execute(
+                http,
+                request(system, messages, tools, stream = false, omit = rejectedFields.toSet(), single = SingleToolCall.active(), maxTokensOverride = 1),
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // best effort: a cold cache only costs the time it would have cost anyway
+        }
     }
 
     /** 一次非流式请求;回复其实是 SSE 时按流读完再拼。 */
@@ -162,11 +181,12 @@ class OpenAiCompatModel(
 
     private suspend fun request(
         system: String, messages: List<Message>, tools: List<ToolSpec>, stream: Boolean, includeUsage: Boolean = true,
-        omit: Set<String>, single: Boolean, key: String? = resolveKey(),
+        omit: Set<String>, single: Boolean, key: String? = resolveKey(), maxTokensOverride: Int? = null,
     ): Request {
         val payload = buildJsonObject {
             put("model", model)
-            if (MAX_TOKENS !in omit) maxTokens?.let { put(MAX_TOKENS, it) }
+            if (maxTokensOverride != null) put(MAX_TOKENS, maxTokensOverride)
+            else if (MAX_TOKENS !in omit) maxTokens?.let { put(MAX_TOKENS, it) }
             reasoningEffort?.let { put("reasoning_effort", it) }
             // 思考只在带工具的请求里回传(工具调用一步接一步时要接着想);不带工具的旁路调用不需要
             val replayReasoning = tools.isNotEmpty()
@@ -175,7 +195,7 @@ class OpenAiCompatModel(
             val wire = listOf(buildJsonObject { put("role", "system"); put("content", system) }) +
                 messages.take(stable).flatMap { serialize(it, replayReasoning) }
             val tail = messages.drop(stable).flatMap { serialize(it, replayReasoning) }
-            put("messages", JsonArray((if (capabilities.promptCaching == PromptCaching.Explicit) withCacheMarks(wire) else wire) + tail))
+            put("messages", JsonArray((if (cacheMarks) withCacheMarks(wire) else wire) + tail))
             if (tools.isNotEmpty()) putJsonArray("tools") { tools.forEach { add(toolJson(it)) } }
             if (single && tools.isNotEmpty() && PARALLEL_TOOL_CALLS !in omit) put(PARALLEL_TOOL_CALLS, false)
             if (stream) {
