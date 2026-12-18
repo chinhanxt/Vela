@@ -172,6 +172,8 @@ fun SettingsScreen(
     onPauseOpened: () -> Unit = {},
     /** 模型下的子页(用量、语音输入、朗读、通话方式、语音服务、图片/视频模型),由 Activity 路由打开。 */
     onOpenModelRoute: ((SettingsModelRoute) -> Unit)? = null,
+    /** 「Cho phép Vela」:全部权限一页、一个键。 */
+    onOpenPermissions: (() -> Unit)? = null,
     /** 打开流程某一步的执行对话(流程页的「查看执行对话」)。 */
     onOpenConversation: ((String) -> Unit)? = null,
 ) {
@@ -320,7 +322,7 @@ fun SettingsScreen(
         when (d) {
             is SettingsDestination.Page -> {
                 d.item?.let(focusHost::request)
-                if (d.page == SettingsPage.Home) {
+                if (d.page == SettingsPage.Setup) {
                     searchQuery = ""
                 } else {
                     page = d.page
@@ -350,11 +352,26 @@ fun SettingsScreen(
     CompositionLocalProvider(LocalFocusTarget provides focusHost) {
     NavSlide(visiblePage, depth = { it.depth() }) { currentPage ->
     when (currentPage) {
-        SettingsPage.Home -> SettingsContent(
-            status = status, androidRelease = androidRelease,
+        SettingsPage.Home -> SettingsHomeContent(
+            status = status,
             mainModel = roles.main?.let { id -> configs.firstOrNull { it.id == id } }?.let(ProviderConnection::displayName)
                 ?: roles.mainGroup?.let { id -> groups.firstOrNull { it.id == id }?.name },
             onBack = onBack, onProblem = onProblem, onOpenModels = onOpenModels,
+            onOpenListen = onOpenModelRoute?.let { open -> { open(SettingsModelRoute.Speech) } },
+            onOpenSpeak = onOpenModelRoute?.let { open -> { open(SettingsModelRoute.Voice) } },
+            onOpenPhoneOps = { page = SettingsPage.PhoneOps },
+            onOpenPermissions = onOpenPermissions,
+            language = language, onOpenLanguage = { page = SettingsPage.Language },
+            onOpenPause = { page = SettingsPage.Pause }, mikaPaused = mikaPaused,
+            autonomous = autonomous, onAutonomous = onAutonomous,
+            onOpenSetup = { page = SettingsPage.Setup },
+            scrollState = pageScrolls.of(SettingsPage.Home),
+        )
+        SettingsPage.Setup -> SetupSettingsContent(
+            status = status, androidRelease = androidRelease,
+            mainModel = roles.main?.let { id -> configs.firstOrNull { it.id == id } }?.let(ProviderConnection::displayName)
+                ?: roles.mainGroup?.let { id -> groups.firstOrNull { it.id == id }?.name },
+            onProblem = onProblem, onOpenModels = onOpenModels,
             onOpenPhoneOps = { page = SettingsPage.PhoneOps },
             onOpenCalls = { page = SettingsPage.Calls },
             onOpenMessagingChannels = { page = SettingsPage.MessagingChannels },
@@ -391,7 +408,8 @@ fun SettingsScreen(
             autonomous = autonomous, onAutonomous = onAutonomous,
             searchQuery = searchQuery, onSearchQuery = { searchQuery = it },
             searchAvailable = searchAvailable, onOpenSearchResult = openSearchResult,
-            scrollState = pageScrolls.of(SettingsPage.Home),
+            onBack = back,
+            scrollState = pageScrolls.of(SettingsPage.Setup),
         )
         SettingsPage.Advanced -> AdvancedSettingsContent(
             proxy = proxy, proxyNote = proxy?.let { NetProxyCopy.subtitle(it, browserProxy) }, onOpenProxy = { editingProxy = true },
@@ -608,9 +626,134 @@ fun SettingsScreen(
     }
 }
 
-/** 不带状态的设置首页,便于测试。首页只列常用入口,高级能力统一从 [onOpenAdvanced] 进入。 */
+/**
+ * 设置首页:只放老人和家人会动的几行——状态、问不问再做、大脑、听和说、操作手机、语言、暂停。
+ * 其余全部入口(连同搜索)在「给安装的人」[onOpenSetup] 里,一项没删。
+ */
 @Composable
-internal fun SettingsContent(
+internal fun SettingsHomeContent(
+    status: SystemStatus,
+    /** 当前主模型的名字;没有可用的主模型时为空。 */
+    mainModel: String?,
+    onBack: () -> Unit,
+    onProblem: (Problem) -> Unit,
+    onOpenModels: () -> Unit,
+    /** 「Vela 听」(语音输入)和「Vela 说」(朗读);为空时不显示那一行。 */
+    onOpenListen: (() -> Unit)? = null,
+    onOpenSpeak: (() -> Unit)? = null,
+    onOpenPhoneOps: () -> Unit = {},
+    onOpenPermissions: (() -> Unit)? = null,
+    language: AppLanguage = AppLanguage.System,
+    onOpenLanguage: () -> Unit = {},
+    onOpenPause: (() -> Unit)? = null,
+    mikaPaused: Boolean = false,
+    autonomous: Boolean = false,
+    onAutonomous: (Boolean) -> Unit = {},
+    onOpenSetup: () -> Unit = {},
+    scrollState: ScrollState = rememberScrollState(),
+) {
+    val check = Prerequisites.check(status, hasMainModel = mainModel != null)
+    PageScaffold(stringResource(R.string.settings_title), onBack, scrollState = scrollState) {
+        StatusSummary(check, onProblem)
+
+        VelaSegmentedPillBar(
+            options = listOf(
+                VelaSegmentOption(label = "Hỏi trước", icon = MikaIcons.Shield, tag = "settings-mode-ask"),
+                VelaSegmentOption(label = "Tự động", icon = MikaIcons.Play, tag = "settings-mode-auto"),
+            ),
+            selectedIndex = if (autonomous) 1 else 0,
+            onSelect = { index ->
+                val target = index == 1
+                if (target != autonomous) onAutonomous(target)
+            },
+            modifier = Modifier.padding(bottom = 12.dp).testTag("settings-autonomy-bar"),
+        )
+
+        GroupCard {
+            ListRow(MikaIcons.Spark, stringResource(R.string.settings_brain), first = true, onClick = onOpenModels) {
+                RowValue(mainModel ?: stringResource(R.string.settings_not_set))
+                RowChevron()
+            }
+            onOpenListen?.let { ListRow(MikaIcons.Ripple, stringResource(R.string.settings_listen), onClick = it) { RowChevron() } }
+            onOpenSpeak?.let { ListRow(MikaIcons.Message, stringResource(R.string.settings_speak), onClick = it) { RowChevron() } }
+        }
+        Spacer(Modifier.height(12.dp))
+        ScamShieldCard()
+        Spacer(Modifier.height(12.dp))
+        GroupCard {
+            onOpenPermissions?.let { open ->
+                val (text, ok) = com.wangzan101.mika.setup.ui.permissionsSummary(
+                    if (status.sdkInt >= Prerequisites.MIN_SDK) status.accessibility == com.wangzan101.mika.settings.AccessibilityState.On else null,
+                )
+                ListRow(MikaIcons.Shield, stringResource(R.string.perm_title), first = true, onClick = open,
+                    modifier = Modifier.testTag("settings-permissions")) {
+                    RowValue(text, if (ok) ValueTone.Ok else ValueTone.Warn)
+                    RowChevron()
+                }
+            }
+            ListRow(MikaIcons.Phone, stringResource(R.string.settings_phone_ops), first = onOpenPermissions == null, onClick = onOpenPhoneOps) {
+                PhoneOpsPill(status)
+                RowChevron()
+            }
+            ListRow(MikaIcons.Globe, stringResource(R.string.settings_language_appearance), onClick = onOpenLanguage) {
+                RowValue(languageLabel(language))
+                RowChevron()
+            }
+            onOpenPause?.let {
+                ListRow(MikaIcons.Power, stringResource(R.string.pause_title), onClick = it) {
+                    RowValue(
+                        stringResource(if (mikaPaused) R.string.pause_helper_paused else R.string.pause_state_active),
+                        if (mikaPaused) ValueTone.Plain else ValueTone.Ok,
+                    )
+                    RowChevron()
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupCard {
+            ListRow(
+                MikaIcons.Wrench, stringResource(R.string.settings_setup), stringResource(R.string.settings_setup_sub),
+                first = true, onClick = onOpenSetup, modifier = Modifier.testTag("settings-setup"),
+            ) { RowChevron() }
+        }
+    }
+}
+
+/**
+ * Chống lừa đảo, kept on the front page because it matters most to the people Vela is for: checking a message or link
+ * on the spot, and the guard that listens along during calls (on unless turned off there).
+ */
+@Composable
+private fun ScamShieldCard() {
+    val context = LocalContext.current
+    val guardian = remember(context) { com.wangzan101.mika.velahub.callscam.VelaCallScamGuardian.get(context) }
+    val guard by guardian.state.collectAsState()
+    var checking by remember { mutableStateOf(false) }
+    var calls by remember { mutableStateOf(false) }
+    GroupCard {
+        ListRow(MikaIcons.Shield, stringResource(R.string.scam_check), first = true, onClick = { checking = true },
+            modifier = Modifier.testTag("settings-scam-check")) { RowChevron() }
+        ListRow(MikaIcons.Phone, stringResource(R.string.scam_calls), onClick = { calls = true },
+            modifier = Modifier.testTag("settings-scam-calls")) {
+            RowValue(
+                stringResource(if (guard.shieldEnabled) R.string.scam_on else R.string.scam_off),
+                if (guard.shieldEnabled) ValueTone.Ok else ValueTone.Warn,
+            )
+            RowChevron()
+        }
+    }
+    if (checking) {
+        com.wangzan101.mika.velahub.ui.VelaScamShieldSheet(
+            onDismiss = { checking = false },
+            onSwitchToCallShield = { checking = false; calls = true },
+        )
+    }
+    if (calls) com.wangzan101.mika.velahub.ui.VelaCallScamSheet(onDismiss = { calls = false })
+}
+
+/** 「给安装的人」:设置首页以外的全部入口和搜索,便于测试所以不带状态。高级能力统一从 [onOpenAdvanced] 进入。 */
+@Composable
+internal fun SetupSettingsContent(
     status: SystemStatus,
     androidRelease: String,
     /** 当前主模型的名字;没有可用的主模型时为空。 */
@@ -672,9 +815,8 @@ internal fun SettingsContent(
     /** 这一页的滚动状态;切页的一方给进来,从子页回来才停得住。 */
     scrollState: ScrollState = rememberScrollState(),
 ) {
-    val check = Prerequisites.check(status, hasMainModel = mainModel != null)
     if (searchQuery.isNotEmpty()) BackHandler { onSearchQuery("") }
-    PageScaffold(stringResource(R.string.settings_title), onBack, scrollState = scrollState, viewportModifier = Modifier.imePadding()) {
+    PageScaffold(stringResource(R.string.settings_setup), onBack, scrollState = scrollState, viewportModifier = Modifier.imePadding()) {
         SettingsSearchBar(searchQuery, onSearchQuery)
         Spacer(Modifier.height(12.dp))
         if (searchQuery.isNotBlank()) {
@@ -682,36 +824,9 @@ internal fun SettingsContent(
             return@PageScaffold
         }
 
-        StatusSummary(check, onProblem)
-
-        VelaSegmentedPillBar(
-            options = listOf(
-                VelaSegmentOption(label = "Hỏi trước", icon = MikaIcons.Shield, tag = "settings-mode-ask"),
-                VelaSegmentOption(label = "Tự động", icon = MikaIcons.Play, tag = "settings-mode-auto"),
-            ),
-            selectedIndex = if (autonomous) 1 else 0,
-            onSelect = { index ->
-                val target = index == 1
-                if (target != autonomous) onAutonomous(target)
-            },
-            modifier = Modifier.padding(bottom = 12.dp).testTag("settings-autonomy-bar"),
-        )
-
-        GroupLabel(stringResource(R.string.settings_model))
-        GroupCard {
-            ListRow(MikaIcons.Spark, stringResource(R.string.settings_model), first = true, onClick = onOpenModels) {
-                RowValue(mainModel ?: stringResource(R.string.settings_not_set))
-                RowChevron()
-            }
-        }
-
         GroupLabel(stringResource(R.string.settings_capabilities))
         GroupCard {
-            ListRow(MikaIcons.Phone, stringResource(R.string.settings_phone_ops), first = true, onClick = onOpenPhoneOps) {
-                PhoneOpsPill(status)
-                RowChevron()
-            }
-            ListRow(MikaIcons.Clock, stringResource(R.string.drawer_plans), onClick = onOpenPlans) { RowChevron() }
+            ListRow(MikaIcons.Clock, stringResource(R.string.drawer_plans), first = true, onClick = onOpenPlans) { RowChevron() }
             ListRow(MikaIcons.Paperclip, stringResource(R.string.file_library_title), onClick = onOpenFiles) { RowChevron() }
             ListRow(MikaIcons.Chats, stringResource(R.string.messaging_channels_title), onClick = onOpenMessagingChannels) {
                 MessagingChannelsSummary(wechatState, telegramState, discord, slack)
@@ -728,16 +843,9 @@ internal fun SettingsContent(
         }
 
         GroupLabel(stringResource(R.string.settings_preferences))
+        val ctxSos = LocalContext.current
         GroupCard {
             ListRow(MikaIcons.Moon, stringResource(R.string.settings_during_work), first = true, onClick = onOpenDuringWork) { RowChevron() }
-            ListRow(MikaIcons.Message, CapsuleSettingsCopy.TITLE, onClick = onOpenCapsule) {
-                RowValue(CapsuleSettingsCopy.label(capsuleMode))
-                RowChevron()
-            }
-            ListRow(MikaIcons.Globe, stringResource(R.string.settings_language_appearance), onClick = onOpenLanguage) {
-                RowValue(languageLabel(language))
-                RowChevron()
-            }
             // 人格和语言、外观是一类:定 Mika 怎么表现的全局取值。行尾是现在在用的,主界面上没有别的地方显示它
             onOpenPersonas?.let { open ->
                 val personas = (LocalContext.current.applicationContext as? com.wangzan101.mika.MikaApp)?.personas
@@ -762,6 +870,17 @@ internal fun SettingsContent(
                 ListRow(MikaIcons.Phone, label, stringResource(R.string.settings_splash_skip_sub)) {
                     MikaSwitch(splashSkip, change, Modifier.semantics { contentDescription = label })
                 }
+            }
+            ListRow(MikaIcons.Shield, "Người liên hệ khẩn cấp", "Nói \"cứu tôi\" để Vela nhắn vị trí và gọi người nhà",
+                onClick = { com.wangzan101.mika.velahub.sos.EmergencyActivity.setup(ctxSos) }) { RowChevron() }
+            ListRow(MikaIcons.Camera, "Nhìn giúp tôi", "Chụp thuốc, giấy tờ, hoá đơn, mã QR… Vela đọc cho nghe",
+                onClick = { com.wangzan101.mika.velahub.look.ui.LookActivity.open(ctxSos, com.wangzan101.mika.core.reflex.LookMode.General, "") }) { RowChevron() }
+            // "Ẩn chữ AI": for people who cannot read, answers on the Vela screens are only spoken
+            val ctx = LocalContext.current
+            val hideAi by remember(ctx) { com.wangzan101.mika.velahub.orb.VelaDisplayPrefs.hideAiText(ctx) }.collectAsState()
+            val hideLabel = "Ẩn chữ AI trên màn hình"
+            ListRow(MikaIcons.EyeOff, hideLabel, "Vela chỉ đọc câu trả lời bằng giọng nói, không hiện chữ (hợp với người mắt kém, không biết chữ)") {
+                MikaSwitch(hideAi, { com.wangzan101.mika.velahub.orb.VelaDisplayPrefs.setHideAiText(ctx, it) }, Modifier.semantics { contentDescription = hideLabel })
             }
         }
 
@@ -808,23 +927,6 @@ internal fun SettingsContent(
         GroupLabel(stringResource(R.string.settings_advanced))
         GroupCard {
             ListRow(MikaIcons.Wrench, stringResource(R.string.settings_advanced), first = true, onClick = onOpenAdvanced) { RowChevron() }
-        }
-        // 暂停是少用的总闸:像「退出 Mika」一样单独一块,放在首页下面
-        onOpenPause?.let {
-            GroupCard {
-                ListRow(
-                    MikaIcons.Power, stringResource(R.string.pause_title),
-                    stringResource(if (mikaPaused) R.string.pause_row_sub_paused else R.string.pause_row_sub_active),
-                    first = true,
-                    onClick = it,
-                ) {
-                    RowValue(
-                        stringResource(if (mikaPaused) R.string.pause_helper_paused else R.string.pause_state_active),
-                        if (mikaPaused) ValueTone.Plain else ValueTone.Ok,
-                    )
-                    RowChevron()
-                }
-            }
         }
         GroupCard {
             ListRow(MikaIcons.Info, stringResource(R.string.settings_about), first = true, onClick = onOpenAbout) {

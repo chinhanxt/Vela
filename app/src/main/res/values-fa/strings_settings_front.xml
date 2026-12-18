@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">مغز هوش مصنوعی</string>
+    <string name="settings_listen">‏Vela گوش می‌دهد</string>
+    <string name="settings_speak">‏Vela صحبت می‌کند</string>
+    <string name="settings_setup">برای نصب‌کننده</string>
+    <string name="settings_setup_sub">کانال‌ها، داده‌ها، پیشرفته</string>
+    <string name="settings_more">بیشتر</string>
+    <string name="settings_less">کمتر</string>
+    <string name="scam_check">بررسی کلاهبرداری</string>
+    <string name="scam_calls">محافظت از کلاهبرداری در تماس</string>
+    <string name="scam_on">روشن</string>
+    <string name="scam_off">خاموش</string>
+</resources>

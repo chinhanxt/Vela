@@ -149,6 +149,13 @@ class ToolDispatcher internal constructor(
      * 系统提示词里各能力与核心的段落,按发给模型的同一份工具列表 [specs] 判断有没有;收着的能力组只在展开后才有自己的段落。
      * [all] 时当每组都展开了(提示词版本按全部的样子算)。
      */
+    /**
+     * Base prompt text (identity, principles, general rules) with its `<!-- needs: … -->` lines kept only when those tools are in
+     * [specs] (same rule as [PromptEnv.gate]); without this the markers and lines for tools this run does not have went to the model as is.
+     */
+    fun gatePrompt(text: String, specs: List<ToolSpec>): String =
+        if ("<!-- needs:" !in text) text else PromptEnv(specs.map { it.name }.toSet(), inlineScreen, 0).gate(text)
+
     fun promptSections(specs: List<ToolSpec>, all: Boolean = false): List<String> {
         val offered = specs.map { it.name }.toSet()
         val screens = capabilities.filter { it.family != null }.count { c -> offered.any { n -> ctx.tools[n]?.capability == c.id } }

@@ -43,6 +43,7 @@ import com.wangzan101.mika.core.model.usage.UsagePurpose
 import com.wangzan101.mika.core.model.usage.UsageSink
 import com.wangzan101.mika.core.model.usage.UsageSource
 import com.wangzan101.mika.core.model.usage.metered
+import com.wangzan101.mika.core.reflex.ReflexOutcome
 import com.wangzan101.mika.i18n.ChineseTexts
 import com.wangzan101.mika.settings.AccessibilityState
 import com.wangzan101.mika.settings.ModelChoice
@@ -107,13 +108,17 @@ class DeskChatOpsTest {
     private class FakePort : DeskTaskPort {
         val states = LinkedHashMap<String, MutableStateFlow<TaskState>>()
         val dispatched = mutableListOf<String>()
+        val notes = mutableListOf<String>()
         val answered = mutableListOf<Pair<String, String>>()
         val cancelled = mutableListOf<String>()
+        val steered = mutableListOf<Pair<String, String>>()
+        var acceptsSteer = true
 
         override fun dispatch(words: String, note: String, parentConversation: String): DispatchOutcome {
             val id = "child-${states.size + 1}"
             states[id] = MutableStateFlow(TaskState.Running(1, ""))
             dispatched += words
+            notes += note
             return DispatchOutcome.Started(id)
         }
 
@@ -127,7 +132,11 @@ class DeskChatOpsTest {
 
         override fun state(taskId: String): StateFlow<TaskState>? = states[taskId]
         override fun queuePosition(taskId: String): Int? = null
-        override fun steer(taskId: String, words: String) = true
+        override fun steer(taskId: String, words: String): Boolean {
+            if (!acceptsSteer) return false
+            steered += taskId to words
+            return true
+        }
         override fun answer(taskId: String, words: String): Boolean { answered += taskId to words; return true }
         override fun cancel(taskId: String): Boolean { cancelled += taskId; return true }
     }
@@ -164,6 +173,11 @@ class DeskChatOpsTest {
         sharedDrafts: SharedDraftStore? = null,
         autoRead: StateFlow<Boolean> = MutableStateFlow(false),
         speakText: suspend (String) -> Unit = {},
+        phoneReady: () -> Boolean = { true },
+        primeBrain: ((String?, ModelChoice?) -> DeskBrain?)? = null,
+        clock: () -> Long = System::currentTimeMillis,
+        reflex: (suspend (String) -> ReflexOutcome)? = null,
+        taskOwnsScreen: (String) -> Boolean = { true },
     ): Harness {
         val port = FakePort()
         val sunk = mutableListOf<Pair<String, DeskReport>>()
@@ -183,11 +197,15 @@ class DeskChatOpsTest {
             },
             brain = { _, choice -> brains(choice) },
             title = title,
+            phoneReady = phoneReady,
+            primeBrain = primeBrain,
+            reflex = reflex,
+            taskOwnsScreen = taskOwnsScreen,
         )
         val vm = ChatViewModel(backgroundScope, MutableStateFlow(TaskState.Idle), MutableStateFlow(Takeover.Stage.None), actions, store,
             io = io, desk = deps, sandboxReady = MutableStateFlow(true), mainModels = mainModels,
             sharedDrafts = sharedDrafts, importAttachments = importAttachments, branchWorkspace = branchWorkspace,
-            autoRead = autoRead, speakText = speakText).also { runCurrent() }
+            autoRead = autoRead, speakText = speakText, clock = clock).also { runCurrent() }
         return Harness(vm, store, port, sunk) { entry(it).first }
     }
 
@@ -200,6 +218,55 @@ class DeskChatOpsTest {
         override fun label(value: ModelChoice) = "selected"
         override fun globalLabel() = "global"
         override fun isGroup(value: ModelChoice) = false
+    }
+
+    @Test fun primeModelWarmsTheNextDeskOnceAndIsThrottled() = runTest {
+        val store = ConversationStore(tmp.newFolder())
+        store.append("c", Turn("mấy giờ rồi", "Dạ, 9 giờ.", DeskTurn.STATUS))
+        var now = 1_000_000L
+        val primers = mutableListOf<ScriptBrain>()
+        val h = harness(ScriptBrain({ _, ctx -> ctx.say("Dạ.") }), store, clock = { now },
+            primeBrain = { id, _ -> assertEquals("c", id); ScriptBrain({ _, _ -> }).also { primers += it } })
+        h.vm.openConversation("c")
+        runCurrent()
+        val shown = h.vm.ui.value.exchanges
+
+        h.vm.primeModel()
+        runCurrent()
+        // built like the next desk, seeded with the stored turns, asked only the probe; nothing shows on the page
+        val primer = primers.single()
+        assertEquals(listOf("mấy giờ rồi"), primer.seeded.single().map { it.userText })
+        assertEquals(listOf(com.wangzan101.mika.core.frontdesk.PrimingModel.PROBE), primer.replies)
+        assertEquals(shown, h.vm.ui.value.exchanges)
+
+        now += 5_000
+        h.vm.primeModel()
+        runCurrent()
+        assertEquals("at most once per 20 s", 1, primers.size)
+        now += PrimeGate.GAP_MS
+        h.vm.primeModel()
+        runCurrent()
+        assertEquals(2, primers.size)
+    }
+
+    @Test fun primeModelNeverRunsWhileTheDeskIsAnswering() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var now = 1_000_000L
+        var primed = 0
+        val h = harness(ScriptBrain({ _, ctx -> gate.await(); ctx.say("Dạ.") }), clock = { now },
+            primeBrain = { _, _ -> primed++; ScriptBrain({ _, _ -> }) })
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("xin chào", ok))
+        runCurrent()
+        h.vm.primeModel()
+        runCurrent()
+        assertEquals(0, primed)
+        gate.complete(Unit)
+        runCurrent()
+        h.vm.primeModel()
+        runCurrent()
+        assertEquals("a refused attempt does not start the 20 s wait", 1, primed)
     }
 
     @Test fun sendStreamsDeskReplyAndPersistsTurn() = runTest {
@@ -1320,5 +1387,228 @@ class DeskChatOpsTest {
         assertEquals(200.0 / 300.0, afterNotice.cacheRate!!, 0.0001)
         assertEquals(1, afterNotice.latest?.step)
         assertTrue(afterNotice.latest!!.runtime > 0)
+    }
+
+    // ---- Vela must never say a phone action is done when nothing was done (phone logs 12-18) ----
+
+    /** The model of the logs: answers every request in words, claiming it is done, and never calls a tool. */
+    private fun pretender(line: String = "Đã mở YouTube và bật một bài nhạc nhẹ nhàng cho bác rồi ạ.") = ScriptBrain({ _, ctx -> ctx.say(line) })
+
+    @Test fun compoundPhoneRequestIsStartedAsWorkWithoutAskingTheTalkingModel() = runTest {
+        val brain = pretender()
+        val h = harness(brain)
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("mở youtube và bật một bài nhạc", ok))
+        runCurrent()
+        assertTrue(brain.replies.isEmpty())
+        assertEquals(listOf("mở youtube và bật một bài nhạc"), h.port.dispatched)
+        // started with a brief (the words already read as a phone request), so the task does not ask a model again
+        // whether to act (AgentLoop skips its intent gate when the desk sent a note)
+        assertTrue(h.port.notes.single(), h.port.notes.single().isNotBlank())
+        assertTrue(h.port.notes.single().contains("mở youtube và bật một bài nhạc"))
+        val ex = h.vm.ui.value.exchanges.single()
+        assertEquals(com.wangzan101.mika.i18n.tr(com.wangzan101.mika.R.string.desk_action_started), ex.deskReply)
+        assertEquals(listOf("child-1"), ex.deskTasks)
+        assertTrue(ex.status is ExchangeStatus.Done)
+        val saved = h.store.turns("c").single()
+        assertEquals(listOf("child-1"), saved.deskTasks)
+        assertFalse(saved.outcome.contains("Đã mở"))
+    }
+
+    @Test fun phoneRequestWhileAccessibilityIsOffSaysSoHonestly() = runTest {
+        val h = harness(pretender(), phoneReady = { false })
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("Vela ơi mở youtube và bật một bài nhạc nhé", ok))
+        runCurrent()
+        assertEquals(1, h.port.dispatched.size)
+        assertEquals(com.wangzan101.mika.i18n.tr(com.wangzan101.mika.R.string.desk_action_started_no_access), h.vm.ui.value.exchanges.single().deskReply)
+    }
+
+    @Test fun falseClaimIsCutAndTheRepeatedRequestIsStarted() = runTest {
+        val brain = pretender("Dạ, tôi đã mở YouTube rồi ạ. Bác xem thử nhé.")
+        val h = harness(brain)
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("tôi vẫn chưa thấy mở youtube", ok))
+        runCurrent()
+        // the complaint went to the talking model, which claimed it was done; that claim never shows
+        assertEquals(listOf("tôi vẫn chưa thấy mở youtube"), brain.replies)
+        val ex = h.vm.ui.value.exchanges.single()
+        assertFalse(ex.deskReply!!, ex.deskReply!!.contains("đã mở"))
+        assertTrue(ex.deskReply!!.endsWith(com.wangzan101.mika.i18n.tr(com.wangzan101.mika.R.string.desk_action_started)))
+        assertEquals(listOf("tôi vẫn chưa thấy mở youtube"), h.port.dispatched)
+        assertEquals(listOf("child-1"), h.store.turns("c").single().deskTasks)
+        assertEquals(ex.deskReply, h.store.turns("c").single().outcome)
+    }
+
+    @Test fun claimInPlainChatBecomesAnHonestNotDone() = runTest {
+        val h = harness(pretender("Tôi đã gọi cho Lan rồi."))
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("hôm nay con làm gì", ok))
+        runCurrent()
+        assertTrue(h.port.dispatched.isEmpty())
+        assertEquals(com.wangzan101.mika.i18n.tr(com.wangzan101.mika.R.string.desk_claim_not_done), h.vm.ui.value.exchanges.single().deskReply)
+    }
+
+    @Test fun honestVietnameseRepliesPassUnchanged() = runTest {
+        val h = harness(pretender("Bây giờ là 9 giờ 30 sáng ạ. Bác cần gì nữa không?"))
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("bây giờ là mấy giờ rồi con, à mà trời có lạnh không", ok))
+        runCurrent()
+        assertEquals("Bây giờ là 9 giờ 30 sáng ạ. Bác cần gì nữa không?", h.vm.ui.value.exchanges.single().deskReply)
+    }
+
+    @Test fun claimAfterTheModelDispatchedSaysItIsStillInProgress() = runTest {
+        val brain = ScriptBrain({ text, ctx ->
+            ctx.callTool(DeskTools.DISPATCH, dispatch(text, "YouTube"))
+            ctx.say("Đã mở YouTube rồi ạ.")
+        })
+        val h = harness(brain)
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("con ơi, mai bà muốn xem cải lương, con tìm sẵn giúp bà", ok))
+        runCurrent()
+        assertEquals(com.wangzan101.mika.i18n.tr(com.wangzan101.mika.R.string.desk_claim_in_progress), h.vm.ui.value.exchanges.single().deskReply)
+        assertEquals(1, h.port.dispatched.size)
+    }
+
+    @Test fun phoneRequestWhileWorkIsUnderWayGoesToTheModelToJoinIt() = runTest {
+        val brain = ScriptBrain({ _, ctx -> ctx.say("Vâng.") })
+        val h = harness(brain)
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("mở youtube và bật một bài nhạc", ok))
+        runCurrent()
+        assertTrue(h.vm.send("bật bài Bolero của Như Quỳnh", ok))
+        runCurrent()
+        // new content may or may not change the running work: the desk decides (add_to_task), no second task from code
+        assertEquals(listOf("bật bài Bolero của Như Quỳnh"), brain.replies)
+        assertEquals(1, h.port.dispatched.size)
+        assertTrue(h.port.steered.isEmpty())
+    }
+
+    /** Starts one running task (child-1) straight from a phone request, without the model. */
+    private fun TestScope.startOneTask(h: Harness) {
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("mở youtube và bật một bài nhạc", ok))
+        runCurrent()
+        assertEquals(DeskTaskPhase.Running, h.vm.ui.value.deskTasks.single().state)
+    }
+
+    @Test fun aCorrectionOfTheOneRunningTaskSteersItWithoutTheModel() = runTest {
+        val brain = ScriptBrain({ _, ctx -> ctx.say("Vâng.") })
+        val h = harness(brain)
+        startOneTask(h)
+        for (said in listOf("bật bài khác đi", "không, cái kia", "chọn bài thứ hai", "nhanh lên", "thôi tìm cái khác")) {
+            assertTrue(h.vm.send(said, ok))
+            runCurrent()
+        }
+        assertTrue(brain.replies.isEmpty())
+        assertEquals(1, h.port.dispatched.size)
+        assertEquals(
+            listOf("bật bài khác đi", "không, cái kia", "chọn bài thứ hai", "nhanh lên", "thôi tìm cái khác").map { "child-1" to it },
+            h.port.steered,
+        )
+        val ex = h.vm.ui.value.exchanges.last()
+        val ack = com.wangzan101.mika.i18n.tr(com.wangzan101.mika.R.string.steer_received)
+        assertEquals(ack, ex.deskReply)
+        assertTrue(ex.status is ExchangeStatus.Done)
+        assertTrue(ex.deskTool!!.isNotBlank())
+        val saved = h.store.turns("c")
+        assertEquals(listOf("mở youtube và bật một bài nhạc", "bật bài khác đi", "không, cái kia", "chọn bài thứ hai", "nhanh lên",
+            "thôi tìm cái khác"), saved.map { it.userText })
+        assertEquals(ack, saved.last().outcome)
+    }
+
+    @Test fun aQuestionWhileATaskRunsStillGoesToTheModel() = runTest {
+        val brain = ScriptBrain({ _, ctx -> ctx.say("Vâng.") })
+        val h = harness(brain)
+        startOneTask(h)
+        assertTrue(h.vm.send("cái kia là gì", ok))
+        runCurrent()
+        assertEquals(listOf("cái kia là gì"), brain.replies)
+        assertTrue(h.port.steered.isEmpty())
+    }
+
+    @Test fun aCorrectionWithTwoTasksOpenGoesToTheModel() = runTest {
+        val brain = ScriptBrain({ text, ctx -> ctx.callTool(DeskTools.DISPATCH, dispatch(text, "Lịch")) })
+        val h = harness(brain)
+        startOneTask(h)
+        assertTrue(h.vm.send("con ơi, mai bà muốn xem cải lương, con tìm sẵn giúp bà", ok))
+        runCurrent()
+        assertEquals(2, h.vm.ui.value.deskTasks.size)
+        assertTrue(h.vm.send("không, cái kia", ok))
+        runCurrent()
+        // which of the two it is about is the desk's call
+        assertEquals("không, cái kia", brain.replies.last())
+        assertTrue(h.port.steered.isEmpty())
+    }
+
+    @Test fun aSteerTheTaskDoesNotTakeFallsBackToTheModel() = runTest {
+        val brain = ScriptBrain({ _, ctx -> ctx.say("Vâng.") })
+        val h = harness(brain)
+        startOneTask(h)
+        h.port.acceptsSteer = false
+        assertTrue(h.vm.send("chọn bài thứ hai", ok))
+        runCurrent()
+        assertEquals(listOf("chọn bài thứ hai"), brain.replies)
+        assertEquals("Vâng.", h.vm.ui.value.exchanges.last().deskReply)
+    }
+
+    @Test fun aScreenGestureWhileTheTaskOwnsItsScreenGoesToTheTaskNotTheUsersScreen() = runTest {
+        val reflexed = mutableListOf<String>()
+        val brain = ScriptBrain({ _, ctx -> ctx.say("Vâng.") })
+        val h = harness(brain, reflex = { reflexed += it; ReflexOutcome.PassToSystem2 })
+        startOneTask(h)
+        reflexed.clear()
+        assertTrue(h.vm.send("cuộn xuống nữa", ok))
+        runCurrent()
+        assertTrue("the user's screen is not scrolled: $reflexed", reflexed.isEmpty())
+        assertEquals(listOf("child-1" to "cuộn xuống nữa"), h.port.steered)
+        assertTrue(brain.replies.isEmpty())
+    }
+
+    @Test fun aScreenGestureWhenTheTaskIsOnTheUsersScreenIsDoneAsAReflex() = runTest {
+        val reflexed = mutableListOf<String>()
+        val brain = ScriptBrain({ _, ctx -> ctx.say("Vâng.") })
+        val h = harness(brain, taskOwnsScreen = { false }, reflex = { said ->
+            reflexed += said
+            if (said == "quay lại") ReflexOutcome.Handled("", "", "nav_back") else ReflexOutcome.PassToSystem2
+        })
+        startOneTask(h)
+        assertTrue(h.vm.send("quay lại", ok))
+        runCurrent()
+        assertEquals("quay lại", reflexed.last())
+        assertTrue(h.port.steered.isEmpty())
+        assertTrue(brain.replies.isEmpty())
+    }
+
+    @Test fun aReflexDoesNotWaitBehindAReplyStillBeingWritten() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val brain = ScriptBrain({ _, ctx -> gate.await(); ctx.say("Dạ, con kể bác nghe.") })
+        val h = harness(brain, reflex = { said ->
+            if (said == "mấy giờ rồi") ReflexOutcome.Handled("Bây giờ là 9 giờ.", actionTag = "time") else ReflexOutcome.PassToSystem2
+        })
+        h.vm.openConversation("c")
+        runCurrent()
+        assertTrue(h.vm.send("kể chuyện cổ tích cho bác nghe", ok))
+        runCurrent()
+        assertTrue(h.vm.send("mấy giờ rồi", ok))
+        runCurrent()
+        val (story, time) = h.vm.ui.value.exchanges
+        assertEquals(ExchangeStatus.Working, story.status)
+        assertEquals("Bây giờ là 9 giờ.", time.deskReply)
+        assertTrue(time.status is ExchangeStatus.Done)
+        assertEquals("the reflex is not stored ahead of the turn sent before it", emptyList<String>(), h.store.turns("c").map { it.userText })
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("kể chuyện cổ tích cho bác nghe"), brain.replies)
+        assertEquals(listOf("kể chuyện cổ tích cho bác nghe", "mấy giờ rồi"), h.store.turns("c").map { it.userText })
+        assertEquals("Bây giờ là 9 giờ.", h.store.turns("c").last().outcome)
     }
 }

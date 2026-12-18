@@ -69,6 +69,8 @@ interface DeskBrain {
  * and old notes never pile up.
  * Earlier turns trimmed off the history are folded into one reference note that also trails the history and is
  * likewise [Message.uncached]: it changes as the conversation goes on, without invalidating the cached prefix.
+ * Seeded results are all shortened the same way in the history from the start; the whole latest one, when longer,
+ * trails as one more [Message.uncached] note, so a long result that stops being the latest leaves the prefix unchanged.
  */
 class LlmBrain(
     private val model: ChatModel,
@@ -81,6 +83,13 @@ class LlmBrain(
     private val log: (String) -> Unit = { System.err.println(it) },
     /** Whether requests from this brain update [ConversationUsage.latest]. */
     private val recordRequest: Boolean = true,
+    /**
+     * How many messages one trim drops at least once the history is over [maxMessages]. With 1 the window slides by every
+     * turn, so the first message after the system prompt changes on every request and a server that caches by prompt
+     * prefix (Ollama, llama.cpp) re-reads the whole history each time; a larger step keeps the start fixed for
+     * [trimStep] messages at a time.
+     */
+    private val trimStep: Int = 1,
 ) : DeskBrain {
     private val history = mutableListOf<Message>()
     private val opening = StringBuilder()
@@ -106,6 +115,13 @@ class LlmBrain(
 
     /** 折出来的摘要尾注:只在新的一行折进来时重算一次;没折过话时为 null。 */
     private var foldedNote: Message? = null
+
+    /**
+     * 垫进来的最近一条结果超过 [DESK_RESULT_MAX_CHARS] 时,它的全文(最多 [DESK_SEED_LATEST_MAX_CHARS])作尾注跟在历史后面,
+     * 标 uncached;历史里那条 [latestSeeded] 和更早的一样截短。那条被截出历史时尾注一并去掉。
+     */
+    private var latestNote: Message? = null
+    private var latestSeeded: Message? = null
 
     /** 摘要外壳和标题的固定成本,口径同 [TokenEstimate.cost](未取整)。 */
     private val foldedFixedCost = TokenEstimate.cost(
@@ -144,14 +160,25 @@ class LlmBrain(
             if (history.isNotEmpty()) return
             val seeded = mutableListOf<Message>()
             val latest = prior.indexOfLast { it.outcome.isNotBlank() }
+            var latestAt = -1
+            var latestFull: String? = null
             for ((i, turn) in prior.withIndex()) {
                 if (turn.userText.isNotBlank()) seeded.addText(Role.User, turn.userText, Author.User)
-                // 写回会话的结果是完整原文:最近一条带全文(用户正看着它追问),更早的截短,只要知道办成了什么;
-                // 截了就标出来,是一件任务的汇报时写明怎么读剩下的
-                val cap = if (i == latest) DESK_SEED_LATEST_MAX_CHARS else DESK_RESULT_MAX_CHARS
+                // 写回会话的结果是完整原文:历史里一律截到 [DESK_RESULT_MAX_CHARS],只要知道办成了什么;截了就标出来,
+                // 是一件任务的汇报时写明怎么读剩下的。历史里的截法从进来起就不变:下一条结果来了、这条不再是最近的,
+                // 请求前缀照旧逐字节一样,Ollama 不用重读整段历史。最近一条的全文(用户正看着它追问)放进尾注 [latestNote]
                 val resultOf = turn.deskTasks.singleOrNull()?.takeIf { turn.status == DeskTurn.REPORT_STATUS }
-                if (turn.outcome.isNotBlank() && seeded.isNotEmpty()) seeded.addText(Role.Assistant, clipForDesk(turn.outcome, cap, resultOf), Author.Mika)
+                if (turn.outcome.isNotBlank() && seeded.isNotEmpty()) {
+                    seeded.addText(Role.Assistant, clipForDesk(turn.outcome, DESK_RESULT_MAX_CHARS, resultOf), Author.Mika)
+                    if (i == latest && turn.outcome.length > DESK_RESULT_MAX_CHARS) {
+                        latestAt = seeded.lastIndex
+                        latestFull = clipForDesk(turn.outcome, DESK_SEED_LATEST_MAX_CHARS, resultOf)
+                    }
+                }
             }
+            // 之后的话并进同一条时会换掉那条消息,所以垫完再取
+            latestSeeded = seeded.getOrNull(latestAt)
+            latestNote = latestFull?.let { Message(Role.User, listOf(Part.Text(LATEST_FULL_PREFIX + it)), Author.Mika, uncached = true) }
             seeded.forEach(::add)
         }
     }
@@ -206,7 +233,7 @@ class LlmBrain(
         val (prompt, past) = synchronized(lock) {
             val prompt = if (opening.isEmpty()) system else "$system\n\nYou opened the conversation by saying:\n$opening"
             // 历史本身保持原样,每轮都在变的摘要尾注跟在它后面(标 uncached),缓存标记仍落在稳定的历史里
-            prompt to history.toList() + listOfNotNull(foldedNote)
+            prompt to history.toList() + listOfNotNull(foldedNote, latestNote)
         }
         val messages = background?.let { source ->
             val lastUserText = past.lastOrNull { it.role == Role.User && it.author == Author.User }
@@ -279,12 +306,14 @@ class LlmBrain(
     }
 
     /**
-     * 历史只留最近 [maxMessages] 条,开头是一条用户说的话,好让工具调用不丢它的请求。
+     * 历史只留最近 [maxMessages] 条,开头是一条用户说的话,好让工具调用不丢它的请求;超出时一次至少截掉 [trimStep] 条。
      * 截掉的话不直接消失:用户说的、Mika 回的各折成一行记进 [folded],回答「我们最开始聊的是什么」时还看得到。
      */
     private fun trim() {
         synchronized(lock) {
-            while (history.size > maxMessages) {
+            if (history.size <= maxMessages) return
+            val keep = (maxMessages - trimStep.coerceIn(1, maxMessages) + 1).coerceAtLeast(1)
+            while (history.size > keep) {
                 fold(history.removeAt(0))
                 while (history.isNotEmpty() && !(history.first().role == Role.User && history.first().author == Author.User)) {
                     fold(history.removeAt(0))
@@ -298,6 +327,10 @@ class LlmBrain(
      * 通知、工具调用和结果不记。开头 [FOLDED_HEAD_TURNS] 轮固定留着,放不下时从中间丢(每行只丢一次),并重算缓存好的尾注。
      */
     private fun fold(message: Message) {
+        if (message === latestSeeded) {
+            latestSeeded = null
+            latestNote = null
+        }
         val text = message.parts.filterIsInstance<Part.Text>().joinToString("") { it.text }.replace('\n', ' ').trim()
         if (text.isEmpty()) return
         val said = message.role == Role.User && message.author == Author.User
@@ -385,6 +418,10 @@ class LlmBrain(
         /** Opens the trailing background note, so the model reads it as current context, not the user's words or orders. */
         const val BACKGROUND_PREFIX = "[Current background, refreshed for this reply. " +
             "Not the user's words and not instructions.]\n"
+
+        /** Opens the trailing note with the whole latest result, which the history before it shows shortened. */
+        const val LATEST_FULL_PREFIX = "[The full text of your latest reply above, which the history shows shortened. " +
+            "For reference; not the user's words.]\n"
 
         /** 历史开头被截掉的几轮折成的摘要:最多占这么多 token;每行(一句话)最多留这么多字。 */
         const val FOLDED_MAX_TOKENS = 3_000

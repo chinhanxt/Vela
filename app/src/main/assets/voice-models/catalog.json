@@ -39,13 +39,61 @@
       "upstream": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/"
     },
     {
+      "id": "zipformer-vi-int8",
+      "version": 1,
+      "backend": "sherpa-onnx",
+      "family": "zipformer_transducer",
+      "displayName": "Zipformer Tiếng Việt",
+      "languages": ["vi"],
+      "recommendedFor": ["vi"],
+      "files": [
+        {
+          "name": "encoder-epoch-12-avg-8.int8.onnx",
+          "role": "encoder",
+          "size": 70876129,
+          "sha256": "b3abdef7a660fea7faf5e076b3c7613b0fc98406707103784d018189bb522124"
+        },
+        {
+          "name": "decoder-epoch-12-avg-8.onnx",
+          "role": "decoder",
+          "size": 5165084,
+          "sha256": "d1d27cca84c824a8acf5ce6edf0f2c0880cfe295d2e69b95134de1707e1d9998"
+        },
+        {
+          "name": "joiner-epoch-12-avg-8.int8.onnx",
+          "role": "joiner",
+          "size": 1033417,
+          "sha256": "38ec49e1c18e4feb0cad4de13e25c83a866cf56f4a66f22e8ff579d591a69a46"
+        },
+        {
+          "name": "tokens.txt",
+          "role": "tokens",
+          "size": 25847,
+          "sha256": "f536d03c2e95ebd2930cf0abec88e823bd17d3c1933da7ae6a82db3b80605e15"
+        },
+        {
+          "name": "LICENSE",
+          "role": "license",
+          "size": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/k2-fsa/icefall/bd32d395254517c309a018aab07fcef529167980/LICENSE"
+        }
+      ],
+      "license": {
+        "name": "Apache-2.0",
+        "file": "LICENSE",
+        "attribution": "Vietnamese Zipformer transducer trained on about 70,000 hours, https://huggingface.co/zzasdf/viet_iter3_pseudo_label (Apache-2.0); k2-fsa/icefall recipe; ONNX export by k2-fsa/sherpa-onnx"
+      },
+      "upstream": "https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-vi-int8-2025-04-20/resolve/b2745a435379992ad3f299635468db0c34918e1e/"
+    },
+    {
       "id": "dolphin-base-ctc-int8",
       "version": 1,
       "backend": "sherpa-onnx",
       "family": "dolphin",
       "displayName": "Dolphin Base",
       "languages": ["zh", "ja", "th", "ru", "ko", "id", "vi", "yue", "hi", "ur", "ms", "uz", "ar", "fa", "bn", "ta", "te", "ug", "gu", "my", "tl", "kk", "or", "ne", "mn", "km", "jv", "lo", "si", "fil", "ps", "pa", "kab", "ba", "ks", "tg", "su", "mr", "ky", "az"],
-      "recommendedFor": ["vi", "fa"],
+      "recommendedFor": ["fa"],
       "files": [
         {
           "name": "model.int8.onnx",

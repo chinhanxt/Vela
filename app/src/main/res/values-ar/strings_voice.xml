@@ -66,4 +66,15 @@
     <string name="capsule_voice_service_need_mic">التعرّف على الكلام لا يستطيع التسجيل بعد · انقر</string>
     <string name="capsule_voice_open">فتح Mika</string>
     <string name="voice_tts_shut_down">أوقف المزوّد %1$s. تستخدم القراءة بصوت عالٍ الآن صوت النظام؛ اختر نموذجًا آخر أدناه إن أردت.</string>
+    <string name="vela_listening">يستمع</string>
+    <string name="vela_ear_title">Vela تستمع</string>
+    <string name="vela_ear_text">قل «Vela» ثم ما تحتاجه، حتى داخل التطبيقات الأخرى. اضغط إيقاف للتوقف عن الاستماع.</string>
+    <string name="vela_ear_off">إيقاف</string>
+    <string name="vela_bubble_open">فتح Vela</string>
+    <string name="vela_bubble_tap_talk">انقر للتحدث</string>
+    <string name="vela_bubble_off">إيقاف الاستماع</string>
+    <string name="vela_bubble_ready">قل «Vela» للتحدث</string>
+    <string name="vela_bubble_thinking">تفكر</string>
+    <string name="vela_bubble_speaking">تتحدث</string>
+    <string name="vela_bubble_drop_off">أفلت هنا لإيقاف الاستماع</string>
 </resources>

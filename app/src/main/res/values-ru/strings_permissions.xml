@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">Разрешить Vela</string>
+    <string name="perm_accept">Разрешить</string>
+    <string name="perm_done">Готово</string>
+    <string name="perm_mic">Микрофон</string>
+    <string name="perm_notifications">Уведомления</string>
+    <string name="perm_phone">Звонки</string>
+    <string name="perm_contacts">Контакты</string>
+    <string name="perm_call_log">Журнал звонков</string>
+    <string name="perm_sms">Сообщения</string>
+    <string name="perm_camera">Камера</string>
+    <string name="perm_location">Местоположение</string>
+    <string name="perm_calendar">Календарь</string>
+    <string name="perm_media">Фото и видео</string>
+    <string name="perm_accessibility">Управление телефоном</string>
+    <string name="perm_missing">Осталось %d</string>
+    <string name="perm_all">Всё готово</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">Vela を許可</string>
+    <string name="perm_accept">許可する</string>
+    <string name="perm_done">完了</string>
+    <string name="perm_mic">マイク</string>
+    <string name="perm_notifications">通知</string>
+    <string name="perm_phone">電話</string>
+    <string name="perm_contacts">連絡先</string>
+    <string name="perm_call_log">通話履歴</string>
+    <string name="perm_sms">メッセージ</string>
+    <string name="perm_camera">カメラ</string>
+    <string name="perm_location">位置情報</string>
+    <string name="perm_calendar">カレンダー</string>
+    <string name="perm_media">写真と動画</string>
+    <string name="perm_accessibility">スマホの操作</string>
+    <string name="perm_missing">残り %d</string>
+    <string name="perm_all">すべて完了</string>
+</resources>

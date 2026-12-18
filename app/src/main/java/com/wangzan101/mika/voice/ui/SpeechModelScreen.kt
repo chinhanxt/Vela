@@ -242,20 +242,18 @@ private fun MigratedSpeechModelContent(
     val systemSelected = system.usable &&
         (selection == SttSelection.Model(SttSelectionController.SYSTEM_STT_REF) || selection == SttSelection.Auto)
     val c = MikaTheme.colors
-    Page(tr(R.string.voice_hub_stt), onBack) {
-        PageIntro(tr(R.string.speech_hint))
+    var more by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Page(tr(R.string.settings_listen), onBack) {
         GroupCard {
             RadioRow(
                 tr(R.string.speech_system), selected = systemSelected, enabled = system.available,
                 onClick = { actions.pick(SpeechChoice.System) }, first = true,
-                subtitle = tr(
-                    when {
-                        !system.available -> R.string.speech_system_none_note
-                        !system.responsive -> R.string.speech_system_silent_note
-                        system.onDevice -> R.string.speech_system_note
-                        else -> R.string.speech_system_note_online
-                    },
-                ),
+                // 能用时不多说;用不了或没反应时才写一句为什么
+                subtitle = when {
+                    !system.available -> tr(R.string.speech_system_none_note)
+                    !system.responsive -> tr(R.string.speech_system_silent_note)
+                    else -> null
+                },
                 trailing = {
                     when {
                         system.usable -> StatusPill(tr(R.string.speech_tag_ok), PillTone.Ok)
@@ -266,7 +264,7 @@ private fun MigratedSpeechModelContent(
             )
             RadioRow(
                 tr(R.string.models_off), selected = selection == SttSelection.Off,
-                onClick = { actions.pick(SpeechChoice.Off) }, note = tr(R.string.speech_off_note),
+                onClick = { actions.pick(SpeechChoice.Off) },
             )
         }
         val choices = voiceOptions(VoiceCapability.STT, catalog, ui.providers).filter { it.source != VoiceSource.Device }
@@ -279,17 +277,20 @@ private fun MigratedSpeechModelContent(
                 badge = voicePackBadge(environment, catalog, resumed),
             )
         }
-        if (packsAvailable && onOpenVoicePacks != null) {
-            GroupCard(Modifier.padding(top = 4.dp)) {
-                ListRow(
-                    MikaIcons.Download, tr(R.string.voice_packs_title), tr(R.string.voice_packs_entry_sub), first = true,
-                    onClick = onOpenVoicePacks, modifier = Modifier.testTag("speech-voice-packs"),
-                ) { RowChevron() }
+        // 语音包、备用链、更多服务都少用:收在「更多」下面
+        MoreToggle(more, { more = !more })
+        if (more) {
+            if (packsAvailable && onOpenVoicePacks != null) {
+                GroupCard(Modifier.padding(top = 4.dp)) {
+                    ListRow(
+                        MikaIcons.Download, tr(R.string.voice_packs_title), first = true,
+                        onClick = onOpenVoicePacks, modifier = Modifier.testTag("speech-voice-packs"),
+                    ) { RowChevron() }
+                }
             }
+            VoiceFallbackSection(VoiceCapability.STT, catalog, ui.providers, voiceVm)
+            onOpenServices?.let { VoiceMoreServices(it) }
         }
-        VoiceFallbackSection(VoiceCapability.STT, catalog, ui.providers, voiceVm)
-        onOpenServices?.let { VoiceMoreServices(it) }
-        FooterNote(tr(R.string.voice_stt_footer), Modifier.padding(top = 8.dp))
     }
 }
 

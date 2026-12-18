@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import com.wangzan101.mika.voice.turn.VoiceMemory
+import com.wangzan101.mika.voice.turn.VoiceSense
 import java.io.IOException
 import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +33,8 @@ class PcmRecorder(
     private val unbounded: Boolean = false,
     internal val inputSource: Int = MediaRecorder.AudioSource.MIC,
     chunkMs: Int = 50,
+    /** Ask the voice detector about every block ([voice]); the sound itself is passed on untouched. */
+    private val sensesVoice: Boolean = true,
 ) : StreamingRecorder {
     internal val chunkSamples: Int = Wav.RATE * chunkMs / 1000
     // At most five seconds while a connection is opening. Never silently drop a sample.
@@ -38,6 +42,8 @@ class PcmRecorder(
     override val chunks: ReceiveChannel<ShortArray> = audio
     private val _level = MutableStateFlow(0f)
     override val level: StateFlow<Float> = _level
+    @Volatile override var voice: Float = -1f
+        private set
     private val _silenced = MutableStateFlow(false)
     val silenced: StateFlow<Boolean> = _silenced
 
@@ -49,6 +55,9 @@ class PcmRecorder(
     private var pcm = ShortArray(0)
     private var size = 0
     private var maxSamples = 0
+    // where in [pcm] a voice was first and last heard; -1 while there was none
+    private var voiceFrom = -1
+    private var voiceTo = -1
 
     @SuppressLint("MissingPermission") // 权限由调用方在 start 之前检查
     override fun start(): Boolean {
@@ -98,6 +107,8 @@ class PcmRecorder(
             val initialCapacity = if (unbounded && streaming) 0 else minOf(maxSamples, Wav.RATE * 8)
             pcm = ShortArray(initialCapacity)
             size = 0
+            voiceFrom = -1
+            voiceTo = -1
             _level.value = 0f
             record = rec
             job = scope.launch { readLoop(rec, chunk) }
@@ -105,10 +116,26 @@ class PcmRecorder(
         }
     }
 
+    private fun recall(early: ShortArray) {
+        if (!(unbounded && streaming)) {
+            val take = minOf(early.size, maxSamples)
+            if (take > pcm.size) pcm = ShortArray(take)
+            early.copyInto(pcm, 0, 0, take)
+            size = take
+        }
+        if (streaming) early.asList().chunked(chunkSamples).forEach { audio.trySend(it.toShortArray()) }
+    }
+
     private fun readLoop(rec: AudioRecord, chunk: Int) {
+        val sense = if (sensesVoice) VoiceSense.open() else null
+        try { readLoop(rec, chunk, sense) } finally { sense?.close() }
+    }
+
+    private fun readLoop(rec: AudioRecord, chunk: Int, sense: VoiceSense?) {
         val buf = ShortArray(chunk)
         val levelBuf = ShortArray(chunk)
         val highPass = BiquadHighPass80Hz(Wav.RATE)
+        var first = sensesVoice && inputSource == MediaRecorder.AudioSource.MIC
         while (scope.isActive) {
             val n = rec.read(buf, 0, chunk)
             if (n <= 0) {
@@ -116,6 +143,22 @@ class PcmRecorder(
                     if (streaming && record === rec) audio.close(IOException("Audio capture failed"))
                 }
                 break // 读失败或已被停掉
+            }
+            if (first) {
+                first = false
+                // a sentence that woke the microphone: its first words were heard before this recording began
+                VoiceMemory.take(overlap = (n - OVERLAP_LESS).coerceAtLeast(0))?.let { kept ->
+                    val early = kept.sound
+                    var since = 0
+                    synchronized(lock) { if (record === rec) recall(early) }
+                    if (sense != null) for (i in early.indices step chunk) {
+                        val part = early.copyOfRange(i, minOf(i + chunk, early.size))
+                        val chance = sense.chance(part)
+                        if (chance >= VOICE_MARK) synchronized(lock) { markVoice(i, i + part.size) }
+                        if (i >= kept.newFrom && chance >= VOICE_SURE) since += part.size
+                    }
+                    if (since >= SAID_SINCE) VoiceMemory.heldVoice()
+                }
             }
             System.arraycopy(buf, 0, levelBuf, 0, n)
             highPass.processInPlace(levelBuf, 0, n)
@@ -125,13 +168,16 @@ class PcmRecorder(
                 sum += s * s
             }
             val lvl = (sqrt(sum / n) / 8000.0).coerceIn(0.0, 1.0).toFloat()
+            val chance = sense?.chance(buf, n) ?: -1f
             val full = synchronized(lock) {
                 if (record !== rec) return // 已被 stop/cancel
                 // 在锁里、确认还没被停掉之后才写,免得 cancel 刚归零又被这一块的音量盖回去
+                voice = chance
                 _level.value = lvl
                 // API 29 起;配置偶尔取不到时保留上次的值
                 rec.activeRecordingConfiguration?.let { _silenced.value = it.isClientSilenced }
                 val streamOnly = unbounded && streaming
+                if (!streamOnly && chance >= VOICE_MARK) markVoice(size, size + n)
                 val take = if (streamOnly) n else minOf(n, maxSamples - size)
                 if (!streamOnly && take > 0) {
                     if (size + take > pcm.size) {
@@ -172,16 +218,48 @@ class PcmRecorder(
         if (rec != null) runBlocking { j?.join() }
         if (streaming) audio.close()
         val out = synchronized(lock) {
-            val trimmed = pcm.copyOf(size)
+            val trimmed = spoken()
             pcm = ShortArray(0)
             size = 0
             _level.value = 0f
             trimmed
         }
         if (out.isNotEmpty()) {
+            if (sensesVoice) VoiceMemory.finished(out.copyOf())
             VelaAudioDsp.enhanceRecordedSpeechInPlace(out, Wav.RATE)
         }
         return out
+    }
+
+    /** The sound so far, cut and cleaned exactly as [stop] will hand it over; null when not recording. */
+    override fun peek(): ShortArray? {
+        val out = synchronized(lock) { if (record == null || (unbounded && streaming)) return null; spoken() }
+        if (out.isNotEmpty()) VelaAudioDsp.enhanceRecordedSpeechInPlace(out, Wav.RATE)
+        return out
+    }
+
+    /** Silence is not harmless: recognisers lose a short "không" when a second of nothing follows it. Call under [lock]. */
+    private fun spoken(): ShortArray {
+        val from = if (voiceFrom < 0) 0 else (voiceFrom - LEAD).coerceAtLeast(0)
+        val to = if (voiceTo < 0) size else (voiceTo + TAIL).coerceAtMost(size)
+        return pcm.copyOfRange(from, maxOf(from, to))
+    }
+
+    private fun markVoice(from: Int, to: Int) {
+        if (voiceFrom < 0) voiceFrom = from
+        voiceTo = to
+    }
+
+    private companion object {
+        /** Low on purpose: only what is surely no voice is cut off the ends. */
+        const val VOICE_MARK = .25f
+        const val VOICE_SURE = .6f
+        const val SAID_SINCE = Wav.RATE * 15 / 100
+        // measured with one-word answers: more than .2 s in front already costs words
+        const val LEAD = Wav.RATE * 12 / 100
+        const val TAIL = Wav.RATE / 4
+        /** The earlier microphone delivers in blocks of 32 ms: on average half of one is still missing from it. */
+        const val OVERLAP_LESS = 256
     }
 
     /** 放弃这次录音,丢掉已录内容;可重复调用。 */

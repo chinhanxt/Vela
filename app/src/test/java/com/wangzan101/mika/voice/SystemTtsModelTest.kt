@@ -121,6 +121,68 @@ class SystemTtsModelTest {
     )
 
     @Test
+    fun `a kept engine is started once and serves every sentence`() = runTest {
+        val engines = ArrayList<FakeEngine>()
+        val keeper = SystemTtsKeeper(idleMs = 60_000, scope = backgroundScope)
+        val tts = SystemTtsModel(
+            context = context, engineFactory = { FakeEngine().also { engines += it } }, resolvedLanguage = { AppLanguage.English },
+            outputDir = { tmp.root }, initTimeoutMs = 1_000, synthesisTimeoutMs = 5_000, keeper = keeper,
+        )
+        tts.synthesize(TtsRequest("one"))
+        tts.synthesize(TtsRequest("two"))
+        assertEquals(1, engines.size)
+        assertFalse(engines[0].shutdown)
+        assertEquals("two", engines[0].synthesizedText)
+    }
+
+    @Test
+    fun `a kept engine that fails is let go and the next sentence starts a fresh one`() = runTest {
+        val engines = ArrayList<FakeEngine>()
+        val keeper = SystemTtsKeeper(idleMs = 60_000, scope = backgroundScope)
+        val tts = SystemTtsModel(
+            context = context,
+            engineFactory = { FakeEngine().also { if (engines.isEmpty()) it.fireErrorOnSynthesize = true; engines += it } },
+            resolvedLanguage = { AppLanguage.English }, outputDir = { tmp.root }, initTimeoutMs = 1_000, synthesisTimeoutMs = 5_000,
+            keeper = keeper,
+        )
+        runCatching { tts.synthesize(TtsRequest("one")) }
+        assertTrue(engines[0].shutdown)
+        tts.synthesize(TtsRequest("two"))
+        assertEquals(2, engines.size)
+        assertEquals("two", engines[1].synthesizedText)
+    }
+
+    @Test
+    fun `warming starts the engine before the first sentence and only once`() = runTest {
+        var made = 0
+        var started = 0
+        val keeper = SystemTtsKeeper(idleMs = 60_000, scope = backgroundScope)
+        val engine = FakeEngine()
+        keeper.warm(create = { made++; engine }, start = { started++ })
+        runCurrent()
+        keeper.warm(create = { made++; engine }, start = { started++ })
+        runCurrent()
+        keeper.use(create = { made++; engine }, start = { started++ }) { }
+        assertEquals(1, made)
+        assertEquals(1, started)
+    }
+
+    @Test
+    fun `an idle kept engine is shut down`() = runTest {
+        val engine = FakeEngine()
+        val keeper = SystemTtsKeeper(idleMs = 1_000, scope = backgroundScope)
+        val tts = SystemTtsModel(
+            context = context, engineFactory = { engine }, resolvedLanguage = { AppLanguage.English },
+            outputDir = { tmp.root }, initTimeoutMs = 1_000, synthesisTimeoutMs = 5_000, keeper = keeper,
+        )
+        tts.synthesize(TtsRequest("one"))
+        assertFalse(engine.shutdown)
+        testScheduler.advanceTimeBy(1_500)
+        runCurrent()
+        assertTrue(engine.shutdown)
+    }
+
+    @Test
     fun `synthesis produces a complete wav and shuts the engine down`() = runTest {
         val engine = FakeEngine()
         val bytes = ByteArray(44).also {

@@ -23,25 +23,20 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -53,7 +48,6 @@ import com.wangzan101.mika.about.Diagnostics
 import com.wangzan101.mika.about.DiagnosticsCollector
 import com.wangzan101.mika.about.MikaLinks
 import com.wangzan101.mika.about.QrImage
-import com.wangzan101.mika.about.ReleaseInfo
 import com.wangzan101.mika.browser.UserBrowser
 import com.wangzan101.mika.calls.CallStandbyRecoveryJob
 import com.wangzan101.mika.calls.activeVoiceProfile
@@ -84,8 +78,6 @@ import com.wangzan101.mika.settings.SystemStatusMonitor
 import com.wangzan101.mika.task.TaskService
 import com.wangzan101.mika.ui.components.KeyboardDismissArea
 import com.wangzan101.mika.ui.components.SubPage
-import com.wangzan101.mika.ui.components.glassSource
-import com.wangzan101.mika.ui.components.rememberGlassBackdrop
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.animationsOff
 import com.wangzan101.mika.ui.theme.appearanceDark
@@ -107,8 +99,6 @@ import com.wangzan101.mika.about.ui.AboutCopy
 import com.wangzan101.mika.about.ui.AboutScreen
 import com.wangzan101.mika.about.ui.LicensesScreen
 import com.wangzan101.mika.about.ui.UpdateMirrorsScreen
-import com.wangzan101.mika.about.ui.UpdateReadyCapsule
-import com.wangzan101.mika.about.ui.UpdateSheet
 import com.wangzan101.mika.backup.BackupRestoreGate
 import com.wangzan101.mika.backup.ui.BackupRestoredDialog
 import com.wangzan101.mika.browser.ui.BrowserScreen
@@ -116,8 +106,6 @@ import com.wangzan101.mika.browser.ui.WebSitesState
 import com.wangzan101.mika.calls.ui.CallModeScreen
 import com.wangzan101.mika.calls.ui.CallSettingsScreen
 import com.wangzan101.mika.chat.ui.AttachFiles
-import com.wangzan101.mika.chat.ui.ChatScreen
-import com.wangzan101.mika.chat.ui.ChatWithDrawer
 import com.wangzan101.mika.chat.ui.ScreensScreen
 import com.wangzan101.mika.chat.ui.ShareContent
 import com.wangzan101.mika.chat.ui.SourceScreen
@@ -130,7 +118,6 @@ import com.wangzan101.mika.files.ui.FileLibraryScreen
 import com.wangzan101.mika.memory.ui.MemoryDataScreen
 import com.wangzan101.mika.memory.ui.rememberMemoryViewModel
 import com.wangzan101.mika.memory.ui.Segment
-import com.wangzan101.mika.personal.ui.PersonalAgentScreen
 import com.wangzan101.mika.settings.ui.Fix
 import com.wangzan101.mika.settings.ui.PersonaScreen
 import com.wangzan101.mika.settings.ui.PhoneSetupScreen
@@ -153,6 +140,8 @@ import com.wangzan101.mika.task.ui.TaskPlaybackScreen
 import com.wangzan101.mika.task.ui.TaskReportScreen
 import com.wangzan101.mika.task.ui.TaskReportViewModel
 import com.wangzan101.mika.teach.ui.TeachScreen
+import com.wangzan101.mika.velahub.orb.ui.VelaExits
+import com.wangzan101.mika.velahub.orb.ui.VelaOrbScreen
 import com.wangzan101.mika.voice.ui.RealtimeVoiceScreen
 import com.wangzan101.mika.voice.ui.SpeechModelScreen
 import com.wangzan101.mika.voice.ui.VoiceCatalogScreen
@@ -554,6 +543,8 @@ private fun MikaRoot(
     val context = LocalContext.current
     var focusedCallHistoryId by remember { mutableStateOf<String?>(null) }
     val personalStart = remember { FeatureFlags.get(context).personalStart() }
+    // rises when a notification opened a conversation: the orb screen then shows its last answer
+    var showLast by rememberSaveable { mutableIntStateOf(0) }
     val nav = rememberNavStack(if (personalStart && requestedConversation == null) Route.Personal else Route.Chat)
     var filesFromDrawer by rememberSaveable { mutableStateOf(false) }
     var filesConversation by rememberSaveable { mutableStateOf<String?>(null) }
@@ -595,7 +586,6 @@ private fun MikaRoot(
     val app = context.applicationContext as MikaApp
     val personasOn = FeatureFlags.get(context).persona()
     // 通话入口:输入栏常驻听筒按钮;信号一涨就亮出通话页(直开 extra 或按钮都行)
-    var localVoiceCall by remember { mutableIntStateOf(0) }
     val voiceCallScope = rememberCoroutineScope()
     val voiceCallResumed = remember { MutableStateFlow(true) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { voiceCallResumed.value = true }
@@ -643,7 +633,6 @@ private fun MikaRoot(
     // 查到的新版本:侧栏、设置首页、关于页的红点都看它
     val updateState by app.updates.state.collectAsState()
     val autoUpdate by app.automaticUpdates.enabled.collectAsState()
-    val readyUpdate by app.automaticUpdates.ready.collectAsState()
     val mirrorEnabled by app.updateMirrors.enabled.collectAsState()
     val mirrors by app.updateMirrors.mirrors.collectAsState()
     val mirrorScope = rememberCoroutineScope()
@@ -652,6 +641,7 @@ private fun MikaRoot(
             if (requestedConversation == "personal-main") nav.show(Route.Personal)
             else {
                 app.chat.openConversation(requestedConversation)
+                showLast++
                 nav.reset()
             }
             onConversationOpened()
@@ -749,28 +739,32 @@ private fun MikaRoot(
             null -> nav.reset()
         }
     }
+    // 第一次打开:Vela 要的权限集中在「Cho phép Vela」一页问一次,之后只从设置里进
+    val permissionsState = remember { com.wangzan101.mika.setup.VelaPermissionsState(context) }
+    LaunchedEffect(Unit) {
+        if (!permissionsState.shown() &&
+            com.wangzan101.mika.setup.VelaPermissions.missing(android.os.Build.VERSION.SDK_INT, com.wangzan101.mika.setup.VelaPermissions.has(context)).isNotEmpty()
+        ) {
+            permissionsState.markShown()
+            nav.push(Route.Permissions)
+        }
+    }
     // 首次启动不强制拦截进入 WelcomeScreen / ModelSetupScreen，直接进入主界面使用本地语音、快捷卡与自动连接的模型；
     // 用户仍可随时从设置页或温和提示中打开模型配置与手机操作引导。
-    val phoneSetupNeed by phoneSetup.needed.collectAsState()
     // 页面有自己的返回处理时(设置页里的子页、侧栏)由它们先接;这里只管退回上一页
     BackHandler(enabled = nav.canGoBack) { nav.back() }
     val back: () -> Unit = { nav.back() }
     // 各页离开组合树时保留列表位置和输入内容:还在返回栈里的页按返回原样恢复,出栈的页丢掉、下次进来从头开始;
     // 对话页和个人助理是来回切的根页面,一直留着
     val screenStates = rememberPageStates(keep = { it == Route.Chat.name || it == Route.Personal.name })
-    val sidebarPage = nav.current in setOf(Route.Chat, Route.Personal, Route.Plans, Route.Memory, Route.Browser)
     // 通话页不在最上面时,顶上一条「通话中 · 回到通话」;下面的页面从它下面开始
     val liveCall = voiceCall.liveCall()
     val callBar = liveCall != null && nav.current != Route.VoiceCall
     Column(Modifier.fillMaxSize()) {
     if (callBar && liveCall != null) VoiceCallBar(liveCall) { nav.bringToTop(Route.VoiceCall) }
     Box(Modifier.weight(1f).fillMaxWidth().then(if (callBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
-    AdaptiveWindow(navigation = sidebarPage) {
-        // 只在点击时读,放普通容器里:组合中改它不触发重组
-        val openDrawerAction = remember { arrayOf<() -> Unit>({}) }
-        val movablePage = remember { movableContentOf<@Composable () -> Unit> { body -> body() } }
+    AdaptiveWindow(navigation = false) {
         val page: @Composable () -> Unit = {
-            val openDrawer: () -> Unit = { openDrawerAction[0]() }
     // 全局换页套滑动推入过渡;页内一律用 route 不用 nav.current:过渡动画期间旧页还在渲染,读实时状态会瞬间变脸
     NavSlide(nav.stack, depth = { it.size }, states = screenStates, pageKey = { it.last().name }) { stack ->
     val route = stack.last()
@@ -780,6 +774,11 @@ private fun MikaRoot(
             if (onboarding == OnboardingStep.Phone) goOnboarding(null) else nav.back()
         }
         Route.Welcome -> WelcomeScreen { goOnboarding(OnboardingStep.Model) }
+        Route.Permissions -> com.wangzan101.mika.setup.ui.PermissionsScreen(
+            accessibilityOn = if (status.sdkInt >= Prerequisites.MIN_SDK) status.accessibility == com.wangzan101.mika.settings.AccessibilityState.On else null,
+            onOpenAccessibility = { onFix(Fix.OpenAccessibility) },
+            onBack = back, onDone = back,
+        )
         Route.ModelSetup -> {
             val inOnboarding = onboarding == OnboardingStep.Model
             ModelSetupScreen(
@@ -804,76 +803,17 @@ private fun MikaRoot(
                 app.chat.pageShown(route == Route.Chat)
                 onStopOrDispose { app.chat.pageShown(false) }
             }
-            Box(Modifier.fillMaxSize()) {
-                    val readyRelease = readyUpdate?.takeIf { autoUpdate && it.apkUrl == updateState.update?.apkUrl }
-                    val updateBackdrop = if (readyRelease != null) rememberGlassBackdrop() else null
-                    Box(Modifier.fillMaxSize().glassSource(updateBackdrop)) {
-                        if (route == Route.Personal) PersonalAgentScreen(
-                            runtime = app.personal,
-                            voice = app.voice,
-                            onOpenDrawer = openDrawer,
-                            onOpenTask = { id -> app.chat.openPersonalTask(id); nav.reset() },
-                            memoryRuntime = memoryRuntime,
-                            onModels = { nav.push(Route.Models) },
-                            onPickSpeech = { nav.push(Route.SpeechModel) },
-                            onOpenVoicePacks = { nav.push(Route.VoicePacks) },
-                        ) else ChatScreen(
-                            vm = app.chat,
-                            check = check,
-                            frames = app.taskState.frames,
-                            webOpen = app.tasks.webScreenOpen,
-                            pipInput = app.taskState.pipInput,
-                            screens = remember(app) { app.taskState.screenConversations(app.appScope) },
-                            pipSoundOn = app.taskState.pipSoundOn,
-                            pipOperateEnabled = FeatureFlags.get(context).pipOperate(),
-                            reduceMotion = MikaTheme.reduceMotion,
-                            onOpenDrawer = openDrawer,
-                            openSettings = { nav.push(Route.Settings) },
-                            openUsage = { nav.push(Route.Usage) },
-                            onOpenBrowser = { nav.push(Route.Browser) },
-                            openRun = { runId = it; nav.push(Route.Run) },
-                            phoneSetupNeed = (if (status.builtinShell != BuiltinShellStatus.Running) phoneSetupNeed else null),
-                            openPhoneSetup = { onFix(Fix.OpenPhoneSetup) },
-                            voice = app.voice,
-                            openSpeechModel = { nav.push(Route.SpeechModel) },
-                            openVoicePacks = { nav.push(Route.VoicePacks) },
-                            onOpenTeach = { hint ->
-                                app.teach.prefill(hint)
-                                nav.push(Route.Teach)
-                            },
-                            // 入口常驻:没配凭据/协议不兼容时进的是门禁页(说明 + 去配置),不静默消失
-                            onVoiceCall = { localVoiceCall++ },
-                            openDeskRun = { id, phase ->
-                                voiceCallScope.launch {
-                                    val live = app.taskState.runs.value.firstOrNull { it.conversationId == id }?.runId?.value
-                                    val run = withContext(Dispatchers.IO) {
-                                        com.wangzan101.mika.voicecall.VoiceCallTaskLink.runFor(phase, live) { ConversationStore.shared(context).turns(id) }
-                                    }
-                                    if (run == null) app.chat.openConversation(id) else { runId = run; nav.push(Route.Run) }
-                                }
-                            },
-                            openCallSettings = { nav.push(Route.CallMode) },
-                        )
-                    }
-                    var installUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
-                    readyRelease?.let { release ->
-                        UpdateReadyCapsule(
-                            release,
-                            onInstall = {
-                                installUpdate = release
-                                app.automaticUpdates.dismiss(release)
-                            },
-                            onTimeout = { app.automaticUpdates.dismiss(release) },
-                            onDisable = { app.automaticUpdates.setEnabled(false) },
-                            backdrop = updateBackdrop,
-                            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 54.dp),
-                        )
-                    }
-                    installUpdate?.let { release ->
-                        UpdateSheet(release, BuildConfig.VERSION_NAME, BuildConfig.BETA,
-                            onOpenUrl = { openInBrowser(context, it) }, onDismiss = { installUpdate = null })
-                    }
-                }
+            VelaOrbScreen(
+                app, check,
+                VelaExits(
+                    settings = { nav.push(Route.Settings) },
+                    addModel = { onFix(Fix.AddModel) },
+                    accessibility = { onFix(Fix.OpenAccessibility) },
+                    speech = { nav.push(Route.SpeechModel) },
+                    voicePacks = { nav.push(Route.VoicePacks) },
+                ),
+                showLast = showLast,
+            )
         }
         Route.Settings -> {
             val autonomous by app.approvals.autonomous.collectAsState()
@@ -881,6 +821,7 @@ private fun MikaRoot(
             com.wangzan101.mika.ui.components.PlainListTheme { SettingsScreen(store, status, release, onFix, onBack = back, onOpenMemory = { nav.push(Route.Memory) },
                 onOpenRun = { runId = it; nav.push(Route.Run) },
                 onOpenModels = { nav.push(Route.Models) },
+                onOpenPermissions = { nav.push(Route.Permissions) },
                 onOpenBrowser = { nav.push(Route.Browser) },
                 onOpenFiles = { filesFromDrawer = false; filesConversation = app.chat.ui.value.conversationId; nav.push(Route.Files) },
                 onOpenPersonal = { nav.show(Route.Personal) },
@@ -1072,52 +1013,14 @@ private fun MikaRoot(
     }
     }
         }
-        val permanent = LocalAdaptiveLayout.current.hasNavigation
-        if (nav.current == Route.Chat || nav.current == Route.Personal || (permanent && sidebarPage)) {
-            fun openFromSidebar(route: Route) {
-                if (permanent && nav.current != Route.Chat && nav.current != Route.Personal) nav.reset()
-                nav.pushFromDrawer(route)
-            }
-            ChatWithDrawer(
-                vm = app.chat,
-                check = check,
-                reduceMotion = MikaTheme.reduceMotion,
-                conversations = { ConversationStore.shared(context).list(includeArchived = true) },
-                conversationChanges = ConversationStore.shared(context).changes,
-                conversationTitle = { ConversationStore.shared(context).title(it) },
-                search = ConversationStore.shared(context).search,
-                onSettings = { openFromSidebar(Route.Settings) },
-                onScreens = { openFromSidebar(Route.Screens) },
-                onAbout = { openFromSidebar(Route.About) },
-                updateAvailable = AboutCopy.drawerDot(updateState),
-                reopen = nav.reopenDrawer,
-                onReopened = nav::drawerReopened,
-                onRegularChat = nav::reset,
-                resetKey = nav.resetSerial,
-                onPersonal = { nav.show(Route.Personal) },
-                onPlans = { openFromSidebar(Route.Plans) },
-                onMemory = { openFromSidebar(Route.Memory) },
-                onBrowser = { openFromSidebar(Route.Browser) },
-                onTeach = { app.teach.prefill(""); openFromSidebar(Route.Teach) },
-                onCalls = { openFromSidebar(Route.Calls) },
-                frames = if (nav.current == Route.Chat) app.taskState.frames else null,
-                operationRun = app.taskState::run,
-                chatActive = nav.current == Route.Chat || nav.current == Route.Personal,
-                content = { openDrawer ->
-                    openDrawerAction[0] = openDrawer
-                    movablePage(page)
-                },
-            )
-        } else {
-            openDrawerAction[0] = {}
-            movablePage(page)
-        }
+        // no drawer and no side bar: the orb screen is the whole app, the rest is asked for
+        page()
     }
     }
     }
 
     // 通话的宿主在导航外面:通话页是页面栈里的一页,离开它通话接着通(服务保活),随时能回去
-    VoiceCallHost(voiceCall, voiceCallSignal + localVoiceCall, showPage = { nav.bringToTop(Route.VoiceCall) }, hidePage = { nav.leave(Route.VoiceCall) }, onGoConfigure = { gate ->
+    VoiceCallHost(voiceCall, voiceCallSignal, showPage = { nav.bringToTop(Route.VoiceCall) }, hidePage = { nav.leave(Route.VoiceCall) }, onGoConfigure = { gate ->
         // 标准通话缺的是听和说的模型,去「通话方式」;实时通话缺凭据,去电话页的语音设置
         nav.push(if (gate == com.wangzan101.mika.voicecall.ui.VoiceCallGateStage.NeedListenSpeak) Route.CallMode else Route.Calls)
     })

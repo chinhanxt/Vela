@@ -130,6 +130,9 @@
     <string name="licenses_note_lobe">Lobe Icons sürüm %1$s; önceki öğede bulunmayan yapay zekâ ve arama hizmetlerinin tek renkli logolarını ekler. %2$s</string>
     <string name="licenses_note_sherpa">Sürüm %1$s (ONNX Runtime statik bağlı AAR, yalnızca arm64-v8a); cihazda çevrimdışı konuşma tanıma. %2$s</string>
     <string name="licenses_note_onnx">sherpa-onnx tarafından statik olarak bağlanır; çevrimdışı tanımanın çıkarım motoru. %1$s</string>
+    <string name="licenses_note_vad">Uygulamayla gelir; mikrofonun insan sesi duyup duymadığını anlar. %1$s</string>
+    <string name="licenses_note_onnx_android">Sürüm %1$s (yalnızca arm64-v8a); Smart Turn modelini çalıştırır. sherpa-onnx içindeki ONNX Runtime\'dan ayrıdır. %2$s</string>
+    <string name="licenses_note_smart_turn">Uygulamayla gelir; konuşanın sözünü bitirip bitirmediğini anlar. %1$s</string>
     <string name="licenses_note_voice_pack">Pakete dahil değildir; ses paketini indirdikten sonra telefonda saklanır. %1$s</string>
     <string name="licenses_note_models_dev">Yerleşik model bilgileri (bağlam, görsel anlama, araç çağırma, akıl yürütme) bunun verilerinden üretilir. %1$s</string>
 </resources>

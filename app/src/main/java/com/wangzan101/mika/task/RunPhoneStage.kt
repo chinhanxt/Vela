@@ -30,6 +30,8 @@ import com.wangzan101.mika.core.agent.GateReason
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.device.access.AppAccessDenied
 import com.wangzan101.mika.core.run.RunOrigin
+import com.wangzan101.mika.core.run.ScreenTarget
+import com.wangzan101.mika.core.run.ScreenTargetPolicy
 import com.wangzan101.mika.core.safety.gate.TargetAppRestoreFailed
 import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.core.screen.uistate.ScreenPort
@@ -92,6 +94,8 @@ internal suspend fun TaskRun.assemblePhone(a: RunAssembly): RunPhone {
         calendarBulkWriter = { events ->
             withContext(Dispatchers.IO) { CalendarBulkWriter.insert(service, events) }
         },
+        // until connected: what connecting would pick right now (claims nothing); the prompt and first look follow it
+        userScreen = { plannedScreen() == ScreenTarget.Foreground },
     ) { connectPhone(a, appAccess, metrics, pace, shellUp, states) { fallbackScreen.set(it) } }
     val accessedPhone = com.wangzan101.mika.core.screen.uistate.AppAccessScreenPort(
         phoneScreen, appAccess,
@@ -123,6 +127,49 @@ private suspend fun TaskRun.takePhoneSeat() {
     if (waiting != null && runState._state.value == waiting) publish(before)
 }
 
+/** The screen is on and unlocked. */
+private fun inHand(context: android.content.Context): Boolean =
+    context.getSystemService(android.os.PowerManager::class.java).isInteractive &&
+        !context.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+
+/** Which run works on the person's own screen: one at a time. A run that has ended no longer counts. */
+internal object MainScreenUse {
+    private var owner: String? = null
+
+    /** [key] could claim it now; claims nothing. */
+    @Synchronized fun free(key: String, alive: (String) -> Boolean): Boolean = owner.let { it == null || it == key || !alive(it) }
+
+    @Synchronized fun claim(key: String, alive: (String) -> Boolean): Boolean {
+        val now = owner
+        if (now != null && now != key && alive(now)) return false
+        owner = key
+        return true
+    }
+}
+
+/** The built-in helper is connected or can be started without the person (paired, root, Shizuku, local port). */
+private fun TaskRun.helperAvailable(): Boolean =
+    phoneServices.hub.shell.value != null ||
+        phoneServices.shellControl.status.value != BuiltinShellStatus.NotPaired ||
+        phoneServices.shellControl.rootStart ||
+        phoneServices.shellControl.shizukuStart ||
+        phoneServices.shellControl.restart == HelperRestart.LocalPort
+
+/** The screen this run asks for (see [ScreenTargetPolicy.preferred]). */
+internal fun TaskRun.screenPreference(): ScreenTarget =
+    ScreenTargetPolicy.preferred(provenance.origin, provenance.attendance, provenance.screenTarget)
+
+/** What the device offers for the screen choice right now; reading it claims nothing. */
+private fun TaskRun.screenDevice(): ScreenTargetPolicy.Device = ScreenTargetPolicy.Device(
+    helperAvailable = helperAvailable(),
+    accessibilityReady = ScreenAccessibility.instance.value != null,
+    inHand = inHand(service),
+    mainScreenFree = MainScreenUse.free(key) { other -> service.center.byKey(other) != null },
+)
+
+/** The screen connecting would pick right now (the preference when neither is possible yet). */
+internal fun TaskRun.plannedScreen(): ScreenTarget = ScreenTargetPolicy.choose(screenPreference(), screenDevice()) ?: screenPreference()
+
 /** 接上手机:优先连内置助手+虚拟屏;未配对时 0ms 快速跳过 15s 等待,若无障碍已开启则直接降级为主屏 [MainDisplayAccessibilityScreen]。 */
 internal suspend fun TaskRun.connectPhone(
     a: RunAssembly,
@@ -143,12 +190,30 @@ internal suspend fun TaskRun.connectPhone(
     // 版本要求只属于手机操作;旧系统仍可聊天、使用网页和沙箱,也不应被引导去配对不支持的助手。
     if (Build.VERSION.SDK_INT < Prerequisites.MIN_SDK) throw PhoneUnavailable(TaskService.TOO_OLD)
     takePhoneSeat()
+    fun mainScreen(a11y: ScreenAccessibility) = MainDisplayAccessibilityScreen(
+        a11y = a11y,
+        screenWidth = metrics.widthPixels,
+        screenHeight = metrics.heightPixels,
+        appAccess = appAccess,
+        typing = { pkg -> pace.of(pkg).typing() },
+        shareAudioFile = { path -> phoneRuntime.shareWorkspaceAudio(path) },
+        shareImageFile = { path -> shareWorkspaceImage(path) },
+        shareVideoFile = { path -> shareWorkspaceVideo(path) },
+    ).also(onFallbackScreen)
+    // Foreground mode (ScreenTargetPolicy): Vela works where the person is looking when they asked just now, the phone is in
+    // their hand and unlocked and no other task is using that screen, or when there is no helper for a hidden screen at all.
+    // Scheduled and remote tasks keep to the hidden screen so they never take the phone away.
+    val preferred = screenPreference()
+    val device = screenDevice()
+    val a11yNow = ScreenAccessibility.instance.value
+    if (a11yNow != null && ScreenTargetPolicy.choose(preferred, device) == ScreenTarget.Foreground &&
+        MainScreenUse.claim(key) { other -> service.center.byKey(other) != null }
+    ) {
+        Log.i(TAG, "working on the main screen, in view (wanted=$preferred helper=${device.helperAvailable})")
+        return mainScreen(a11yNow)
+    }
     // 未配对且没有 root/Shizuku/本地端口自动拉起路径时,立即跳过 15s 的 SHELL_WAIT_MS 阻塞。
-    val unpairedNoHelper = phoneServices.hub.shell.value == null &&
-        phoneServices.shellControl.status.value == BuiltinShellStatus.NotPaired &&
-        !phoneServices.shellControl.rootStart &&
-        !phoneServices.shellControl.shizukuStart &&
-        phoneServices.shellControl.restart != HelperRestart.LocalPort
+    val unpairedNoHelper = !device.helperAvailable
     var conn: com.wangzan101.mika.cap.phone.shell.ShellBinding? = null
     val shell = if (unpairedNoHelper) {
         null
@@ -172,16 +237,7 @@ internal suspend fun TaskRun.connectPhone(
                 phoneServices.sharedShell.release()
             }
             Log.i(TAG, "shell helper unavailable (unpaired=$unpairedNoHelper); falling back to MainDisplayAccessibilityScreen on DEFAULT_DISPLAY")
-            return MainDisplayAccessibilityScreen(
-                a11y = fallbackA11y,
-                screenWidth = metrics.widthPixels,
-                screenHeight = metrics.heightPixels,
-                appAccess = appAccess,
-                typing = { pkg -> pace.of(pkg).typing() },
-                shareAudioFile = { path -> phoneRuntime.shareWorkspaceAudio(path) },
-                shareImageFile = { path -> shareWorkspaceImage(path) },
-                shareVideoFile = { path -> shareWorkspaceVideo(path) },
-            ).also(onFallbackScreen)
+            return mainScreen(fallbackA11y)
         }
         phoneServices.setupPrompt.request(conversationId, runState.runId.value)
         // 只用 USB 命令起过的助手停了:照实说要再运行命令,不让人去找无线调试

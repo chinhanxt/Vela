@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">Vela\'ya izin ver</string>
+    <string name="perm_accept">İzin ver</string>
+    <string name="perm_done">Bitti</string>
+    <string name="perm_mic">Mikrofon</string>
+    <string name="perm_notifications">Bildirimler</string>
+    <string name="perm_phone">Aramalar</string>
+    <string name="perm_contacts">Kişiler</string>
+    <string name="perm_call_log">Arama geçmişi</string>
+    <string name="perm_sms">Mesajlar</string>
+    <string name="perm_camera">Kamera</string>
+    <string name="perm_location">Konum</string>
+    <string name="perm_calendar">Takvim</string>
+    <string name="perm_media">Fotoğraf ve videolar</string>
+    <string name="perm_accessibility">Telefonu kontrol etme</string>
+    <string name="perm_missing">%d kaldı</string>
+    <string name="perm_all">Hepsi tamam</string>
+</resources>

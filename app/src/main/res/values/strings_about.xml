@@ -131,6 +131,9 @@
     <string name="licenses_note_lobe">Lobe Icons version %1$s; adds monochrome marks for AI and search services missing from the previous item. %2$s</string>
     <string name="licenses_note_sherpa">Version %1$s (AAR with ONNX Runtime statically linked, arm64-v8a only); on-device offline speech recognition. %2$s</string>
     <string name="licenses_note_onnx">Statically linked by sherpa-onnx; the inference engine for offline recognition. %1$s</string>
+    <string name="licenses_note_vad">Ships with the app; tells whether the microphone hears a human voice. %1$s</string>
+    <string name="licenses_note_onnx_android">Version %1$s (arm64-v8a only); runs the Smart Turn model. Separate from the ONNX Runtime inside sherpa-onnx. %2$s</string>
+    <string name="licenses_note_smart_turn">Ships with the app; tells whether the speaker has finished their turn. %1$s</string>
     <string name="licenses_note_voice_pack">Not included in the package; stored on the phone after you download the voice pack. %1$s</string>
     <string name="licenses_note_models_dev">The built-in model facts (context, vision, tool calls, reasoning) are generated from its data. %1$s</string>
 </resources>

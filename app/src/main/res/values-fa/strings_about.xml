@@ -130,6 +130,9 @@
     <string name="licenses_note_lobe">Lobe Icons نسخه %1$s؛ نشان‌های تک‌رنگ سرویس‌های هوش مصنوعی و جستجو را که در مورد قبلی نیست اضافه می‌کند. %2$s</string>
     <string name="licenses_note_sherpa">نسخه %1$s (AAR با ONNX Runtime پیوند ایستا، فقط arm64-v8a)؛ تشخیص گفتار آفلاین روی دستگاه. %2$s</string>
     <string name="licenses_note_onnx">به‌صورت ایستا در sherpa-onnx پیوند خورده؛ موتور استنتاج تشخیص آفلاین. %1$s</string>
+    <string name="licenses_note_vad">همراه برنامه است؛ تشخیص می‌دهد که میکروفون صدای انسان را می‌شنود یا نه. %1$s</string>
+    <string name="licenses_note_onnx_android">نسخه %1$s (فقط arm64-v8a)؛ مدل Smart Turn را اجرا می‌کند. جدا از ONNX Runtime درون sherpa-onnx. %2$s</string>
+    <string name="licenses_note_smart_turn">همراه برنامه است؛ تشخیص می‌دهد که گوینده حرفش را تمام کرده یا نه. %1$s</string>
     <string name="licenses_note_voice_pack">همراه بسته منتشر نمی‌شود؛ پس از دانلود بسته صدا روی گوشی ذخیره می‌شود. %1$s</string>
     <string name="licenses_note_models_dev">اطلاعات داخلی مدل‌ها (بافت، بینایی، فراخوانی ابزار، استدلال) از داده‌های آن ساخته می‌شود. %1$s</string>
 </resources>

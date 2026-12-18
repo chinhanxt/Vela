@@ -28,6 +28,9 @@ import java.util.concurrent.TimeUnit
 interface TtsAdapter {
     val protocol: TtsProtocol
     fun create(context: Context, model: ResolvedVoiceModel, capabilities: TtsCapabilities): TtsModel
+
+    /** Gets ready to speak soon (a reply is coming); most voices have nothing to prepare. */
+    fun prewarm(context: Context, model: ResolvedVoiceModel) {}
 }
 
 private class CategorizedTtsModel(

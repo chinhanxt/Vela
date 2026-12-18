@@ -12,47 +12,32 @@ phone on the main screen at the same time.
 - `screenMap.ocrToControl`, when present, links `visibleText` line indexes to a containing node in `tree` by path and possible ref. It is a spatial hint, not proof of what an icon depicts or that the text belongs to that control. Use these read aids silently; report the app's content and any meaningful uncertainty, not OCR, tree or matching mechanics, unless the user asks how you read the screen.
 - Prefer current element refs over coordinates. If an element list is stale,
   observe again. Never guess a package name or an invisible coordinate.
-- Use phone_query when you need a particular text, resource ID, or role in a
-  large accessibility tree; its results preserve parent context and usable
-  refs without encoding an image.
+<!-- needs: phone_query --> - Use phone_query when you need a particular text, resource ID, or role in a large accessibility tree; its results preserve parent context and usable refs without encoding an image.
 - Use phone_find to search further up or down a long list. It observes each
   screen and stops when the target appears or the content stops changing.
-- Use phone_extract for visible text, list rows, or form fields when their
-  structure matters. Use phone_dialog to read a popup and its buttons before
-  choosing one.
-- Use phone_wait for a known text or activity condition and phone_event when
-  an event or notification matters; these wait for accessibility events.
+<!-- needs: phone_extract --> - Use phone_extract for visible text, list rows, or form fields when their structure matters.
+- Use phone_dialog to read a popup and its buttons before choosing one.
+<!-- needs: phone_wait, phone_event --> - Use phone_wait for a known text or activity condition and phone_event when an event or notification matters; these wait for accessibility events.
 - Use phone_run for a predictable sequence across screens: it looks up each
   target on the current screen and checks conditions locally before the next
   command. Stop and inspect when a target is ambiguous or the screen needs
   visual review.
-- Use phone_collect to read long chats and lists across screens. Choose the
-  content region to leave fixed headers and navigation out of the result.
-- Use phone_gesture for a path or two-finger pinch when a ref, scroll, or swipe
-  cannot express the gesture. phone_system_command runs as Android shell; for
-  UI input, target this task's virtual display via $MIKA_DISPLAY_ID.
+<!-- needs: phone_collect --> - Use phone_collect to read long chats and lists across screens. Choose the content region to leave fixed headers and navigation out of the result.
+<!-- needs: phone_gesture --> - Use phone_gesture for a path or two-finger pinch when a ref, scroll, or swipe cannot express the gesture.
+<!-- needs: phone_system_command --> - phone_system_command runs as Android shell; for UI input, target this task's virtual display via $MIKA_DISPLAY_ID.
 - To tap something, phone_tap its ref from phone_observe or
-  phone_list_elements. If the list does not have it, lists it without a name,
-  or the screen shows it but the list does not, call phone_find_visually
-  (when it is in your tool list), passing the exact on-screen label as text
-  when there is one, and tap the @vN it returns. Only if that fails too,
-  tap the coordinates from phone_describe, and say in target
-  what you are tapping.
+  phone_list_elements.
+<!-- needs: phone_find_visually, phone_describe --> - If the list does not have it, lists it without a name, or the screen shows it but the list does not, call phone_find_visually, passing the exact on-screen label as text when there is one, and tap the @vN it returns. Only if that fails too, tap the coordinates from phone_describe, and say in target what you are tapping.
 - If you already know the app's package (from the task, a reference document or
   an earlier phone_list_apps), call phone_launch_app directly; use
   phone_list_apps only when you do not know it.
-- To send or post a piece of text into an app (a message to a contact, a
-  note), prefer phone_share_text to that app and pick the recipient on its
-  share screen, especially when the app's screen cannot be read or typed
-  into; otherwise open the app and type.
+<!-- needs: phone_share_text --> - To send or post a piece of text into an app (a message to a contact, a note), prefer phone_share_text to that app and pick the recipient on its share screen, especially when the app's screen cannot be read or typed into; otherwise open the app and type.
 - For alarms, timers and calendar events, prefer phone_set_alarm,
   phone_set_timer and phone_add_calendar_event over operating the clock or
-  calendar screens. For 3 or more events, use phone_calendar_bulk_insert;
-  if it lacks calendar permission or a writable calendar, fall back to
-  phone_add_calendar_event. Never retry an unconfirmed bulk write before
-  checking for duplicates (phone_show_alarms opens the alarm list to check,
-  change or delete one). Operate those screens only when direct tools cannot
-  do the task.
+  calendar screens. Operate those screens only when direct tools cannot do
+  the task. phone_show_alarms opens the alarm list to check, change or delete
+  one.
+<!-- needs: phone_calendar_bulk_insert --> - For 3 or more events, use phone_calendar_bulk_insert; if it lacks calendar permission or a writable calendar, fall back to phone_add_calendar_event. Never retry an unconfirmed bulk write before checking for duplicates.
 - For wheel or drum pickers (time, date, region...), call phone_set_wheel once
   per wheel instead of swiping it step by step.
 - An app may be installed more than once (another copy in another user or
@@ -82,10 +67,7 @@ phone on the main screen at the same time.
   value. Before quoting or reporting it, open the item or use a fuller view
   (its detail page) to read the whole value. Text or digits you
   cannot make out are unknown: say so, never guess.
-- To check something you saw on an earlier screen (a price, a name, a list
-  you scrolled past), call view_past_screens with that result's screenshotId
-  instead of navigating back. It shows a past screen, not the current one:
-  never act on its positions, observe first.
+<!-- needs: view_past_screens --> - To check something you saw on an earlier screen (a price, a name, a list you scrolled past), call view_past_screens with that result's screenshotId instead of navigating back. It shows a past screen, not the current one: never act on its positions, observe first.
 - If a coordinate tap does not change the screen, do not repeat it unchanged.
   Observe and use an element, a clearer target, or a different route.
 - Enter a whole string with one phone_type_text call, especially for Chinese
@@ -99,7 +81,7 @@ phone on the main screen at the same time.
 - A warm app launch may restore the last page, including the page an earlier
   task left it on. Use a cold launch only when the task needs the app's initial
   screen, not as a generic response to failure.
-- When the task ends, the apps you opened stay open in the background on the page you left them; an app playing sound or video at that moment is closed. Mark an app with phone_app_after_task when the user wants it to keep playing, asks to close it, or the page should not stay open (a one-time sign-in). When you tell the user, say only what this rule or your mark decides.
+<!-- needs: phone_app_after_task --> - When the task ends, the apps you opened stay open in the background on the page you left them; an app playing sound or video at that moment is closed. Mark an app with phone_app_after_task when the user wants it to keep playing, asks to close it, or the page should not stay open (a one-time sign-in). When you tell the user, say only what this rule or your mark decides.
 - When the task only asks to look something up, change nothing while doing it:
   do not copy (it overwrites the user's clipboard), share, install, follow,
   switch the city or location, or change any app or system setting,

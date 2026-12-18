@@ -276,6 +276,11 @@ class TaskRun(
     internal var workflowAttemptId: String? = null
     /** 前台派活时附的补充说明;进任务上下文时是 Mika 的说明,不是用户原话。没有为 null。 */
     internal var brief: String? = null
+    /**
+     * Dispatched from a spoken turn: the run gets the lean voice tool set (RunSpec.toolProfile = ToolProfile.Voice) — phone
+     * screen, phone data and calls only, see VOICE_VERBS. Set at start (TaskService.start(voice = true)), unchanged afterwards.
+     */
+    @Volatile internal var voice = false
     internal var channelPeer: ChannelPeer? = null
     /**
      * 群里不是主人的人 @Mika、主人又没让别人用手机的一轮(见 ChannelRuntime.allowsPhoneTasks):只聊天。

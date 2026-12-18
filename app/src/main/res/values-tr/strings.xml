@@ -183,5 +183,10 @@
     <string name="desk_report_failed">Olmadı: %1$s</string>
     <string name="desk_report_cancelled">İptal edildi</string>
     <string name="desk_task_not_started">Görev hiç başlamadı. Mika\'yı açıp tekrar deneyin.</string>
+    <string name="desk_action_started">Hemen yapıyorum. Bitince haber veririm.</string>
+    <string name="desk_action_started_no_access">Deneyeceğim ama erişilebilirlik kapalı, telefonda senin yerine dokunamayabilirim. Lütfen Mika için erişilebilirliği aç.</string>
+    <string name="desk_action_not_started">Başlatamadım. Lütfen tekrar söyle.</string>
+    <string name="desk_claim_in_progress">Hâlâ üzerinde çalışıyorum, henüz bitmedi. Bitince haber veririm.</string>
+    <string name="desk_claim_not_done">Bunu yapmadım.</string>
     <string name="sheet_no_matches">Eşleşen sonuç yok</string>
 </resources>

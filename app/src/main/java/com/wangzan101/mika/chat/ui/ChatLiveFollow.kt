@@ -68,7 +68,8 @@ internal class ChatLiveFollow(private val vm: ChatViewModel, private val session
         val key = ex.runId ?: "${ex.startedAt}-${status.answer.hashCode()}"
         if (key == autoReadKey || key in liveSpokenRunIds) return
         autoReadKey = key
-        vm.speak(status.answer)
+        // 「Nói ít」:办好的任务只说一句短话,问题的答案、没办成的照旧整段读
+        spokenTextOf(ex, _ui.value, vm.voiceStyle.value).ifBlank { status.answer }.let(vm::speak)
     }
 
     /** 把屏上这个对话正在跟的那一问一答停到一边(换到别的对话之前调用)。 */

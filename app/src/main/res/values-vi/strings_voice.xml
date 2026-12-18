@@ -66,4 +66,15 @@
     <string name="capsule_voice_service_need_mic">Nhận dạng giọng nói chưa ghi âm được · nhấn</string>
     <string name="capsule_voice_open">Mở Vela</string>
     <string name="voice_tts_shut_down">Nhà cung cấp đã ngừng %1$s. Tính năng đọc to giờ dùng giọng hệ thống; bạn có thể chọn mô hình khác bên dưới.</string>
+    <string name="vela_listening">Đang nghe</string>
+    <string name="vela_ear_title">Vela đang nghe</string>
+    <string name="vela_ear_text">Gọi “Vela ơi” rồi nói điều bạn cần, kể cả khi đang ở ứng dụng khác. Bấm Tắt để thôi nghe.</string>
+    <string name="vela_ear_off">Tắt</string>
+    <string name="vela_bubble_open">Mở Vela</string>
+    <string name="vela_bubble_tap_talk">Chạm để nói</string>
+    <string name="vela_bubble_off">Tắt nghe</string>
+    <string name="vela_bubble_ready">Gọi “Vela ơi” để nói</string>
+    <string name="vela_bubble_thinking">Đang nghĩ</string>
+    <string name="vela_bubble_speaking">Đang nói</string>
+    <string name="vela_bubble_drop_off">Thả vào đây để tắt nghe</string>
 </resources>

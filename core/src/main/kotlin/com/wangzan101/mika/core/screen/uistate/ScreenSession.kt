@@ -227,7 +227,7 @@ internal class ScreenSession(
         }
         // 受保护或持续全黑的帧都不给视觉模型;后者仍保留可读控件供降级操作。
         val png = if ((sendImage && textOnlyDepth == 0 || (recordFrames && recordFrame && textOnlyDepth == 0)) &&
-            !s.protected && s.captureError == null) screen.screenshotPng() else null
+            !s.protected && s.captureError == null) { if (adaptiveVision && !sendImage) screen.recordShot() else screen.screenshotPng() } else null
         // 只有主模型能看图才留图；付款页和普通页面按同一规则处理
         val kept = png?.takeIf { visionEnabled }
         shots.remember(Recall(shotId, shots.step, s.packageName, kept, observationText(s, ocr.orEmpty())))
@@ -357,7 +357,7 @@ internal class ScreenSession(
         val imageReason = if (adaptiveVision && visionEnabled && tree.poor) tree.reason else null
         val sendImage = visionEnabled && (!adaptiveVision || imageReason != null)
         val png = if ((recordFrames || sendImage) && textOnlyDepth == 0 && !s.protected && s.captureError == null) {
-            screenAttempt { screen.screenshotPng() }
+            screenAttempt { if (sendImage) screen.screenshotPng() else screen.recordShot() }
         } else null
         val kept = png?.takeIf { visionEnabled }
         shots.remember(Recall(shotId, shots.step, s.packageName, kept, text))
@@ -453,9 +453,10 @@ internal class ScreenSession(
             val after = if (fresh) lastSnapshot else peek()
             limit = LimitNotice.find(probe.before, after)
             effect = judge(after, grid())
-            if (effect?.kind == EffectKind.NoEffect) {
-                // 界面可能是异步更新的:再等一会儿重看一次,仍没变才算没效果
-                delay(EffectTuning.RECHECK_MS)
+            val recheck = EffectTuning.recheckMs(surface.id == "phone", port.changed, port.loading)
+            if (effect?.kind == EffectKind.NoEffect && recheck > 0) {
+                // 界面可能是异步更新的:再等一会儿重看一次,仍没变才算没效果(端口已等满变化窗口、报了没变时不再等,见 recheckMs)
+                delay(recheck)
                 val again = peek()
                 limit = limit ?: LimitNotice.find(probe.before, again)
                 effect = judge(again, grid())

@@ -65,6 +65,8 @@ data class VoiceSettingsState(
     /** 每次保存前是否问用户;默认问。 */
     val askBeforeSave: Boolean = true,
     val maxCharsPerSpeak: Int = DEFAULT_MAX_CHARS,
+    /** How much Vela says on its own: "Nói ít" by default (no step commentary, short results). */
+    val style: com.wangzan101.mika.voice.VoiceStyle = com.wangzan101.mika.voice.VoiceStyle.DEFAULT,
 ) {
     companion object {
         const val DEFAULT_MAX_CHARS = 2000
@@ -93,6 +95,14 @@ class VoiceSettings(private val prefs: SharedPreferences) {
             }
             prefs.edit().putBoolean(KEY_TTS_ROLE_MIGRATED, true).apply()
         }
+    }
+
+    /** True only the first time [flag] is asked about on this phone; afterwards false for good. */
+    fun firstTime(flag: String): Boolean {
+        val key = "voice_once_$flag"
+        if (prefs.getBoolean(key, false)) return false
+        prefs.edit().putBoolean(key, true).apply()
+        return true
     }
 
     fun setEnabled(on: Boolean) = update { copy(enabled = on) }
@@ -128,6 +138,8 @@ class VoiceSettings(private val prefs: SharedPreferences) {
     fun setSaveEnabled(on: Boolean) = update { copy(saveEnabled = on) }
 
     fun setAskBeforeSave(on: Boolean) = update { copy(askBeforeSave = on) }
+
+    fun setStyle(style: com.wangzan101.mika.voice.VoiceStyle) = update { copy(style = style) }
 
     fun setMaxChars(n: Int) = update { copy(maxCharsPerSpeak = n.coerceIn(1, VoiceSettingsState.MAX_CHARS_LIMIT)) }
 
@@ -177,6 +189,7 @@ class VoiceSettings(private val prefs: SharedPreferences) {
         put("voice", state.voice)
         put("speed", state.speed)
         put("streaming", state.streaming)
+        put("style", state.style.wire)
         state.choice?.let { c ->
             put("providerId", c.providerId)
             put("model", c.model)
@@ -213,6 +226,7 @@ class VoiceSettings(private val prefs: SharedPreferences) {
             askBeforeSave = bool("askBeforeSave", true),
             maxCharsPerSpeak = ((obj["maxCharsPerSpeak"] as? JsonPrimitive)?.intOrNull ?: VoiceSettingsState.DEFAULT_MAX_CHARS)
                 .coerceIn(1, VoiceSettingsState.MAX_CHARS_LIMIT),
+            style = com.wangzan101.mika.voice.VoiceStyle.of((obj["style"] as? JsonPrimitive)?.contentOrNull),
         )
     }
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">Cho phép Vela</string>
+    <string name="perm_accept">Đồng ý</string>
+    <string name="perm_done">Xong</string>
+    <string name="perm_mic">Micro</string>
+    <string name="perm_notifications">Thông báo</string>
+    <string name="perm_phone">Gọi điện</string>
+    <string name="perm_contacts">Danh bạ</string>
+    <string name="perm_call_log">Lịch sử cuộc gọi</string>
+    <string name="perm_sms">Tin nhắn</string>
+    <string name="perm_camera">Máy ảnh</string>
+    <string name="perm_location">Vị trí</string>
+    <string name="perm_calendar">Lịch</string>
+    <string name="perm_media">Ảnh &amp; video</string>
+    <string name="perm_accessibility">Điều khiển điện thoại</string>
+    <string name="perm_missing">Còn %d</string>
+    <string name="perm_all">Đủ</string>
+</resources>

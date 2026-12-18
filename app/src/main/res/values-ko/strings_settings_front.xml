@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">AI 두뇌</string>
+    <string name="settings_listen">Vela 듣기</string>
+    <string name="settings_speak">Vela 말하기</string>
+    <string name="settings_setup">설치하는 분용</string>
+    <string name="settings_setup_sub">메시지 채널, 데이터, 고급</string>
+    <string name="settings_more">더보기</string>
+    <string name="settings_less">접기</string>
+    <string name="scam_check">사기 확인</string>
+    <string name="scam_calls">통화 중 사기 방지</string>
+    <string name="scam_on">켜짐</string>
+    <string name="scam_off">꺼짐</string>
+</resources>

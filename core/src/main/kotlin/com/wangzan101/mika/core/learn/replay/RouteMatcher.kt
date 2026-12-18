@@ -104,6 +104,12 @@ class RouteMatcher(
                 onDecision("fallback")
             }
         }
+        // No candidate could pass [validated] whatever slots the model returned (its fixed text is not in the words in
+        // order): the light-model call can only end in null, so skip it (and its up-to-20 s wait). Same result, one round trip less.
+        if (list.none { fits(it, words) }) {
+            onDecision("no_fit")
+            return null
+        }
         val text = list.withIndex().joinToString("\n", "用户原话:$goal\n\n做法模板:\n") { (i, r) -> "${i + 1}. ${r.template}" }
         val reply = try {
             withTimeoutOrNull(TIMEOUT_MS) { model.complete(PROMPT, listOf(Message(Role.User, listOf(Part.Text(text)), Author.Mika)), emptyList()) } ?: return null
@@ -153,6 +159,31 @@ class RouteMatcher(
             val filled = SLOT_N.replace(PageValues.plain(route.template)) { m -> slots.getOrNull(m.groupValues[1].toInt() - 1) ?: run { unknown = true; "" } }
             if (unknown || squash(filled) != squash(goal)) return null
             return RouteChoice(route, slots)
+        }
+
+        /**
+         * Necessary condition for [validated] to accept *some* slot values for [route] on [said]: with whitespace removed,
+         * the words are the template's fixed pieces in order, with something (a non-blank slot) between neighbouring pieces,
+         * the first piece at the start and the last at the end; a template naming a slot past [Route.slots] never validates.
+         * Checked greedily (earliest match of each middle piece), which is exact for this shape. Only used to skip a model
+         * call whose answer could not pass anyway; it never accepts a route by itself.
+         */
+        internal fun fits(route: Route, said: String): Boolean {
+            val template = PageValues.plain(route.template)
+            val ids = SLOT_N.findAll(template).map { it.groupValues[1].toIntOrNull() ?: 0 }.toList()
+            if (ids.any { it !in 1..route.slots }) return false
+            val goal = squash(PageValues.plain(said))
+            val parts = SLOT.split(template).map(::squash)
+            if (ids.isEmpty()) return goal == parts.single()
+            if (!goal.startsWith(parts.first())) return false
+            var at = parts.first().length
+            for (piece in parts.subList(1, parts.size - 1)) {
+                val found = goal.indexOf(piece, at + 1)
+                if (found < 0) return false
+                at = found + piece.length
+            }
+            val last = parts.last()
+            return goal.endsWith(last) && goal.length - last.length >= at + 1
         }
 
         /** 字符二元组;占位符(\u0000)切断前后。 */

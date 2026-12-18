@@ -46,10 +46,79 @@ sealed interface ReflexIntent {
     enum class ControlCommand { STOP, CANCEL, RESUME }
     data class TaskControl(val command: ControlCommand) : ReflexIntent
 
+    /** Screen navigation done through accessibility (global action or one swipe), no spoken reply. */
+    enum class NavAction { BACK, HOME, RECENTS, SCROLL_UP, SCROLL_DOWN }
+    data class Navigate(val action: NavAction) : ReflexIntent
+
     data class DirectAnswer(val answerVi: String, val category: String) : ReflexIntent
+
+    // Deep links: a multi-part request ("mở youtube tìm nhạc Sơn Tùng") done by one Android intent instead of an agent run.
+    // Queries keep the user's (lower-cased) words with diacritics.
+
+    /** Search YouTube for [query] (YouTube app, else the browser). */
+    data class YouTubeSearch(val query: String) : ReflexIntent
+
+    /** Play music matching [query] in the phone's player; an empty [query] means "play some music". */
+    data class PlayMusic(val query: String) : ReflexIntent
+
+    /** Find [place] on the map, or start directions to it when [directions]. */
+    data class MapsQuery(val place: String, val directions: Boolean) : ReflexIntent
+
+    /** Web search for [query]. */
+    data class WebSearch(val query: String) : ReflexIntent
+
+    /**
+     * Open the Zalo chat with [target] (a contact name or a phone number). Done only when a number resolves; nothing is ever
+     * dialled: for [call] the chat is opened and the user presses Zalo's own call button.
+     */
+    data class ZaloChat(val target: String, val call: Boolean, val video: Boolean = false) : ReflexIntent
+
+    /** Transport control of whatever is playing (media keys). */
+    enum class MediaAction { PAUSE, PLAY, NEXT, PREVIOUS }
+    data class MediaControl(val action: MediaAction) : ReflexIntent
+
+    /** "tin nhắn vừa rồi có phải lừa đảo không": run the offline scam check on the newest message, notification or copied text. */
+    data class CheckScam(val source: ScamSource) : ReflexIntent
+
+    /** Turn the call scam guard on or off ("bật chống lừa đảo"); [on] null asks whether it is on. */
+    data class ScamGuard(val on: Boolean?) : ReflexIntent
+
+    /** Weather read aloud: [place] null = where the phone is; [dayOffset] 0 = today, 1 = tomorrow. */
+    data class Weather(val place: String?, val dayOffset: Int) : ReflexIntent
+
+    /** Read the newest headlines aloud. */
+    data object ReadNews : ReflexIntent
+
+    /** Open the camera ready to shoot: a photo, a video, or a selfie with the front camera. */
+    data class OpenCamera(val video: Boolean, val selfie: Boolean) : ReflexIntent
+
+    /** An SMS to [target] (contact name or number) with [body] written in; empty [body] opens the conversation. */
+    data class ComposeSms(val target: String, val body: String) : ReflexIntent
+
+    /** Read the newest Zalo messages aloud: from [target] (a contact / chat name), or the newest chats when null. */
+    data class ZaloRead(val target: String?) : ReflexIntent
+
+    /** Send [body] to [target] on Zalo (read back to the user before it goes). */
+    data class ZaloSend(val target: String, val body: String) : ReflexIntent
+
+    /** "gửi đi": send the message Vela just wrote (only acts when a draft is waiting). */
+    data object SendDraft : ReflexIntent
+
+    /** "nhìn giúp tôi", "thuốc này là thuốc gì", "giấy này là giấy gì": photograph something and explain it aloud. */
+    data class LookHelp(val mode: LookMode, val question: String) : ReflexIntent
+
+    /** "cứu tôi", "tôi bị ngã": call and message the emergency contacts with the phone's location. */
+    data class Emergency(val reason: String) : ReflexIntent
+}
+
+/** What the user wants explained in a photo; picks the instructions given to the vision model. */
+enum class LookMode {
+    General, ReadText, Medicine, Document, Bill, Money, QrCode, Expiry, Food, Appliance, Sign, Clothes, Plant, Skin, Scene,
 }
 
 /** Result of executing or routing a System 1 reflex candidate. */
+enum class ScamSource { LastMessage, LastNotification, Clipboard }
+
 sealed interface ReflexOutcome {
     data class Handled(
         val spokenReply: String,

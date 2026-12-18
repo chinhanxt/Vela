@@ -144,7 +144,7 @@ internal suspend fun TaskRun.assembleTools(a: RunAssembly, m: RunModels, ph: Run
             resolveWorkspace = { workspaceKey }, conversationIdFor = { conversationId },
             limits = { FeatureFlags.get(service).attachmentLimits() })
     } else null
-    val tools = toolDispatcher(privatePhone, model.capabilities.vision, catalog, recordFrames = true,
+    val tools = toolDispatcher(privatePhone, model.capabilities.vision, catalog, recordFrames = FeatureFlags.get(service).keepRunScreens(),
         vision = vision?.let {
             VisionService(it, BitmapImageOps, fallbacks = visionFallbacks, onModelSwitch = { from, to, _ ->
                 sink.event(RunEvent.State(System.currentTimeMillis(), "vision_fallback", "${from.name} -> ${to.name}"))

@@ -166,5 +166,10 @@
     <string name="desk_report_failed">できませんでした：%1$s</string>
     <string name="desk_report_cancelled">キャンセルしました</string>
     <string name="desk_task_not_started">タスクを開始できませんでした。Mika を開いてもう一度お試しください</string>
+    <string name="desk_action_started">すぐに取りかかります。終わったらお知らせします。</string>
+    <string name="desk_action_started_no_access">やってみますが、ユーザー補助がオフなので、スマホを代わりに操作できないかもしれません。Mika のユーザー補助をオンにしてください。</string>
+    <string name="desk_action_not_started">開始できませんでした。もう一度言ってください。</string>
+    <string name="desk_claim_in_progress">まだ作業中で、終わっていません。終わったらすぐお知らせします。</string>
+    <string name="desk_claim_not_done">それはまだしていません。</string>
     <string name="sheet_no_matches">一致する項目はありません</string>
 </resources>

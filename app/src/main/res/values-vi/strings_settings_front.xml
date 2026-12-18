@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">Bộ não AI</string>
+    <string name="settings_listen">Vela nghe</string>
+    <string name="settings_speak">Vela đọc</string>
+    <string name="settings_setup">Dành cho người cài đặt</string>
+    <string name="settings_setup_sub">Kênh nhắn tin, dữ liệu, nâng cao</string>
+    <string name="settings_more">Thêm</string>
+    <string name="settings_less">Thu gọn</string>
+    <string name="scam_check">Kiểm tra lừa đảo</string>
+    <string name="scam_calls">Chống lừa đảo khi gọi</string>
+    <string name="scam_on">Đang bật</string>
+    <string name="scam_off">Đang tắt</string>
+</resources>

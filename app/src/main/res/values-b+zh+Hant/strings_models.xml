@@ -218,6 +218,8 @@
     <string name="voice_streaming">串流播放</string>
     <string name="voice_streaming_note">需要服務供應商支援串流音訊，語速為 1.0。</string>
     <string name="voice_auto_read">每則回答自動朗讀</string>
+    <string name="voice_brief">少說話</string>
+    <string name="voice_brief_note">安靜地做事;只在提問、出錯和簡短報完成時開口</string>
     <string name="voice_speak_tool">允許 Mika 主動說話</string>
     <string name="voice_max_chars">單次最長字數</string>
     <string name="voice_test">說一句測試</string>

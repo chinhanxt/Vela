@@ -260,6 +260,8 @@ class AppAccessScreenPortTest {
             // 只把已接手的 App 挪回用户屏,不读也不点
             "presentToUser",
             // 记住的跳过按钮 id,只是本机的小表,不碰界面
-            "getSplashMemory")
+            "getSplashMemory",
+            // which screen the port acts on (foreground mode); a fixed fact, touches no app
+            "getActsOnUserScreen")
     }
 }

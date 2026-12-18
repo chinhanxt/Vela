@@ -71,6 +71,8 @@ import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.voice.VN_STT_MODEL_ID
 import com.wangzan101.mika.voice.VnVoiceHostProber
+import com.wangzan101.mika.velahub.RiskLevel
+import com.wangzan101.mika.velahub.ScamVerdict
 import com.wangzan101.mika.voice.VoicePlayback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -157,9 +159,57 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
     private var localTtsReady: Boolean = false
     private var pendingTtsUtterance: String? = null
 
+    /** Every incoming SMS / chat notification is checked by itself; only risky ones are spoken. */
+    private val messageWatch = MessageScamWatch(appContext, ::warnAboutMessage) { _state.value.shieldEnabled }
+
+    /** The radar was started by a call, not by the user, so the call's end stops it. */
+    private var autoRadarOn = false
+    private var lastAutoRadarTry = 0L
+    @Volatile
+    private var aiOnCall = false
+
     init {
         if (initialShieldEnabled) {
             startWatchers()
+        }
+    }
+
+    /** From the accessibility service: a notification was posted. */
+    fun onNotificationEvent(pkg: String?, data: android.os.Parcelable?, text: List<CharSequence?>) {
+        if (!_state.value.shieldEnabled) return
+        messageWatch.onNotification(pkg, data, text)
+    }
+
+    private fun warnAboutMessage(source: String, verdict: ScamVerdict, text: String) {
+        if (!_state.value.shieldEnabled) return
+        if (verdict.level == RiskLevel.DANGER) triggerSosVibration()
+        val title = if (verdict.level == RiskLevel.DANGER) "⚠ Lừa đảo: ${verdict.headline}" else "Cần cẩn thận: ${verdict.headline}"
+        val body = buildString {
+            append(text.lineSequence().take(3).joinToString(" ").take(160))
+            verdict.reasons.take(2).forEach { append("\n• ").append(it) }
+            if (verdict.advice.isNotBlank()) append("\n").append(verdict.advice)
+        }
+        postHeadsUpNotification(title, body, MESSAGE_NOTIFICATION_ID)
+        speakVietnameseAlert(MessageScamRules.spoken(source, verdict))
+    }
+
+    /**
+     * A call is being talked on: listen to it (loudspeaker) without the user pressing anything.
+     * Not while Vela itself is answering the call (it already hears it), and retried at most every 10 s.
+     */
+    private fun autoRadar(talking: Boolean) {
+        val shield = _state.value.shieldEnabled
+        if (talking && shield && !aiOnCall) {
+            if (radarJob?.isActive == true) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastAutoRadarTry < AUTO_RADAR_RETRY_MS) return
+            lastAutoRadarTry = now
+            autoRadarOn = true
+            startLiveRadar()
+        } else if (autoRadarOn) {
+            autoRadarOn = false
+            lastAutoRadarTry = 0L
+            stopLiveRadar()
         }
     }
 
@@ -500,6 +550,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
     }
 
     private fun startWatchers() {
+        messageWatch.start()
         if (callRuntimeJob?.isActive != true) {
             val mikaCalls = (appContext as? MikaApp)?.calls
             if (mikaCalls != null) {
@@ -522,6 +573,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
     }
 
     private fun stopWatchers() {
+        messageWatch.stop()
         callRuntimeJob?.cancel()
         callRuntimeJob = null
         pollWatcherJob?.cancel()
@@ -531,6 +583,8 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
 
     private suspend fun handleCallRuntimeState(st: CallRuntimeState) {
         if (!_state.value.shieldEnabled) return
+        aiOnCall = st.aiActive
+        if (st.aiActive && autoRadarOn) autoRadar(talking = false)
         if (st.phase != CallPhase.IDLE) {
             drillAssessmentPinned = false
             simCallActive = st.phase != CallPhase.DISCONNECTING
@@ -609,6 +663,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
             (voipPkg != null && audioMode != AudioManager.MODE_NORMAL)
         val simAudioActive = audioMode == AudioManager.MODE_IN_CALL
         val systemCallActive = simCallActive || telephonyActive || simAudioActive || voipActive
+        autoRadar(talking = telephonyState == TelephonyManager.CALL_STATE_OFFHOOK || simAudioActive || voipActive)
 
         if (voipActive && !simCallActive && !telephonyActive && !simAudioActive) {
             drillAssessmentPinned = false
@@ -689,6 +744,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
     }
 
     private fun resetAfterCallEnded() {
+        if (autoRadarOn) autoRadar(talking = false)
         voipContextApplied = false
         lastVoipPackage = null
         lastLockoutPackage = null
@@ -756,7 +812,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
     }
 
     @SuppressLint("MissingPermission")
-    private fun postHeadsUpNotification(title: String, body: String) {
+    private fun postHeadsUpNotification(title: String, body: String, id: Int = NOTIFICATION_ID) {
         runCatching {
             val nm = appContext.getSystemService(NotificationManager::class.java) ?: return
             ensureNotificationChannel(nm)
@@ -770,7 +826,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
                 .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_LIGHTS)
                 .setAutoCancel(true)
                 .build()
-            NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID, notification)
+            NotificationManagerCompat.from(appContext).notify(id, notification)
         }
     }
 
@@ -1012,7 +1068,8 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
 
     private fun transcribeWithPhoWhisper(wavBytes: ByteArray): String? {
         val baseHost = resolvePhoWhisperBaseHost()
-        val url = "$baseHost:8811/v1/audio/transcriptions"
+        // An https tunnel carries both services on one address; a LAN host uses the 8811 port
+        val url = VnVoiceHostProber.endpoints(baseHost).first + "/audio/transcriptions"
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("file", "radar.wav", wavBytes.toRequestBody("audio/wav".toMediaType()))
@@ -1130,6 +1187,8 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
         private const val MAX_TRANSCRIPT_LINES = 12
         private const val NOTIFICATION_CHANNEL_ID = "vela_call_scam_shield"
         private const val NOTIFICATION_ID = 88421
+        private const val MESSAGE_NOTIFICATION_ID = 88422
+        private const val AUTO_RADAR_RETRY_MS = 10_000L
         private const val DRILL_CALLER_NUMBER = "+855974112809"
 
         private const val BANKING_OVERLAY_BANNER_VI =

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">اجازه به Vela</string>
+    <string name="perm_accept">اجازه</string>
+    <string name="perm_done">تمام</string>
+    <string name="perm_mic">میکروفون</string>
+    <string name="perm_notifications">اعلان‌ها</string>
+    <string name="perm_phone">تماس‌ها</string>
+    <string name="perm_contacts">مخاطبین</string>
+    <string name="perm_call_log">سابقه تماس</string>
+    <string name="perm_sms">پیام‌ها</string>
+    <string name="perm_camera">دوربین</string>
+    <string name="perm_location">مکان</string>
+    <string name="perm_calendar">تقویم</string>
+    <string name="perm_media">عکس و ویدیو</string>
+    <string name="perm_accessibility">کنترل گوشی</string>
+    <string name="perm_missing">%d مانده</string>
+    <string name="perm_all">همه آماده</string>
+</resources>

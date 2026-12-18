@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">ИИ-мозг</string>
+    <string name="settings_listen">Vela слушает</string>
+    <string name="settings_speak">Vela говорит</string>
+    <string name="settings_setup">Для настройщика</string>
+    <string name="settings_setup_sub">Каналы, данные, дополнительно</string>
+    <string name="settings_more">Ещё</string>
+    <string name="settings_less">Свернуть</string>
+    <string name="scam_check">Проверить на мошенничество</string>
+    <string name="scam_calls">Защита от мошенников при звонках</string>
+    <string name="scam_on">Вкл.</string>
+    <string name="scam_off">Выкл.</string>
+</resources>

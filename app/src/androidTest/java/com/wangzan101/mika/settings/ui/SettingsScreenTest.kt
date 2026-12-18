@@ -56,7 +56,7 @@ class SettingsScreenTest {
         opened: MutableList<String> = mutableListOf(),
     ) {
         compose.setContent {
-            SettingsContent(
+            SetupSettingsContent(
                 status = status, androidRelease = "14", mainModel = mainModel, onBack = {}, onProblem = onProblem,
                 onOpenModels = { opened += "models" }, onOpenPhoneOps = { opened += "phone" }, onOpenDuringWork = { opened += "work" },
                 onOpenMessagingChannels = { opened += "messaging" }, onOpenProactive = { opened += "proactive" },
@@ -89,7 +89,7 @@ class SettingsScreenTest {
     @Test
     fun homeOmitsStaticEntrySubtitles() {
         compose.setContent {
-            SettingsContent(
+            SetupSettingsContent(
                 status = ready, androidRelease = "14", mainModel = "DeepSeek", onBack = {}, onProblem = {}, onOpenModels = {},
                 onOpenCalls = {}, onOpenMessagingChannels = {}, onOpenProactive = {}, onOpenAppAccess = {}, onOpenSmsLogin = {},
                 onOpenDuringWork = {}, capsuleMode = CapsuleMode.Always, onOpenCapsule = {}, onOpenNotifications = {},
@@ -332,7 +332,7 @@ class SettingsScreenTest {
     @Test
     fun capsuleRowShowsCurrentChoice() {
         compose.setContent {
-            SettingsContent(status = ready, androidRelease = "14", mainModel = "m", onBack = {}, onProblem = {}, onOpenModels = {}, capsuleMode = CapsuleMode.Always)
+            SetupSettingsContent(status = ready, androidRelease = "14", mainModel = "m", onBack = {}, onProblem = {}, onOpenModels = {}, capsuleMode = CapsuleMode.Always)
         }
         compose.awaitOne("一直显示").assertIsDisplayed()
     }

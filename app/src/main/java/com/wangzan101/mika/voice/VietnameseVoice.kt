@@ -24,8 +24,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -78,7 +76,8 @@ val VIENEU_VOICES: List<String> = listOf(
  * `vn-voice` catalog endpoints on startup and caching reachability for zero-blocking pre-flight fallback.
  */
 object VnVoiceHostProber {
-    const val PROBE_TIMEOUT_MS = 600L
+    /** The race ends when the first host answers; the tunnel over mobile data needs more than a home network. */
+    const val PROBE_TIMEOUT_MS = 1_500L
     const val EMULATOR_HOST = "http://10.0.2.2"
     const val LOOPBACK_HOST = "http://127.0.0.1"
     private const val STALE_MS = 15_000L
@@ -128,13 +127,23 @@ object VnVoiceHostProber {
         return if (hostOnly.isBlank()) "" else "${withScheme.substring(0, schemeEnd)}://$hostOnly"
     }
 
-    fun candidates(configuredHost: String, currentEndpoint: String? = null): List<String> = buildList {
+    /** The two endpoints on [host]: ports at home; one https address split by path behind the tunnel. */
+    internal fun endpoints(host: String): Pair<String, String> =
+        if (host.startsWith("https://", ignoreCase = true)) "$host/v1" to "$host/v1" else "$host:8811/v1" to "$host:8812/v1"
+
+    fun candidates(
+        configuredHost: String,
+        currentEndpoint: String? = null,
+        tunnel: String = BuildConfig.VN_VOICE_TUNNEL,
+    ): List<String> = buildList {
         val current = currentEndpoint?.let(::normalizeHost).orEmpty()
         val configured = normalizeHost(configuredHost)
         if (EMULATOR_HOST !in this) add(EMULATOR_HOST)
         if (configured.isNotEmpty() && configured !in this) add(configured)
         if (current.isNotEmpty() && current !in this) add(current)
         if (LOOPBACK_HOST !in this) add(LOOPBACK_HOST)
+        // last and slowest: at home the network address answers first and wins the race
+        normalizeHost(tunnel).takeIf { it.isNotEmpty() && it !in this }?.let(::add)
     }
 
     suspend fun raceHosts(
@@ -144,25 +153,22 @@ object VnVoiceHostProber {
     ): String? {
         val normalized = candidates.map(::normalizeHost).filter { it.isNotEmpty() }.distinct()
         if (normalized.isEmpty()) return null
-        val winner = withTimeoutOrNull(timeoutMs) {
-            coroutineScope {
-                val result = CompletableDeferred<String?>()
-                val remaining = AtomicInteger(normalized.size)
-                for (candidate in normalized) {
-                    launch {
-                        val ok = runCatching { checkHealth(candidate) }.getOrDefault(false)
-                        if (ok) {
-                            result.complete(candidate)
-                        } else if (remaining.decrementAndGet() == 0) {
-                            result.complete(null)
-                        }
-                    }
+        // the losers are left behind, not waited for: a blocking socket that cannot be cancelled (an emulator
+        // address on a real phone) used to hold the winner back past the limit, and the home server read as away
+        val result = CompletableDeferred<String?>()
+        val remaining = AtomicInteger(normalized.size)
+        val tries = normalized.map { candidate ->
+            probeScope.launch {
+                val ok = runCatching { checkHealth(candidate) }.getOrDefault(false)
+                if (ok) {
+                    result.complete(candidate)
+                } else if (remaining.decrementAndGet() == 0) {
+                    result.complete(null)
                 }
-                val chosen = result.await()
-                coroutineContext.cancelChildren()
-                chosen
             }
         }
+        val winner = withTimeoutOrNull(timeoutMs) { result.await() }
+        tries.forEach { it.cancel() }
         synchronized(probeLock) {
             lastProbedAtMs = System.currentTimeMillis()
             hostReachable = winner != null
@@ -195,8 +201,7 @@ object VnVoiceHostProber {
         if (winner.isEmpty()) return
         val snapshot = environment.catalog.state.value
         if (snapshot.error != null) return
-        val sttEndpoint = "$winner:8811/v1"
-        val ttsEndpoint = "$winner:8812/v1"
+        val (sttEndpoint, ttsEndpoint) = endpoints(winner)
         snapshot.models.firstOrNull { it.serviceId == VN_VOICE_SERVICE && it.id == VN_STT_MODEL_ID }?.let { sttModel ->
             val stt = sttModel.stt
             if (stt != null && stt.endpoint != sttEndpoint) {
@@ -264,7 +269,8 @@ object VnVoiceHostProber {
     }
 
     private suspend fun defaultHealthCheck(baseHost: String): Boolean = withContext(Dispatchers.IO) {
-        probeUrlSync("$baseHost:8811/health") || probeUrlSync("$baseHost:8812/health")
+        if (baseHost.startsWith("https://", ignoreCase = true)) probeUrlSync("$baseHost/health")
+        else probeUrlSync("$baseHost:8811/health") || probeUrlSync("$baseHost:8812/health")
     }
 
     private fun probeUrlSync(url: String): Boolean = runCatching {
@@ -293,7 +299,7 @@ internal fun seedVietnameseVoice(
     val alreadySeeded = snapshot.services.any { it.id == VN_VOICE_SERVICE }
     if (!alreadySeeded) {
         VoiceAccountManager(environment.catalog, store).saveVoiceAccount(
-            VoiceService(VN_VOICE_SERVICE, "Tiếng Việt (PhoWhisper, VieNeu)", VoiceAccount.VoiceOwned(VN_VOICE_SERVICE)),
+            VoiceService(VN_VOICE_SERVICE, VN_VOICE_SERVICE_NAME, VoiceAccount.VoiceOwned(VN_VOICE_SERVICE)),
             VoiceCredentials(apiKey = key),
         )
         environment.catalog.upsertModel(
@@ -321,6 +327,7 @@ internal fun seedVietnameseVoice(
         environment.tts.select(VN_TTS_REF)
         environment.catalog.setFallback(VoiceCapability.TTS, 0, TtsSelectionController.SYSTEM_TTS_REF)
         wireInstalledOnDeviceSttFallback(environment)
+        leadWithZipformer(environment, voiceSettings)
         configureVietnameseVoiceSettings(voiceSettings)
     } else {
         // One-time upgrade for catalogs seeded before the 25-voice & fallback migration, preserving user selections.
@@ -341,13 +348,21 @@ internal fun seedVietnameseVoice(
             }
             configureVietnameseVoiceSettings(voiceSettings)
         }
+        // 旧名字太长(「Tiếng Việt (PhoWhisper, VieNeu)」),每个选项下面都重复一遍:换成短名
+        snapshot.services.firstOrNull { it.id == VN_VOICE_SERVICE }
+            ?.takeIf { it.name != VN_VOICE_SERVICE_NAME }
+            ?.let { environment.catalog.upsertService(it.copy(name = VN_VOICE_SERVICE_NAME)) }
         wireInstalledOnDeviceSttFallback(environment)
+        leadWithZipformer(environment, voiceSettings)
     }
 
     scope?.launch(Dispatchers.IO) {
         VnVoiceHostProber.probeAndHeal(environment, cleanHost)
     }
 }
+
+/** 家里那台语音服务器在设置里的名字。 */
+const val VN_VOICE_SERVICE_NAME = "Máy chủ Vela"
 
 private fun configureVietnameseVoiceSettings(voiceSettings: VoiceSettings?) {
     voiceSettings?.apply {
@@ -365,10 +380,31 @@ internal fun wireInstalledOnDeviceSttFallback(environment: VoiceModelEnvironment
     val current = environment.catalog.state.value
     if (current.error != null) return
     if ((current.selections.stt as? SttSelection.Model)?.ref != VN_STT_REF) return
-    if (current.selections.sttFallbacks.isNotEmpty()) return
     val packRef = resolveInstalledOnDevicePackRef(environment) ?: return
+    val first = current.selections.sttFallbacks.firstOrNull()
+    // an offline pack set up earlier gives way to the one recommended for Vietnamese once that is installed
+    // (Dolphin got about a quarter of the words wrong where Zipformer got one in ten)
+    if (first != null && (first == packRef || !OnDeviceCatalog.isOnDevice(first))) return
     environment.catalog.setFallback(VoiceCapability.STT, 0, packRef)
 }
+
+/**
+ * Measured on a Galaxy A17 (Dec 2026): the offline Zipformer pack got 4 words in 100 wrong on real recordings and
+ * every short answer right ("không", "đồng ý", "dừng lại"), in about 0.3 s, with no network. Once it is installed it
+ * leads and the home server backs it up. Only once per phone: choosing the server again later is kept.
+ */
+internal fun leadWithZipformer(environment: VoiceModelEnvironment, voiceSettings: VoiceSettings?) {
+    val settings = voiceSettings ?: return
+    val current = environment.catalog.state.value
+    if (current.error != null) return
+    if ((current.selections.stt as? SttSelection.Model)?.ref != VN_STT_REF) return
+    val packRef = resolveInstalledOnDevicePackRef(environment) ?: return
+    if (packRef.modelId != ZIPFORMER_VI || !settings.firstTime("zipformer_leads")) return
+    environment.stt.select(packRef)
+    environment.catalog.setFallback(VoiceCapability.STT, 0, VN_STT_REF)
+}
+
+private const val ZIPFORMER_VI = "zipformer-vi-int8"
 
 internal fun resolveInstalledOnDevicePackRef(environment: VoiceModelEnvironment): VoiceModelRef? {
     OnDeviceAuto.installedPack(environment, "vi-VN")?.let { return OnDeviceCatalog.ref(it) }
@@ -378,7 +414,7 @@ internal fun resolveInstalledOnDevicePackRef(environment: VoiceModelEnvironment)
     if (onDeviceModels.isEmpty()) return null
     // When VoicePackStore is absent (e.g. catalog-only unit test), prefer Vietnamese-capable packs registered in catalog.
     if (environment.voicePacks == null) {
-        val preferred = listOf("dolphin-base-ctc-int8", "whisper-small-int8", "whisper-base-int8")
+        val preferred = listOf("zipformer-vi-int8", "dolphin-base-ctc-int8", "whisper-small-int8", "whisper-base-int8")
         val picked = preferred.firstNotNullOfOrNull { id -> onDeviceModels.firstOrNull { it.id == id } }
             ?: onDeviceModels.first()
         return OnDeviceCatalog.ref(picked.id)

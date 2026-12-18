@@ -130,6 +130,9 @@
     <string name="licenses_note_lobe">Lobe Icons الإصدار %1$s؛ يضيف شعارات أحادية اللون لخدمات الذكاء الاصطناعي والبحث غير الموجودة في البند السابق. %2$s</string>
     <string name="licenses_note_sherpa">الإصدار %1$s (حزمة AAR مع ONNX Runtime مربوط ثابتًا، arm64-v8a فقط)؛ التعرّف على الكلام دون اتصال على الجهاز. %2$s</string>
     <string name="licenses_note_onnx">مربوط ثابتًا داخل sherpa-onnx؛ محرك الاستدلال للتعرّف دون اتصال. %1$s</string>
+    <string name="licenses_note_vad">مضمَّن في التطبيق؛ يحدد ما إذا كان الميكروفون يسمع صوتًا بشريًا. %1$s</string>
+    <string name="licenses_note_onnx_android">الإصدار %1$s (arm64-v8a فقط)؛ يشغّل نموذج Smart Turn. منفصل عن ONNX Runtime المضمَّن في sherpa-onnx. %2$s</string>
+    <string name="licenses_note_smart_turn">مضمَّن في التطبيق؛ يحدد ما إذا كان المتحدث قد أنهى كلامه. %1$s</string>
     <string name="licenses_note_voice_pack">غير مضمّن في الحزمة؛ يُحفظ على الهاتف بعد تنزيل حزمة الصوت. %1$s</string>
     <string name="licenses_note_models_dev">بيانات النماذج المضمّنة (السياق والرؤية واستدعاء الأدوات والتفكير) مولّدة من بياناته. %1$s</string>
 </resources>

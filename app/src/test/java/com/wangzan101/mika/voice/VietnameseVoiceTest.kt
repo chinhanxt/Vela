@@ -75,6 +75,33 @@ class VietnameseVoiceTest {
         assertNull(env.tts.current())
     }
 
+    @Test fun zipformerLeadsOnceInstalledAndTheServerBacksItUp() {
+        val env = createEnv(installPackId = "dolphin-base-ctc-int8")
+        val settings = VoiceSettings(MemoryPrefs())
+        seedVietnameseVoice(env, voiceSettings = settings, host = "http://10.0.0.1", key = "k")
+        assertEquals(listOf(OnDeviceCatalog.ref("dolphin-base-ctc-int8")), env.catalog.state.value.selections.sttFallbacks)
+        env.catalog.installVoicePack(testPackEntry("zipformer-vi-int8"))
+        wireInstalledOnDeviceSttFallback(env)
+        // as a backup at once; in the lead from the next start
+        assertEquals(listOf(OnDeviceCatalog.ref("zipformer-vi-int8")), env.catalog.state.value.selections.sttFallbacks)
+        seedVietnameseVoice(env, voiceSettings = settings, host = "http://10.0.0.1", key = "k")
+        val zipformer = OnDeviceCatalog.ref("zipformer-vi-int8")
+        // on the phone it heard 4 words in 100 wrong, short answers included, offline and in a fraction of a second
+        assertEquals(SttSelection.Model(zipformer), env.catalog.state.value.selections.stt)
+        assertEquals(VN_STT_REF, env.catalog.state.value.selections.sttFallbacks.first())
+    }
+
+    @Test fun choosingTheServerAgainIsKept() {
+        val env = createEnv(installPackId = "zipformer-vi-int8")
+        val settings = VoiceSettings(MemoryPrefs())
+        seedVietnameseVoice(env, voiceSettings = settings, host = "http://10.0.0.1", key = "k")
+        assertEquals(SttSelection.Model(OnDeviceCatalog.ref("zipformer-vi-int8")), env.catalog.state.value.selections.stt)
+        env.stt.select(VN_STT_REF)
+        wireInstalledOnDeviceSttFallback(env)
+        seedVietnameseVoice(env, voiceSettings = settings, host = "http://10.0.0.1", key = "k")
+        assertEquals(SttSelection.Model(VN_STT_REF), env.catalog.state.value.selections.stt)
+    }
+
     @Test fun hostProberRacesEmulatorAndConfiguredHostAndHealsCatalogEndpoints() = runBlocking {
         val env = createEnv()
         seedVietnameseVoice(env, host = "http://192.168.92.169", key = "k")
@@ -101,6 +128,36 @@ class VietnameseVoiceTest {
         val stt = env.catalog.state.value.selections.stt as SttSelection.Model
         assertEquals("http://10.0.2.2:8811/v1", env.stt.requireModel(stt.ref).model.stt?.endpoint)
         assertEquals("http://10.0.2.2:8812/v1", env.tts.requireModel(env.tts.current()!!).model.tts?.endpoint)
+    }
+
+    @Test fun theTunnelIsRacedToo() {
+        val list = VnVoiceHostProber.candidates("http://192.168.1.5", tunnel = "https://vela.example.org/")
+        assertEquals("https://vela.example.org", list.last())
+        assertTrue("http://192.168.1.5" in list)
+    }
+
+    @Test fun throughTheTunnelBothVoicesShareOneAddress() {
+        val env = createEnv()
+        seedVietnameseVoice(env, host = "http://10.0.0.1", key = "k")
+        VnVoiceHostProber.healCatalogEndpoints(env, "https://vela.example.org")
+        val models = env.catalog.state.value.models.filter { it.serviceId == VN_VOICE_SERVICE }
+        assertEquals("https://vela.example.org/v1", models.first { it.id == VN_STT_MODEL_ID }.stt!!.endpoint)
+        assertEquals("https://vela.example.org/v1", models.first { it.id == VN_TTS_MODEL_ID }.tts!!.endpoint)
+        VnVoiceHostProber.healCatalogEndpoints(env, "http://10.0.0.1")
+        assertEquals("http://10.0.0.1:8811/v1", env.catalog.state.value.models.first { it.serviceId == VN_VOICE_SERVICE && it.id == VN_STT_MODEL_ID }.stt!!.endpoint)
+    }
+
+    @Test fun aHostThatAnswersIsNotHeldBackByOneThatHangs() = runBlocking {
+        val t0 = System.currentTimeMillis()
+        val winner = VnVoiceHostProber.raceHosts(
+            candidates = listOf("http://10.0.2.2", "http://127.0.0.1"),
+            timeoutMs = 600L,
+        ) { candidate ->
+            // a blocking socket that cancellation cannot interrupt, like OkHttp's execute()
+            if (candidate == "http://10.0.2.2") { Thread.sleep(1_200); false } else true
+        }
+        assertEquals("http://127.0.0.1", winner)
+        assertTrue("took ${System.currentTimeMillis() - t0} ms", System.currentTimeMillis() - t0 < 500)
     }
 
     @Test fun hostProberMarksUnreachableWhenAllCandidatesTimeoutWithin600ms() = runBlocking {

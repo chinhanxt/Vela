@@ -36,6 +36,12 @@ class LazyPhoneScreen(
     override val canShareImage: Boolean = false,
     override val canShareVideo: Boolean = false,
     private val calendarBulkWriter: (suspend (List<SystemAction.AddCalendarEvent>) -> SystemActionResult)? = null,
+    /**
+     * Foreground mode is planned for this run (the agent will act on the user's own screen): until connected the port says
+     * so ([actsOnUserScreen]), and looking at the screen connects right away, so the first observation is the real screen
+     * the user has in front of them instead of an empty one.
+     */
+    private val userScreen: () -> Boolean = { false },
     private val acquire: suspend () -> ScreenPort,
 ) : ScreenPort {
     private val lock = Mutex()
@@ -62,12 +68,18 @@ class LazyPhoneScreen(
 
     private fun unavailable() = ActionResult.Failed(PHONE_UNAVAILABLE, lastProblem)
 
+    /** The connected port; in foreground mode looking at the screen connects first (nothing to wait for: no display is built). */
+    private suspend fun looked(): ScreenPort? = port ?: if (userScreen()) built() else null
+
+    override val actsOnUserScreen: Boolean get() = port?.actsOnUserScreen ?: userScreen()
+
     override val appAccess: AppAccessPolicy get() = port?.appAccess ?: AppAccessPolicy.ALLOW
     override suspend fun checkAppAccess() { port?.checkAppAccess() }
 
     override suspend fun openApp(packageName: String, cold: Boolean): ActionResult = built()?.openApp(packageName, cold) ?: unavailable()
     override suspend fun takeUserApp(): ActionResult = built()?.takeUserApp() ?: unavailable()
-    override suspend fun presentToUser(): ActionResult = port?.presentToUser() ?: ActionResult.Failed("nothing_to_present")
+    override suspend fun presentToUser(): ActionResult = port?.presentToUser()
+        ?: if (userScreen()) ActionResult.Ok(changed = false, hint = ALREADY_ON_USER_SCREEN) else ActionResult.Failed("nothing_to_present")
     override suspend fun openAppCopy(packageName: String, userId: Int, cold: Boolean): ActionResult =
         built()?.openAppCopy(packageName, userId, cold) ?: unavailable()
     // 被别的任务占着才会等,那时手机早已接上;没接上就没什么可等
@@ -92,10 +104,11 @@ class LazyPhoneScreen(
 
     // ---------- 没接上之前:还没有打开的 App ----------
 
-    override suspend fun snapshot(): ScreenSnapshot = port?.snapshot() ?: empty()
-    override suspend fun peek(): ScreenSnapshot = port?.peek() ?: empty()
-    override suspend fun screenshotPng(): ByteArray? = port?.screenshotPng()
-    override suspend fun readVisibleText(): List<VisibleTextLine>? = port?.readVisibleText()
+    override suspend fun snapshot(): ScreenSnapshot = looked()?.snapshot() ?: empty()
+    override suspend fun peek(): ScreenSnapshot = looked()?.peek() ?: empty()
+    override suspend fun screenshotPng(): ByteArray? = looked()?.screenshotPng()
+    override suspend fun recordShot(): ByteArray? = looked()?.recordShot()
+    override suspend fun readVisibleText(): List<VisibleTextLine>? = looked()?.readVisibleText()
     override suspend fun tapRef(ref: String, snapshotId: String) = port?.tapRef(ref, snapshotId) ?: NO_APP_OPEN
     override suspend fun tapXY(x: Int, y: Int) = port?.tapXY(x, y) ?: NO_APP_OPEN
     override suspend fun doubleTapRef(ref: String, snapshotId: String) = port?.doubleTapRef(ref, snapshotId) ?: NO_APP_OPEN
@@ -148,6 +161,8 @@ class LazyPhoneScreen(
 
     companion object {
         const val PHONE_UNAVAILABLE = "phone_unavailable"
+        /** Foreground mode: take/present have nothing to move. */
+        const val ALREADY_ON_USER_SCREEN = "You are working on the user's own screen: nothing needs moving. Continue on what is there now."
         private val NO_APP_OPEN = ActionResult.Failed("no_app_open")
     }
 }

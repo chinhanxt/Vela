@@ -169,6 +169,8 @@ class ChatViewModel(
     private val voiceReady: StateFlow<Boolean> = MutableStateFlow(false),
     /** 每条完成的回答自动朗读;默认关。 */
     internal val autoRead: StateFlow<Boolean> = MutableStateFlow(false),
+    /** 朗读时说多少:「Nói ít」时办好的任务只说一句短话;没接设置时照旧整段读。 */
+    internal val voiceStyle: StateFlow<com.wangzan101.mika.voice.VoiceStyle> = MutableStateFlow(com.wangzan101.mika.voice.VoiceStyle.Full),
     /** 播放工作区里的一段音频(对话编号, 路径);默认不做。 */
     private val playAudio: suspend (String, String) -> Unit = { _, _ -> },
     /** 用系统播放器打开工作区里的一段视频(对话编号, 路径);默认不做。 */
@@ -550,6 +552,31 @@ class ChatViewModel(
     // ChatDesk
     /** 聊天页在不在屏上:在的时候后台的汇报由前台在页面上说一句,不在时交给兜底(写回会话、发通知)。 */
     fun pageShown(shown: Boolean) { desking?.pageShown(shown) }
+
+    private val priming = PrimeGate()
+
+    /**
+     * Someone has begun to talk to Vela: the server reads the desk's standing prompt (system, tools, this conversation)
+     * now, so the request that follows only adds their words. At most once per [PrimeGate.GAP_MS]; never while a reply
+     * of this conversation or a direct task is in flight, and never a second one at once. Nothing is answered.
+     */
+    fun primeModel() {
+        val ui = ui.value
+        val id = ui.conversationId
+        val desk = deskFor(id) ?: return
+        if (!priming.begin(clock(), busy = ui.composer == ComposerMode.Busy || desk.answering(id))) return
+        scope.launch(io) {
+            try {
+                desk.prime(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // best effort: a cold cache only costs what it would have cost anyway
+            } finally {
+                priming.end()
+            }
+        }
+    }
 
     /** 前台派出的一件在问问题,用户在问题卡上点了 [words]。 */
     fun answerDeskTask(taskId: String, words: String) { desking?.answer(taskId, words) }

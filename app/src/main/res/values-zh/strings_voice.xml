@@ -65,4 +65,15 @@
     <string name="capsule_voice_service_need_mic">语音识别还不能录音 · 点这里</string>
     <string name="capsule_voice_open">打开 Mika</string>
     <string name="voice_tts_shut_down">%1$s 已被服务商停用，朗读已改用系统语音；想换别的模型可以在下面重新选。</string>
+    <string name="vela_listening">正在听</string>
+    <string name="vela_ear_title">Vela 正在听</string>
+    <string name="vela_ear_text">说“Vela”再说出你的需要，在其他应用里也可以。点“关闭”停止聆听。</string>
+    <string name="vela_ear_off">关闭</string>
+    <string name="vela_bubble_open">打开 Vela</string>
+    <string name="vela_bubble_tap_talk">轻触即可说话</string>
+    <string name="vela_bubble_off">停止聆听</string>
+    <string name="vela_bubble_ready">说“Vela”开始对话</string>
+    <string name="vela_bubble_thinking">思考中</string>
+    <string name="vela_bubble_speaking">说话中</string>
+    <string name="vela_bubble_drop_off">拖到这里停止聆听</string>
 </resources>

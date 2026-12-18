@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">Allow Vela</string>
+    <string name="perm_accept">Allow</string>
+    <string name="perm_done">Done</string>
+    <string name="perm_mic">Microphone</string>
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_phone">Phone calls</string>
+    <string name="perm_contacts">Contacts</string>
+    <string name="perm_call_log">Call history</string>
+    <string name="perm_sms">Messages</string>
+    <string name="perm_camera">Camera</string>
+    <string name="perm_location">Location</string>
+    <string name="perm_calendar">Calendar</string>
+    <string name="perm_media">Photos &amp; videos</string>
+    <string name="perm_accessibility">Control the phone</string>
+    <string name="perm_missing">%d left</string>
+    <string name="perm_all">All set</string>
+</resources>

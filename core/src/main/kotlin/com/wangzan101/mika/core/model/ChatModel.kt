@@ -17,3 +17,12 @@ interface StreamingChatModel : ChatModel {
         system: String, messages: List<Message>, tools: List<ToolSpec>, onText: (String) -> Unit,
     ): ModelReply
 }
+
+/**
+ * A model that can warm its server's prompt cache before the real request: [prime] sends the same prompt
+ * (system + messages + tools) asking for a single token, so the next [ChatModel.complete] with this prefix
+ * only has to process what is new. Best effort: failures are swallowed.
+ */
+interface PrimableChatModel {
+    suspend fun prime(system: String, messages: List<Message>, tools: List<ToolSpec>)
+}

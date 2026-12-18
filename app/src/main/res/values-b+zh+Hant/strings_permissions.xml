@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">允許 Vela</string>
+    <string name="perm_accept">同意</string>
+    <string name="perm_done">完成</string>
+    <string name="perm_mic">麥克風</string>
+    <string name="perm_notifications">通知</string>
+    <string name="perm_phone">打電話</string>
+    <string name="perm_contacts">通訊錄</string>
+    <string name="perm_call_log">通話記錄</string>
+    <string name="perm_sms">簡訊</string>
+    <string name="perm_camera">相機</string>
+    <string name="perm_location">位置</string>
+    <string name="perm_calendar">日曆</string>
+    <string name="perm_media">相片和影片</string>
+    <string name="perm_accessibility">操作手機</string>
+    <string name="perm_missing">還差 %d 項</string>
+    <string name="perm_all">已齊全</string>
+</resources>

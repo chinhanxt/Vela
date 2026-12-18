@@ -108,7 +108,7 @@ task completion
 earlier way of doing this
 
 ## parallel_call_skipped
-Phone actions run one at a time. Observe the result of the first action, then try again.
+Only the first tool call in a reply runs; the others were skipped. Read its result, then continue. To chain actions you are sure of, put them in one batch call (do_steps on one screen, phone_run across screens, if you have them) instead of separate calls in one reply.
 
 ## truncated_call
 Your reply hit the output length limit, so this call's arguments may be cut off. Nothing was run. Call it again with complete arguments; keep long text shorter or split it into several calls.

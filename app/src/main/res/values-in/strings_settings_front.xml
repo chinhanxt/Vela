@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">Otak AI</string>
+    <string name="settings_listen">Vela mendengar</string>
+    <string name="settings_speak">Vela berbicara</string>
+    <string name="settings_setup">Untuk yang memasang</string>
+    <string name="settings_setup_sub">Saluran, data, lanjutan</string>
+    <string name="settings_more">Lainnya</string>
+    <string name="settings_less">Ciutkan</string>
+    <string name="scam_check">Periksa penipuan</string>
+    <string name="scam_calls">Perlindungan penipuan saat panggilan</string>
+    <string name="scam_on">Aktif</string>
+    <string name="scam_off">Nonaktif</string>
+</resources>

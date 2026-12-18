@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">دماغ الذكاء الاصطناعي</string>
+    <string name="settings_listen">‏Vela تستمع</string>
+    <string name="settings_speak">‏Vela تتحدث</string>
+    <string name="settings_setup">لمن يقوم بالإعداد</string>
+    <string name="settings_setup_sub">القنوات، البيانات، متقدم</string>
+    <string name="settings_more">المزيد</string>
+    <string name="settings_less">عرض أقل</string>
+    <string name="scam_check">فحص الاحتيال</string>
+    <string name="scam_calls">الحماية من الاحتيال أثناء المكالمات</string>
+    <string name="scam_on">مفعّل</string>
+    <string name="scam_off">متوقف</string>
+</resources>

@@ -49,7 +49,7 @@ class SettingsSearchScreenTest {
 
     private fun home(available: Set<SettingsRequirement> = emptySet()) {
         compose.setContent {
-            SettingsContent(
+            SetupSettingsContent(
                 status = ready, androidRelease = "14", mainModel = "DeepSeek", onBack = {}, onProblem = {}, onOpenModels = {},
                 searchQuery = query, onSearchQuery = { query = it },
                 searchAvailable = available, onOpenSearchResult = { opened += it },

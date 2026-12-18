@@ -216,6 +216,8 @@
     <string name="voice_streaming">스트리밍 재생</string>
     <string name="voice_streaming_note">스트리밍을 지원하는 제공업체와 1.0배속이 필요합니다.</string>
     <string name="voice_auto_read">모든 답변을 자동으로 읽어 주기</string>
+    <string name="voice_brief">말 줄이기</string>
+    <string name="voice_brief_note">조용히 작업하고 질문, 문제, 짧은 완료 알림만 말합니다</string>
     <string name="voice_speak_tool">Mika가 스스로 말하도록 허용</string>
     <string name="voice_max_chars">한 번에 읽을 최대 길이(자)</string>
     <string name="voice_test">테스트 문장 듣기</string>

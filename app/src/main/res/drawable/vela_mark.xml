@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vela mark for light pages. Two sails filled by the same wind: a V, and the waves of a voice. Masters: tools/brand/vela/sails/ -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF15171A"
+        android:strokeColor="#FF15171A"
+        android:strokeWidth="8.13"
+        android:strokeLineJoin="round"
+        android:pathData="M46.76,96.44 L10.07,32.91 A46.42,46.42 0 0 1 46.76,96.44 Z" />
+    <path
+        android:fillColor="#FFF4511E"
+        android:strokeColor="#FFF4511E"
+        android:strokeWidth="8.13"
+        android:strokeLineJoin="round"
+        android:pathData="M59.97,96.44 L88.43,11.56 A56.64,56.64 0 0 1 59.97,96.44 Z" />
+</vector>

@@ -34,6 +34,8 @@ private class FrameScreen(var names: List<String> = listOf("搜索")) : ScreenPo
         1224, 2700, protected = secure, hasWindow = !empty, captureError = captureError)
     override suspend fun snapshot() = read()
     override suspend fun peek() = read()
+    // delegation would send this to the inner fake: a record picture counts as a picture here
+    override suspend fun recordShot() = screenshotPng()
     override suspend fun screenshotPng(): ByteArray? {
         if (captureError != null) return null
         shots++

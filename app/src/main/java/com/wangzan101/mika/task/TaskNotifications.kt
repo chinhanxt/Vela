@@ -131,7 +131,7 @@ internal fun TaskService.answerTooLate() = Handler(Looper.getMainLooper()).post 
  */
 internal fun TaskService.attentionNotification(run: TaskRun, state: TaskState): Notification? {
     if (!awaitingUser(run, state)) return null
-    val quiet = (application as com.wangzan101.mika.MikaApp).capsule.showing.value
+    val quiet = (application as com.wangzan101.mika.MikaApp).let { it.capsule.showing.value || it.stage.showing }
     if (state is TaskState.WaitingConfirmation) {
         return ConfirmationNotifier.build(
             this, CHANNEL_ATTENTION, state, TaskService::class.java, ACTION_APPROVE, ACTION_DECLINE, openApp(run.conversationId),

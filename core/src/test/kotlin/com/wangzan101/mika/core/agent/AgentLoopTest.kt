@@ -87,9 +87,13 @@ private val FIXED_RETRY = RetryPolicy(jitter = { 1.0 })
 class AgentLoopTest {
     /** 只有手机、展开了手机一组之后的系统提示词:几组的入口、交给用户的规矩、手机一段(去掉没提供的工具那几行)。 */
     private fun phoneOpenedPrompt(base: String) = listOf(
-        base, com.wangzan101.mika.core.capability.PromptEnv(setOf("phone_launch_app", "phone_set_alarm", "phone_system_command"), false).gate(SystemPrompt.read("groups")), SystemPrompt.read("handover"),
-        SystemPrompt.read("phone").lines().filterNot { "<!-- needs: phone_open_link -->" in it || "<!-- needs: phone_find_visually -->" in it || "<!-- needs: phone_sms_login -->" in it }.joinToString("\n"),
+        gated(base), com.wangzan101.mika.core.capability.PromptEnv(setOf("phone_launch_app", "phone_set_alarm", "phone_system_command"), false).gate(SystemPrompt.read("groups")), SystemPrompt.read("handover"),
+        gated(SystemPrompt.read("phone")),
     ).joinToString("\n\n")
+
+    /** Tools a phone-only task offers once the phone group is open; `<!-- needs: -->` lines follow them. */
+    private val phoneOffered by lazy { toolDispatcher(FakeScreen()).offeredNow(all = true).map { it.name }.toSet() }
+    private fun gated(text: String) = com.wangzan101.mika.core.capability.PromptEnv(phoneOffered, false).gate(text)
 
     private fun loop(
         model: ChatModel, screen: FakeScreen = FakeScreen(), maxSteps: Int = 60, vision: Boolean = false, sink: RunSink = RunSink.NONE,
@@ -265,7 +269,7 @@ class AgentLoopTest {
         val on = FakeModel(reply(call("phone_observe")), finish())
         AgentLoop(on, toolDispatcher(FakeScreen(), inlineScreen = true), SystemPrompt.identity(),
             flags = SpeedFlags(inlineScreen = true)).run("t")
-        assertTrue(on.system!!.startsWith(SystemPrompt.identity()))
+        assertTrue(on.system!!.startsWith(gated(SystemPrompt.identity())))
         assertTrue("already includes the screen after the action\n  (`screen`: only elements that appeared, disappeared or changed" in on.system!!)
         assertTrue("You do not need to observe after every\n  action" in on.system!!)
     }

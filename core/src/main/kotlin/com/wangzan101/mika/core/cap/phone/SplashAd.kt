@@ -100,6 +100,18 @@ object SplashAdSkipper {
     /** 看到正常页面之后再看这么久。 */
     const val LINGER_MS = 600L
     /**
+     * A small app's normal page (Clock, Phone, Calculator, a settings page) has fewer than [LOADED_ELEMENTS] controls, so
+     * it used to be watched for the whole [APPEAR_MS] (4 s) on every launch. When the page has more controls than a
+     * sparse splash ([SplashAd.OCR_PAGE_ELEMENTS], below that the ad may be drawn outside the tree) and the interface
+     * has not changed for this long, it is not a splash on its way: let the model have it. Longer than a 1 s countdown
+     * tick, so a counting-down splash keeps being watched; an ad that pops up later is still caught by [watch].
+     */
+    const val SETTLED_QUIET_MS = 1_200L
+
+    /** See [SETTLED_QUIET_MS]: the launched app's page, with [elements] meaningful controls, quiet for [quietMs]. */
+    fun settledSmallPage(sameApp: Boolean, elements: Int, quietMs: Long): Boolean =
+        sameApp && elements > SplashAd.OCR_PAGE_ELEMENTS && quietMs >= SETTLED_QUIET_MS
+    /**
      * 数整页控件最多等这么久,数不完就当页面大(正常页)。数的时候不查「跳过」:放到旁边数会和查找抢 App 的主线程,
      * 查找一次从几十毫秒拖到一秒多(真机试过),所以宁可在这里短暂停一下。
      */
@@ -138,9 +150,13 @@ object SplashAdSkipper {
      */
     class Waker(scope: CoroutineScope, changes: Flow<Unit>) {
         private val ch = Channel<Unit>(Channel.CONFLATED)
-        private val job = scope.launch(start = CoroutineStart.UNDISPATCHED) { changes.collect { ch.trySend(Unit) } }
         private val clock = kotlin.time.TimeSource.Monotonic
+        @Volatile private var changed = clock.markNow()
+        private val job = scope.launch(start = CoroutineStart.UNDISPATCHED) { changes.collect { changed = clock.markNow(); ch.trySend(Unit) } }
         private var last = clock.markNow()
+
+        /** How long since the interface last changed (since the waker was built when it has not). */
+        fun quietMs(): Long = changed.elapsedNow().inWholeMilliseconds
 
         suspend fun next(maxMs: Long) {
             withTimeoutOrNull(maxMs) { ch.receive() }
@@ -260,6 +276,10 @@ object SplashAdSkipper {
                     if (sameApp && n >= LOADED_ELEMENTS) loadedAt = now()
                 }
                 if (loadedAt != null && now() - loadedAt >= LINGER_MS) break
+                if (loadedAt == null && settledSmallPage(scan.packageName == pkg, n, wake.quietMs())) {
+                    log?.invoke("settled small page at ${now()} n=$n")
+                    break
+                }
                 // 窗口读得到、却几乎没东西(广告画在画布或网页里,控件树读不出):旁边识一次字。窗口还读不到时多半是白屏,不识
                 sparseSince = if (scan.packageName == pkg && n in 0..SplashAd.OCR_PAGE_ELEMENTS) sparseSince ?: at else null
                 val pending = ocr

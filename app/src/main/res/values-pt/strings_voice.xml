@@ -64,4 +64,15 @@
     <string name="capsule_voice_service_need_mic">O reconhecimento de fala ainda não pode gravar · toque</string>
     <string name="capsule_voice_open">Abrir o Mika</string>
     <string name="voice_tts_shut_down">O provedor desativou %1$s. A leitura em voz alta agora usa a voz do sistema; escolha outro modelo abaixo se preferir.</string>
+    <string name="vela_listening">Ouvindo</string>
+    <string name="vela_ear_title">Vela está ouvindo</string>
+    <string name="vela_ear_text">Diga “Vela” e o que você precisa, mesmo em outros apps. Toque em Desligar para parar de ouvir.</string>
+    <string name="vela_ear_off">Desligar</string>
+    <string name="vela_bubble_open">Abrir Vela</string>
+    <string name="vela_bubble_tap_talk">Toque para falar</string>
+    <string name="vela_bubble_off">Parar de ouvir</string>
+    <string name="vela_bubble_ready">Diga “Vela” para falar</string>
+    <string name="vela_bubble_thinking">Pensando</string>
+    <string name="vela_bubble_speaking">Falando</string>
+    <string name="vela_bubble_drop_off">Solte aqui para parar de ouvir</string>
 </resources>

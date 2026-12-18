@@ -509,6 +509,9 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     internal val automaticUpdates by lazy { com.wangzan101.mika.about.AutomaticUpdates(this, apkUpdater) }
 
     /** 浮在别的 App 上的悬浮胶囊。 */
+    /** The conversation itself: listening, speaking and spoken answers, on every screen. */
+    internal val talk by lazy { com.wangzan101.mika.velahub.orb.VelaTalk(this) }
+    internal val stage by lazy { com.wangzan101.mika.velahub.orb.VelaStage(this) }
     val capsule: CapsuleController by lazy { CapsuleController(this, taskState, foreground, resources.takeoverQueue) }
 
     /** Mika 自己的朗读播放器:全进程一个,聊天里的「朗读」和设置页的测试共用。 */
@@ -535,6 +538,14 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             ?.takeIf { it.startsWith("audio/") } ?: "audio/wav"
         voicePlayer.play(bytes, mime)
     }
+
+    /** A voice is chosen for reading aloud; without one [speak] returns without a sound. */
+    internal fun hasVoice(): Boolean {
+        val models = com.wangzan101.mika.voice.model.VoiceModelEnvironment.get(this)
+        return if (models.tts.migrated) models.tts.current() != null else voiceSettings.state.value.choice != null
+    }
+
+    internal fun stopVoicePlayback() = voicePlayer.stop()
 
     /** 合成一句话并在本机播放;关闭或未配置时跳过,失败交给聊天页显示。 */
     internal suspend fun speak(
@@ -599,6 +610,38 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     /** 对话页的状态跟进程走:界面关了再打开,正在跑的任务的步骤还在。 */
     val chat: ChatViewModel by lazy {
         val app = this
+        /**
+         * A text desk for conversation [id] with the models chosen now (null without a model). [wrap] goes around the
+         * model and [withBackground] adds the live note: the warming desk ([DeskChatDeps.primeBrain]) is otherwise this same one.
+         */
+        fun deskBrain(
+            id: String?, mainOverride: com.wangzan101.mika.settings.ModelChoice?,
+            wrap: (com.wangzan101.mika.core.model.ChatModel) -> com.wangzan101.mika.core.model.ChatModel = { it },
+            withBackground: Boolean = true,
+        ): com.wangzan101.mika.core.frontdesk.DeskBrain? =
+            com.wangzan101.mika.frontdesk.deskModel(app,
+                id?.let { com.wangzan101.mika.core.model.ModelSession.of(it) } ?: com.wangzan101.mika.core.model.ModelSession.fresh(), mainOverride,
+                id?.let { conversations.runReasoningEffort(it) })?.let { model ->
+                val basePrompt = com.wangzan101.mika.core.frontdesk.DeskPrompt.user(
+                    spoken = false, persona = com.wangzan101.mika.frontdesk.deskPersona(app),
+                    toolIndex = com.wangzan101.mika.core.assembly.DeskToolIndex.text,
+                )
+                val systemPrompt = if (AppLanguage.resolved(app) == AppLanguage.Vietnamese) {
+                    basePrompt + "\n\n" + VIETNAMESE_DESK_DIRECTIVE
+                } else {
+                    basePrompt
+                }
+                com.wangzan101.mika.core.frontdesk.LlmBrain(
+                    wrap(model),
+                    systemPrompt,
+                    com.wangzan101.mika.core.frontdesk.DeskTools.specs(com.wangzan101.mika.core.frontdesk.DeskToolSet.User)
+                        .map(com.wangzan101.mika.core.frontdesk.LlmBrain::toolSpec),
+                    background = if (withBackground && id != null) desks.background(id) else null,
+                    log = { MikaLog.w("MikaDesk", it) },
+                    // the window start moves only every few turns: a prefix-caching server (Ollama) keeps the history
+                    trimStep = DESK_TRIM_STEP,
+                )
+            }
         ChatViewModel(
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             taskState.state,
@@ -718,6 +761,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             ),
             autoRead = voiceSettings.state.map { it.enabled && it.autoRead }
                 .stateIn(scope, SharingStarted.Eagerly, voiceSettings.state.value.let { it.enabled && it.autoRead }),
+            voiceStyle = voiceSettings.state.map { it.style }.stateIn(scope, SharingStarted.Eagerly, voiceSettings.state.value.style),
             voicePlayback = voicePlayer.state,
             speakText = { text -> speak(text) },
             stopVoice = { voicePlayer.stop() },
@@ -733,28 +777,16 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             desk = com.wangzan101.mika.chat.ui.DeskChatDeps(
                 desk = { id -> desks.desk(id) },
                 executor = { id, words -> desks.executor(id, words) },
-                brain = { id, mainOverride ->
-                    com.wangzan101.mika.frontdesk.deskModel(app,
-                        com.wangzan101.mika.core.model.ModelSession.of(id), mainOverride,
-                        conversations.runReasoningEffort(id))?.let { model ->
-                        val basePrompt = com.wangzan101.mika.core.frontdesk.DeskPrompt.user(
-                            spoken = false, persona = com.wangzan101.mika.frontdesk.deskPersona(app),
-                            toolIndex = com.wangzan101.mika.core.assembly.DeskToolIndex.text,
-                        )
-                        val systemPrompt = if (AppLanguage.resolved(app) == AppLanguage.Vietnamese) {
-                            basePrompt + "\n\n" + VIETNAMESE_DESK_DIRECTIVE
-                        } else {
-                            basePrompt
-                        }
-                        com.wangzan101.mika.core.frontdesk.LlmBrain(
-                            model,
-                            systemPrompt,
-                            com.wangzan101.mika.core.frontdesk.DeskTools.specs(com.wangzan101.mika.core.frontdesk.DeskToolSet.User)
-                                .map(com.wangzan101.mika.core.frontdesk.LlmBrain::toolSpec),
-                            background = desks.background(id),
-                            log = { MikaLog.w("MikaDesk", it) },
-                        )
-                    }
+                brain = { id, mainOverride -> deskBrain(id, mainOverride) },
+                // warming the server's prompt cache only pays where reading the prompt is free: a server of one's own
+                primeBrain = { id, mainOverride ->
+                    if (!com.wangzan101.mika.frontdesk.deskServerIsOwn(app)) null
+                    else deskBrain(id, mainOverride, wrap = { com.wangzan101.mika.core.frontdesk.PrimingModel(it) }, withBackground = false)
+                },
+                phoneReady = { com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility.instance.value != null },
+                // a task works on its own hidden display unless its run is on the user's screen (display 0)
+                taskOwnsScreen = { id ->
+                    taskState.runs.value.firstOrNull { it.conversationId == id }?.displayId?.value != android.view.Display.DEFAULT_DISPLAY
                 },
                 // 前台接的新对话不经任务那边起标题,这里按第一句话起一次;轻量模型在前,主模型兜底,用量记在这条对话上
                 title = { id, first ->
@@ -842,7 +874,13 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         }
         // 内置浏览器:设了代理才给 WebView 设上(读设置要解密,放到后台;没设代理不为此加载 WebView)
         scope.launch(Dispatchers.IO) { runCatching { com.wangzan101.mika.cap.web.WebProxy.apply(this@MikaApp) } }
-        t.step("capsule") { capsule.start() }
+        // Vela shows its own light and dock over other apps instead of the floating capsule
+        t.step("stage") {
+            com.wangzan101.mika.voice.turn.VoiceSense.install(assets)
+            com.wangzan101.mika.voice.turn.SmartTurn.install(assets)
+            talk.start()
+            stage.start()
+        }
         // 内置助手的真实现,并开始看着助手(Mika 进程起来后,还活着的助手会自己交接 Binder)
         t.step("shell manager") { phone.shellManager.start() }
         // 连接一可用就补上默认打开的几项能力
@@ -996,5 +1034,8 @@ private const val VIDEO_PLAY_DIR = "videoplay"
 private const val LOG_FLUSH_MS = 5 * 60_000L
 
 /** 越南语前台响应语音与可读性补充指令（静态尾部，保持前缀提示词缓存命中）。 */
+/** Messages the chat desk's history drops at once when it is full (see [com.wangzan101.mika.core.frontdesk.LlmBrain]). */
+private const val DESK_TRIM_STEP = 12
+
 private const val VIETNAMESE_DESK_DIRECTIVE =
     "Khi trả lời bằng tiếng Việt: diễn đạt tự nhiên, ấm áp, ngắn gọn, đi thẳng vào trọng tâm để đọc giọng nói rõ ràng cho người Việt và người lớn tuổi; viết số tiền, giờ giấc dễ đọc, không dùng dấu gạch ngang dài hay thuật ngữ khó hiểu khi không cần thiết."

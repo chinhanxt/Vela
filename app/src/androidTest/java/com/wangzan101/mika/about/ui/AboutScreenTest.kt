@@ -32,7 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import com.wangzan101.mika.chat.ui.ChatDrawer
 import com.wangzan101.mika.chat.ui.DrawerSections
-import com.wangzan101.mika.settings.ui.SettingsContent
+import com.wangzan101.mika.settings.ui.SetupSettingsContent
 import com.wangzan101.mika.ui.awaitOne
 
 @RunWith(AndroidJUnit4::class)
@@ -311,7 +311,7 @@ class AboutScreenTest {
     fun settingsAboutRowShowsUpdate() {
         compose.setContent {
             MikaTheme {
-                SettingsContent(
+                SetupSettingsContent(
                     status = SystemStatus(34, BuiltinShellStatus.Running, AccessibilityState.On, notificationsAllowed = true),
                     androidRelease = "14", mainModel = "DeepSeek", onBack = {}, onProblem = {}, onOpenModels = {},
                     versionName = "0.1.0", updateVersion = "0.2.0",

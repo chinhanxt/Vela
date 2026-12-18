@@ -223,6 +223,8 @@
     <string name="voice_streaming">پخش جریانی</string>
     <string name="voice_streaming_note">به ارائه‌دهندهٔ سازگار و سرعت ۱× نیاز دارد.</string>
     <string name="voice_auto_read">خواندن همهٔ پاسخ‌ها با صدای بلند</string>
+    <string name="voice_brief">کم‌حرف</string>
+    <string name="voice_brief_note">بی‌صدا کار می‌کند؛ فقط برای پرسش‌ها، مشکلات و نتیجه‌های کوتاه حرف می‌زند</string>
     <string name="voice_speak_tool">به Mika اجازه بدهید خودش حرف بزند</string>
     <string name="voice_max_chars">طولانی‌ترین خواندن (نویسه)</string>
     <string name="voice_test">یک جمله آزمایشی بگو</string>

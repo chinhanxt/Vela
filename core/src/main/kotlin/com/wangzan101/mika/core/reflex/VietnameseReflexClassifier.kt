@@ -2,6 +2,7 @@ package com.wangzan101.mika.core.reflex
 
 import com.wangzan101.mika.core.reflex.ReflexIntent.BrightnessAction
 import com.wangzan101.mika.core.reflex.ReflexIntent.ControlCommand
+import com.wangzan101.mika.core.reflex.ReflexIntent.NavAction
 import com.wangzan101.mika.core.reflex.ReflexIntent.SettingTarget
 import com.wangzan101.mika.core.reflex.ReflexIntent.ToggleOp
 import com.wangzan101.mika.core.reflex.ReflexIntent.VolumeAction
@@ -11,8 +12,10 @@ import com.wangzan101.mika.core.reflex.ReflexIntent.VolumeAction
  *
  * Design principles:
  * - Zero false-positive hijacking of multi-step or reasoning queries: any hypothetical question ("nếu", "tại sao",
- *   "làm sao", "có nên"), chained instruction ("Mở Zalo nhắn cho Lan...", "bật wifi rồi mở youtube"), or in-app
- *   search/navigation ("Mở YouTube tìm nhạc Bolero") returns `null` so System 2 handles the full workflow.
+ *   "làm sao", "có nên"), chained instruction ("Mở Zalo nhắn cho Lan chiều nay...", "bật wifi rồi mở youtube"), or
+ *   in-app work beyond one intent ("mở youtube tìm nhạc rồi chia sẻ cho con") returns `null` so System 2 handles it.
+ * - Multi-part requests one Android intent can finish ("Mở YouTube tìm nhạc Bolero", "chỉ đường đến chợ Bến Thành",
+ *   "dừng nhạc") are deep links, see [VietnameseDeepLinks].
  * - Dialect & diacritic agnostic: matches both accented Vietnamese and diacritic-stripped ASCII projection.
  */
 object VietnameseReflexClassifier {
@@ -31,9 +34,10 @@ object VietnameseReflexClassifier {
         """\b(?:roi|xong|sau do|tiep theo|va|de)\s+(?:nhan|gui|goi|tim|kiem|tra|xem|coi|mua|dat|chup|quay|bat|tat|mo|dong|vao|doc|viet|hoi|bao|noi|chuyen|thanh toan|chi duong|phat|nghe)\b""",
     )
 
-    // Secondary task verbs inside an OpenApp target ("Mở Zalo nhắn cho Lan", "Mở YouTube nghe nhạc", "Mở bản đồ chỉ đường...")
+    // Secondary task verbs inside an OpenApp target ("Mở Zalo nhắn cho Lan", "Mở YouTube nghe nhạc", "Mở bản đồ chỉ đường...",
+    // "Mở YouTube bật nhạc"): opening the app alone would only do half of what was asked, so the whole goes to System 2
     private val OPEN_APP_SECONDARY_TASK_ASCII = Regex(
-        """\b(?:nhan|gui|goi|tim|kiem|tra cuu|dat|mua|chi duong|dan duong|di toi|di den|den|xem|coi|nghe|phat|bat bai|mo bai|chuyen|thanh toan|dang|viet|hoi|doc|tai|cai dat\s+\S+\s+cho)\b""",
+        """\b(?:bat|mo|tat|choi|nhan|gui|goi|tim|kiem|tra cuu|dat|mua|chi duong|dan duong|di toi|di den|den|xem|coi|nghe|phat|bat bai|mo bai|chuyen|thanh toan|dang|viet|hoi|doc|tai|cai dat\s+\S+\s+cho)\b""",
     )
 
     // Foreign timezone queries ("ở Mỹ mấy giờ", "bên Nhật mấy giờ") -> System 2
@@ -51,6 +55,21 @@ object VietnameseReflexClassifier {
     )
     private val RESUME_EXACT = setOf(
         "tiep tuc", "tiep tuc di", "lam tiep", "lam tiep di", "chay tiep",
+    )
+
+    // Screen navigation: the whole utterance must be the command ("quay lại bài hát trước" is not BACK).
+    // Polite tails ("nhé", "giúp tôi") are already stripped by the normalizer; a bare trailing "đi"/"nào" is allowed here.
+    private const val NAV_TAIL = """(?:\s+(?:di|nao))?"""
+    private val NAV_BACK_ASCII = Regex("""^(?:quay lai|tro lai|lui lai)$NAV_TAIL$""")
+    private val NAV_HOME_ASCII = Regex("""^(?:ve|ra|quay ve|tro ve)\s+(?:man hinh chinh|trang chu)$NAV_TAIL$""")
+    private val NAV_RECENTS_ASCII = Regex(
+        """^(?:mo|xem)\s+(?:cac\s+)?(?:ung dung|app)\s+(?:gan day|dang mo)$NAV_TAIL$""",
+    )
+    private val NAV_SCROLL_DOWN_ASCII = Regex(
+        """^(?:(?:cuon|keo|luot)\s+xuong(?:\s+(?:nua|tiep|them))?|xuong (?:nua|tiep))$NAV_TAIL$""",
+    )
+    private val NAV_SCROLL_UP_ASCII = Regex(
+        """^(?:(?:cuon|keo|luot)\s+len(?:\s+(?:nua|tiep|them|tren))?|len (?:tren|nua|tiep))$NAV_TAIL$""",
     )
 
     // Time & Date
@@ -176,10 +195,40 @@ object VietnameseReflexClassifier {
         // 1. Task control checks run first on exact short phrases ("dừng lại", "hủy", "tiếp tục")
         matchTaskControl(ascii)?.let { return it }
 
-        // 2. Global compound / hypothetical / reasoning guardrails -> hand off to System 2
+        // 2. Explicit web searches ("tra google tại sao trời mưa") ask for a search page even when the query is a question
+        VietnameseDeepLinks.matchWebSearch(cleaned, ascii)?.let { return it }
+
+        // 2a. Emergency ("cứu tôi", "tôi bị ngã"): exclamations, checked before anything that could swallow them
+        VietnameseCareCommands.matchEmergency(norm.original, ascii)?.let { return it }
+
+        // 2b. Scam checks and the call guard switch: worded as questions, so before the question guard
+        VietnameseScamCommands.match(ascii)?.let { return it }
+
+        // 2c. Weather is asked as a question ("hôm nay trời có mưa không"), so before the question guard
+        VietnameseEverydayCommands.matchWeather(cleaned, ascii)?.let { return it }
+
+        // 2d. "Nhìn giúp tôi" / "thuốc này là thuốc gì": a photo explained aloud; usually asked as a question
+        VietnameseCareCommands.matchLook(norm.original, cleaned, ascii)?.let { return it }
+
+        // 3. Hypothetical / reasoning guardrail -> hand off to System 2
+        if (isHypothetical(cleaned, ascii)) return null
+
+        // 4. One-intent deep links and media keys ("mở youtube tìm nhạc Sơn Tùng", "chỉ đường đến…", "dừng nhạc").
+        //    Before the chain guard: they accept "mở X rồi/và <one search>" and reject any further action themselves.
+        VietnameseDeepLinks.matchMediaControl(ascii)?.let { return it }
+        VietnameseDeepLinks.match(cleaned, ascii)?.let { return it }
+
+        // 4b. Everyday requests (reminders, bare alarms, camera, news, SMS, Zalo read/send): anchored patterns whose free
+        //     text (a reminder label, a message body) may itself contain "rồi"/"và", so before the chain guard
+        VietnameseEverydayCommands.match(cleaned, ascii)?.let { return it }
+
+        // 5. Global compound / multi-step guardrail -> hand off to System 2
         if (isCompoundOrComplex(cleaned, ascii)) return null
 
-        // 3. Time & Date
+        // 6. Screen navigation (before OpenApp so "mở ứng dụng gần đây" is RECENTS, not an app named "gần đây")
+        matchNavigation(ascii)?.let { return it }
+
+        // 3b. Time & Date
         if (TIME_QUERY_ASCII.matches(ascii) && !FOREIGN_PLACE_TIME_ASCII.containsMatchIn(ascii)) {
             return ReflexIntent.QueryTime
         }
@@ -221,8 +270,11 @@ object VietnameseReflexClassifier {
         return null
     }
 
+    private fun isHypothetical(cleaned: String, ascii: String): Boolean =
+        HYPOTHETICAL_OR_WHY.containsMatchIn(cleaned) || HYPOTHETICAL_ASCII.containsMatchIn(ascii)
+
     internal fun isCompoundOrComplex(cleaned: String, ascii: String): Boolean {
-        if (HYPOTHETICAL_OR_WHY.containsMatchIn(cleaned) || HYPOTHETICAL_ASCII.containsMatchIn(ascii)) return true
+        if (isHypothetical(cleaned, ascii)) return true
         if (COMPOUND_CHAIN_ASCII.containsMatchIn(ascii)) return true
         if (cleaned.contains('\n')) return true
         return false
@@ -233,6 +285,18 @@ object VietnameseReflexClassifier {
         in CANCEL_EXACT -> ReflexIntent.TaskControl(ControlCommand.CANCEL)
         in RESUME_EXACT -> ReflexIntent.TaskControl(ControlCommand.RESUME)
         else -> null
+    }
+
+    private fun matchNavigation(ascii: String): ReflexIntent.Navigate? {
+        val action = when {
+            NAV_BACK_ASCII.matches(ascii) -> NavAction.BACK
+            NAV_HOME_ASCII.matches(ascii) -> NavAction.HOME
+            NAV_RECENTS_ASCII.matches(ascii) -> NavAction.RECENTS
+            NAV_SCROLL_DOWN_ASCII.matches(ascii) -> NavAction.SCROLL_DOWN
+            NAV_SCROLL_UP_ASCII.matches(ascii) -> NavAction.SCROLL_UP
+            else -> return null
+        }
+        return ReflexIntent.Navigate(action)
     }
 
     private fun matchVolume(ascii: String): ReflexIntent.AdjustVolume? {

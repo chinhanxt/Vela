@@ -33,6 +33,8 @@ android {
         for ((field, key) in listOf(
             "VN_VOICE_HOST" to "vn.voice.host",
             "VN_VOICE_KEY" to "vn.voice.key",
+            // the same server reached from anywhere (a Cloudflare tunnel, https, no ports)
+            "VN_VOICE_TUNNEL" to "vn.voice.tunnel",
             "VN_LLM_URL" to "vn.llm.url",
             "VN_LLM_KEY" to "vn.llm.key",
             "VN_LLM_MODEL" to "vn.llm.model",
@@ -143,6 +145,10 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.window)
+    // "Nhìn giúp tôi": máy ảnh của riêng Vela, chạm đâu cũng chụp
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
@@ -160,10 +166,15 @@ dependencies {
     implementation(libs.shizuku.provider)
     // 离线语音识别:sherpa-onnx 2.0.3(静态链接 onnxruntime),不在 Maven 上,放在 app/libs,校验值见 app/libs/README.md
     implementation(files("libs/sherpa-onnx-2.0.3-static.aar"))
+    // Smart Turn v3 (chốt câu, voice/turn/SmartTurn.kt) chạy trên onnxruntime riêng: sherpa-onnx liên kết tĩnh ORT của nó,
+    // arm64 không có libonnxruntime.so trùng tên. Các ABI khác bị loại như sherpa (packaging.jniLibs.excludes ở trên)
+    implementation(libs.onnxruntime.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    // SmartTurnTest chạy mô hình thật trên JVM: cùng phiên bản, cùng lớp ai.onnxruntime, có thư viện native cho máy tính
+    testImplementation(libs.onnxruntime.jvm)
     // 沙箱路径契约(core 的 testFixtures):AndroidSandbox 在 JVM 与真机上都跑同一套
     testImplementation(testFixtures(project(":core")))
     androidTestImplementation(testFixtures(project(":core")))

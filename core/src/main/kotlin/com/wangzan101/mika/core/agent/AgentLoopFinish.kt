@@ -96,6 +96,11 @@ internal fun AgentLoop.owedFollowUp(answered: String?): String? {
  */
 internal suspend fun AgentLoop.conclude(task: String, answer: String, step: Int, facts: ReviewFacts, history: MutableList<Message>?): TaskState? {
     if (!reviewFinalAnswer) {
+        // Không có mô hình thứ hai soát lại: câu trả lời tự nhận là không làm được, hoặc khẳng định đã làm mà không có
+        // thao tác nào, thì không được tính là xong.
+        if (AnswerHonesty.admitsFailure(answer)) return TaskState.Failed(answer, FailKind.GaveUp)
+        if (AnswerHonesty.claimsActionWithoutActing(answer, facts.acted))
+            return TaskState.Failed(AnswerHonesty.NOT_ACTED_REASON, FailKind.GaveUp)
         val sources = review.sourcesOnly(task, answer, media)
         if (sources.isNotEmpty()) emit(RunEvent.Sources(now(), sources))
         return TaskState.Succeeded(answer, verified = false, sources = sources, reviewed = false)

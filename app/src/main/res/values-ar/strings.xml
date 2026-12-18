@@ -166,5 +166,10 @@
     <string name="desk_report_failed">لم تنجح: %1$s</string>
     <string name="desk_report_cancelled">أُلغيت</string>
     <string name="desk_task_not_started">لم تبدأ المهمة. افتح Mika وحاول مرة أخرى.</string>
+    <string name="desk_action_started">حسنًا، سأبدأ الآن وأخبرك عند الانتهاء.</string>
+    <string name="desk_action_started_no_access">سأحاول، لكن إمكانية الوصول متوقفة، فقد لا أستطيع النقر على الهاتف نيابةً عنك. يُرجى تفعيل إمكانية الوصول لـ Mika.</string>
+    <string name="desk_action_not_started">لم أتمكن من بدء ذلك. يُرجى قوله مرة أخرى.</string>
+    <string name="desk_claim_in_progress">ما زلت أعمل عليه ولم ينتهِ بعد. سأخبرك عند الانتهاء.</string>
+    <string name="desk_claim_not_done">لم أفعل ذلك.</string>
     <string name="sheet_no_matches">لا توجد نتائج مطابقة</string>
 </resources>

@@ -130,6 +130,9 @@
     <string name="licenses_note_lobe">Lobe Icons バージョン %1$s。前項にない AI・検索サービスの単色ロゴを補います。%2$s</string>
     <string name="licenses_note_sherpa">バージョン %1$s（ONNX Runtime を静的リンクした AAR、arm64-v8a のみ）。端末上のオフライン音声認識。%2$s</string>
     <string name="licenses_note_onnx">sherpa-onnx に静的リンクされた、オフライン認識の推論エンジン。%1$s</string>
+    <string name="licenses_note_vad">アプリに同梱。マイクに人の声が入っているかを判定します。%1$s</string>
+    <string name="licenses_note_onnx_android">バージョン %1$s（arm64-v8a のみ）。Smart Turn モデルを実行します。sherpa-onnx 内蔵の ONNX Runtime とは別物です。%2$s</string>
+    <string name="licenses_note_smart_turn">アプリに同梱。話し手が話し終えたかを判定します。%1$s</string>
     <string name="licenses_note_voice_pack">パッケージには含まれず、音声パックをダウンロードすると端末に保存されます。%1$s</string>
     <string name="licenses_note_models_dev">内蔵のモデル情報（コンテキスト、画像理解、ツール呼び出し、思考）はこのデータから生成しています。%1$s</string>
 </resources>

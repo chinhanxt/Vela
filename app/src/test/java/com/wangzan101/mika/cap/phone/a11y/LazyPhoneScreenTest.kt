@@ -157,3 +157,54 @@ class LazyPhoneScreenTest {
         assertEquals(listOf("bulkCalendarInsert"), calls)
     }
 }
+
+/** Foreground mode planned: the port says so before connecting, and looking at the screen connects to show the real one. */
+class LazyPhoneScreenForegroundTest {
+    private var attempts = 0
+    private var foreground = true
+
+    private val userScreen: ScreenPort = Proxy.newProxyInstance(ScreenPort::class.java.classLoader, arrayOf(ScreenPort::class.java)) { _, m, _ ->
+        when (m.name) {
+            "snapshot" -> com.wangzan101.mika.core.screen.uistate.ScreenSnapshot("s1", "com.google.android.youtube", emptyList(), 1080, 2400)
+            "getActsOnUserScreen" -> true
+            "presentToUser" -> ActionResult.Ok(changed = false, hint = "moved nothing")
+            else -> throw UnsupportedOperationException(m.name)
+        }
+    } as ScreenPort
+
+    private val screen = LazyPhoneScreen(1080, 2400, listApps = { emptyList() }, userScreen = { foreground }) {
+        attempts++
+        userScreen
+    }
+
+    @Test fun plannedForegroundIsReportedBeforeConnecting() {
+        assertTrue(screen.actsOnUserScreen)
+        foreground = false
+        assertFalse(screen.actsOnUserScreen)
+        assertEquals(0, attempts)
+    }
+
+    @Test fun lookingConnectsAndShowsTheUsersScreen() = runTest {
+        assertEquals("com.google.android.youtube", screen.snapshot().packageName)
+        assertEquals(1, attempts)
+        assertTrue(screen.acquired)
+        // once connected the port itself answers
+        foreground = false
+        assertTrue(screen.actsOnUserScreen)
+    }
+
+    @Test fun hiddenScreenRunsStillLookAtAnEmptyScreenWithoutConnecting() = runTest {
+        foreground = false
+        assertFalse(screen.snapshot().hasWindow)
+        assertEquals(0, attempts)
+    }
+
+    @Test fun presentToUserBeforeConnectingIsANoOpSuccessInForeground() = runTest {
+        val r = screen.presentToUser()
+        assertTrue(r is ActionResult.Ok)
+        assertEquals(LazyPhoneScreen.ALREADY_ON_USER_SCREEN, (r as ActionResult.Ok).hint)
+        assertEquals(0, attempts)
+        foreground = false
+        assertEquals(ActionResult.Failed("nothing_to_present"), screen.presentToUser())
+    }
+}

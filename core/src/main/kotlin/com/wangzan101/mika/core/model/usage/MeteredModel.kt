@@ -4,6 +4,7 @@ import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.ModelRole
+import com.wangzan101.mika.core.model.PrimableChatModel
 import com.wangzan101.mika.core.model.StreamingChatModel
 import com.wangzan101.mika.core.model.ToolSpec
 import com.wangzan101.mika.core.model.Usage
@@ -67,9 +68,14 @@ private open class MeteredModel(
     protected val sink: UsageSink,
     private val beforeCall: (UsageSource) -> Unit,
     private val beforeRetry: (UsageSource, Int) -> Unit,
-) : ChatModel {
+) : ChatModel, PrimableChatModel {
     override val capabilities get() = inner.capabilities
     override val name: String get() = inner.name
+
+    /** Passed through unmetered: it answers nothing and reports no usage. Nothing where [inner] cannot be primed. */
+    override suspend fun prime(system: String, messages: List<Message>, tools: List<ToolSpec>) {
+        (inner as? PrimableChatModel)?.prime(system, messages, tools)
+    }
 
     override suspend fun complete(system: String, messages: List<Message>, tools: List<ToolSpec>): ModelReply =
         counted(system, messages, tools) { inner.complete(system, messages, tools) }

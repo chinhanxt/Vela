@@ -184,5 +184,10 @@
     <string name="desk_report_failed">Didn\'t work out: %1$s</string>
     <string name="desk_report_cancelled">Cancelled</string>
     <string name="desk_task_not_started">The task never started. Open Vela and try again.</string>
+    <string name="desk_action_started">On it. I\'ll tell you when it\'s done.</string>
+    <string name="desk_action_started_no_access">I\'ll try, but accessibility is off, so I may not be able to tap on the phone for you. Please turn on accessibility for Vela.</string>
+    <string name="desk_action_not_started">I couldn\'t start that. Please say it again.</string>
+    <string name="desk_claim_in_progress">I\'m still working on it, it isn\'t done yet. I\'ll tell you when it is.</string>
+    <string name="desk_claim_not_done">I haven\'t done that.</string>
     <string name="sheet_no_matches">No matches</string>
 </resources>

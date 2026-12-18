@@ -64,4 +64,15 @@
     <string name="capsule_voice_service_need_mic">음성 인식이 아직 녹음할 수 없어요 · 누르기</string>
     <string name="capsule_voice_open">Mika 열기</string>
     <string name="voice_tts_shut_down">%1$s 모델이 제공업체에서 종료되었습니다. 읽어 주기는 이제 시스템 음성을 사용합니다. 다른 모델을 원하면 아래에서 다시 선택하세요.</string>
+    <string name="vela_listening">듣는 중</string>
+    <string name="vela_ear_title">Vela가 듣고 있어요</string>
+    <string name="vela_ear_text">“Vela”라고 부른 뒤 필요한 것을 말하세요. 다른 앱에서도 됩니다. 그만 들으려면 끄기를 누르세요.</string>
+    <string name="vela_ear_off">끄기</string>
+    <string name="vela_bubble_open">Vela 열기</string>
+    <string name="vela_bubble_tap_talk">탭하여 말하기</string>
+    <string name="vela_bubble_off">듣기 끄기</string>
+    <string name="vela_bubble_ready">“Vela”라고 불러 말하기</string>
+    <string name="vela_bubble_thinking">생각 중</string>
+    <string name="vela_bubble_speaking">말하는 중</string>
+    <string name="vela_bubble_drop_off">여기에 놓으면 듣기를 끕니다</string>
 </resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_brain">Cerebro de IA</string>
+    <string name="settings_listen">Vela escucha</string>
+    <string name="settings_speak">Vela habla</string>
+    <string name="settings_setup">Para quien instala</string>
+    <string name="settings_setup_sub">Canales, datos, avanzado</string>
+    <string name="settings_more">Más</string>
+    <string name="settings_less">Menos</string>
+    <string name="scam_check">Comprobar estafas</string>
+    <string name="scam_calls">Protección contra estafas en llamadas</string>
+    <string name="scam_on">Activado</string>
+    <string name="scam_off">Desactivado</string>
+</resources>

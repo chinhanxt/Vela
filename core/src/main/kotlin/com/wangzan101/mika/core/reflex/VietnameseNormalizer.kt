@@ -32,7 +32,7 @@ object VietnameseNormalizer {
         // Bluetooth
         wordRegex("bờ lu tút|bu lu tút|bờ lu tut|bu lu tut|blu tút|blu tut|blutooth|blue tooth") to "bluetooth",
         // Zalo
-        wordRegex("gia lô|da lô|za lô|ra lô|già lô|gia lo|da lo|za lo") to "zalo",
+        wordRegex("gia lô|da lô|za lô|ra lô|già lô|gia lo|da lo|za lo|zal|zalô|dalo|zà lô|dà lô") to "zalo",
         // YouTube
         wordRegex("diu túp|du túp|iu túp|giu túp|yêu túp|diu tup|du tup|iu tup|you tube") to "youtube",
         // Facebook & Messenger & TikTok

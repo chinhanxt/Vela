@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perm_title">Izinkan Vela</string>
+    <string name="perm_accept">Izinkan</string>
+    <string name="perm_done">Selesai</string>
+    <string name="perm_mic">Mikrofon</string>
+    <string name="perm_notifications">Notifikasi</string>
+    <string name="perm_phone">Panggilan</string>
+    <string name="perm_contacts">Kontak</string>
+    <string name="perm_call_log">Riwayat panggilan</string>
+    <string name="perm_sms">Pesan</string>
+    <string name="perm_camera">Kamera</string>
+    <string name="perm_location">Lokasi</string>
+    <string name="perm_calendar">Kalender</string>
+    <string name="perm_media">Foto &amp; video</string>
+    <string name="perm_accessibility">Kendalikan ponsel</string>
+    <string name="perm_missing">Sisa %d</string>
+    <string name="perm_all">Semua siap</string>
+</resources>

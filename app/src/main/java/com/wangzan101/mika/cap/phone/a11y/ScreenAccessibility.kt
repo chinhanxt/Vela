@@ -34,6 +34,9 @@ open class ScreenAccessibility : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // The scam shield (calls + messages) lives as long as this service does, even if Vela's screen is never opened
+        runCatching { com.wangzan101.mika.velahub.callscam.VelaCallScamGuardian.get(applicationContext) }
+        com.wangzan101.mika.velahub.zalo.A11yTreeDump.register(this)
         // 不少 App 把显示结果的文字控件标成「对无障碍不重要」,不读它们就看不到结果;配置文件里已声明,
         // 这里再按运行时补一次,防止系统沿用旧的服务配置
         serviceInfo?.let { info ->
@@ -93,8 +96,20 @@ open class ScreenAccessibility : AccessibilityService() {
     /** 在用户屏幕上画浮层用的宿主(只在主线程用);服务断开时它加的窗口一起拆掉。 */
     fun overlays(): OverlayHost = overlayHost ?: OverlayHost(this).also { overlayHost = it }
 
+    /** A new SMS / chat notification: the scam shield reads it on its own (Vela's private login SMS excepted). */
+    private fun checkMessageForScam(event: AccessibilityEvent) {
+        val app = application as? com.wangzan101.mika.MikaApp ?: return
+        val pkg = event.packageName?.toString()
+        runCatching {
+            if (app.phone.smsLogin.isPrivate(pkg)) return
+            com.wangzan101.mika.velahub.callscam.VelaCallScamGuardian.get(app)
+                .onNotificationEvent(pkg, event.parcelableData, event.text.toList())
+        }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (instance.value !== this) return
+        if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) checkMessageForScam(event)
         val eventDisplayId = if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             Display.INVALID_DISPLAY
         } else {

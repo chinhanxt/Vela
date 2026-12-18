@@ -233,6 +233,12 @@ interface ScreenPort {
     /** 读一屏但不登记编号(模型手里的 ref 不受影响);不可逆判定用。 */
     suspend fun peek(): ScreenSnapshot = snapshot()
     suspend fun screenshotPng(): ByteArray?
+
+    /**
+     * A picture only for the run record and for looking back, never for reading coordinates: may be smaller than the
+     * screen, which makes it several times cheaper to encode after every action. Defaults to the full picture.
+     */
+    suspend fun recordShot(): ByteArray? = screenshotPng()
     /** 可选的本机文字识别；null 表示当前画面不可读或端口没有 OCR。 */
     suspend fun readVisibleText(): List<VisibleTextLine>? = null
     suspend fun tapRef(ref: String, snapshotId: String): ActionResult
@@ -372,6 +378,12 @@ interface ScreenPort {
      * 任务结束时这份 App 怎么办(见 [AfterTaskMarks]):只记下,此刻什么也不动。不支持的端口(没有任务结束时的去留)为 null。
      */
     val afterTask: AfterTaskMarks? get() = null
+
+    /**
+     * This port acts on the user's own screen (display 0, foreground mode), not on a hidden display of Mika's: the user
+     * sees every step, [takeUserApp] / [presentToUser] have nothing to move. Default false.
+     */
+    val actsOnUserScreen: Boolean get() = false
 
     /** 把用户主屏上正开着的 App 接到 Agent 的屏上接着做;不支持的端口报 unsupported。 */
     suspend fun takeUserApp(): ActionResult = ActionResult.Failed("unsupported")

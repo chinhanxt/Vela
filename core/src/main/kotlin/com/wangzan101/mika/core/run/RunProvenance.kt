@@ -9,4 +9,6 @@ enum class Attendance { Present, Reachable, Unattended }
 data class RunProvenance(
     val origin: RunOrigin = RunOrigin.Ui,
     val attendance: Attendance = Attendance.Present,
+    /** Screen explicitly requested for this run's phone actions; null = decided by [ScreenTargetPolicy.preferred]. */
+    val screenTarget: ScreenTarget? = null,
 )

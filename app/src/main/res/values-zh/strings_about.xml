@@ -130,6 +130,9 @@
     <string name="licenses_note_lobe">Lobe Icons 版本 %1$s，补上前一项没有的 AI/搜索服务单色标志。%2$s</string>
     <string name="licenses_note_sherpa">版本 %1$s（静态链接 ONNX Runtime 的 AAR，只带 arm64-v8a），本机离线语音识别。%2$s</string>
     <string name="licenses_note_onnx">由 sherpa-onnx 静态链接，离线识别的推理引擎。%1$s</string>
+    <string name="licenses_note_vad">随应用发布;判断麦克风里有没有人声。%1$s</string>
+    <string name="licenses_note_onnx_android">版本 %1$s（只带 arm64-v8a），运行 Smart Turn 模型；与 sherpa-onnx 内置的 ONNX Runtime 互不相干。%2$s</string>
+    <string name="licenses_note_smart_turn">随应用发布;判断说话的人是否已经说完。%1$s</string>
     <string name="licenses_note_voice_pack">不随安装包发布，下载语音包后存在手机上。%1$s</string>
     <string name="licenses_note_models_dev">内置的模型资料（上下文、看图、工具调用、思考）由它的数据生成。%1$s</string>
 </resources>

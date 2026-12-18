@@ -66,4 +66,15 @@
     <string name="capsule_voice_service_need_mic">音声認識がまだ録音できません · タップ</string>
     <string name="capsule_voice_open">Mika を開く</string>
     <string name="voice_tts_shut_down">%1$s はプロバイダーによって提供終了になりました。読み上げはシステム音声に切り替わりました。別のモデルを使う場合は下で選び直してください。</string>
+    <string name="vela_listening">聞いています</string>
+    <string name="vela_ear_title">Vela が聞いています</string>
+    <string name="vela_ear_text">「Vela」と呼んで用件を話してください。ほかのアプリの中でも使えます。聞くのをやめるには「オフ」をタップします。</string>
+    <string name="vela_ear_off">オフ</string>
+    <string name="vela_bubble_open">Vela を開く</string>
+    <string name="vela_bubble_tap_talk">タップして話す</string>
+    <string name="vela_bubble_off">聞くのをやめる</string>
+    <string name="vela_bubble_ready">「Vela」と呼んで話す</string>
+    <string name="vela_bubble_thinking">考えています</string>
+    <string name="vela_bubble_speaking">話しています</string>
+    <string name="vela_bubble_drop_off">ここで離すと聞くのをやめます</string>
 </resources>
