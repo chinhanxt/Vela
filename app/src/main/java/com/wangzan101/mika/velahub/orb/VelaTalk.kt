@@ -303,6 +303,59 @@ internal class VelaTalk(private val app: MikaApp) {
 
     fun hush() { vm.stopSpeaking(); app.reflex.stopSpeaking() }
 
+    // ---------- lent to another Vela screen ("Nhìn giúp tôi") ----------
+
+    /** Another Vela screen talks with the person now: this conversation stops, and nothing else listens meanwhile. */
+    /** Somebody is in the middle of a sentence to Vela. */
+    val hearingSomeone get() = midTurn
+
+    fun lend() {
+        turn?.cancel()
+        turn = null
+        hush()
+        begun = ""
+    }
+
+    /** That screen is gone: wait to be called again where Vela was waiting before. */
+    fun giveBack() {
+        if (turn?.isActive == true) return
+        engaged = false
+        if (standing) converse { standBy() }
+    }
+
+    /**
+     * For a lent screen: says [text] (the person may cut in) and gives what they said then or within [waitMs] after,
+     * without acting on it. Null when nobody said anything [accept] takes for an answer. With [cutIn] false the ear opens only once Vela
+     * has finished: where Vela's own words, heard back from its loudspeaker, would be a dangerous answer.
+     */
+    suspend fun exchange(text: String?, waitMs: Long, cutIn: Boolean = true, accept: (String) -> Boolean = { true }): String? {
+        engaged = true
+        falseCuts = 0
+        val own = text.orEmpty()
+        val cut = when {
+            own.isBlank() -> null
+            cutIn -> say(sentences(own).map { Spoken(it) }, accept = accept)
+            else -> { lastSaid = own; app.reflex.tell(own); null }
+        }
+        if (cut != null) return cut
+        if (own.isNotBlank()) delay(if (cutIn) TAIL_MS else ROOM_MS)
+        // a cough or people talking nearby does not use up the time to answer
+        val until = SystemClock.uptimeMillis() + waitMs
+        while (true) {
+            val left = until - SystemClock.uptimeMillis()
+            if (left < MIN_WAIT_MS) return null
+            val heard = hear(left)
+            if (heard == null) {
+                if (sheet != null || !canListenHere) return null
+                delay(MIN_WAIT_MS)
+                continue
+            }
+            // "chụp", "có" are also words of the question: said after it ended, a short answer is the person's
+            val echo = own.isNotBlank() && heard.trim().split(Regex("\\s+")).size > 2 && EchoGuard.isEcho(heard, own)
+            if (!echo && accept(heard)) return heard
+        }
+    }
+
     fun stopAll() {
         hush()
         vm.stopAll()
@@ -334,7 +387,30 @@ internal class VelaTalk(private val app: MikaApp) {
      */
     private suspend fun hear(waitMs: Long, midSentence: Boolean = false, settles: (String) -> Boolean = { false }): String? =
         // one microphone, one listener: two at once take each other's sound
-        ear.withLock { hearAlone(waitMs, midSentence, settles) }
+        ear.withLock {
+            // cut in on Vela: it is silent already, and waiting would lose their first words
+            if (!midSentence) awaitQuiet()
+            sounding = false
+            hearAlone(waitMs, midSentence, settles)?.takeUnless { words ->
+                EchoGuard.isStretchOf(words, lastSaid + " . " + last?.let(::replyOf).orEmpty(), sounding).also {
+                    if (it) Log.i(TAG, "ignored Vela's own voice, ${words.length} chars")
+                }
+            }
+        }
+
+    /** Vela's voice came out of the loudspeaker while the microphone was open. */
+    private var sounding = false
+
+    /** Speaking, or about to: between two pieces of an answer the voice is only loading the next one. */
+    private val voicing get() = speaking || vm.voice.value is VoicePlayback.Loading
+
+    /** Until Vela has really finished: a gap between two sentences is not the end. */
+    private suspend fun awaitQuiet() {
+        var quiet = 0L
+        withTimeoutOrNull(LONGEST_ANSWER_MS) {
+            while (quiet < QUIET_MS) { delay(BEAT_MS); quiet = if (voicing) 0L else quiet + BEAT_MS }
+        }
+    }
 
     private val ear = Mutex()
 
@@ -429,6 +505,7 @@ internal class VelaTalk(private val app: MikaApp) {
                         }
                         is HoldToTalk.State.Listening -> {
                             midTurn = judge.heard
+                            if (speaking) sounding = true
                             hold.tick()
                             if (VoiceMemory.takeHeldVoice()) judge.broughtVoice(SystemClock.uptimeMillis())
                             // someone began to talk: the brain reads its standing prompt now, not after they finish
@@ -508,7 +585,7 @@ internal class VelaTalk(private val app: MikaApp) {
      * echo, or no words at all, do not count: the interrupted piece is said again from its beginning. While [asking],
      * "đồng ý" may be either the person or Vela naming that answer; it is handed back, and only ever leads to asking again.
      */
-    private suspend fun say(parts: List<Spoken>, asking: Boolean = false): String? {
+    private suspend fun say(parts: List<Spoken>, asking: Boolean = false, accept: (String) -> Boolean = { true }): String? {
         val all = parts.joinToString(" ") { it.text }
         lastSaid = all
         if (onCall) return null
@@ -519,7 +596,8 @@ internal class VelaTalk(private val app: MikaApp) {
                 if (!cutShort { app.reflex.tell(parts[i].text) }) { i++; continue }
                 cue = null
                 val words = overheard(all, asking)
-                if (words != null) return words
+                // talk that is no answer: the interrupted piece is said again, and after a few times said to its end
+                if (words != null) { if (accept(words)) return words else falseCuts++ }
             }
             return null
         } finally {
@@ -590,7 +668,8 @@ internal class VelaTalk(private val app: MikaApp) {
             val words = hear(AFTER_CUT_MS, midSentence = true) ?: continue
             val called = SpokenReply.addressed(words)
             if (called == null && filler(words) || called != null && called.isNotBlank() && filler(called)) continue
-            val fresh = SystemClock.uptimeMillis() - since < OPEN_FOR_ALL_MS && words.trim().contains(' ')
+            // over another app the room's talk is not for Vela: it has to be called, or its bubble touched
+            val fresh = front && SystemClock.uptimeMillis() - since < OPEN_FOR_ALL_MS && words.trim().contains(' ')
             if (called == null && !fresh) continue
             engaged = true
             if (called != null && called.isBlank()) return goOn(say(listOf(Spoken("Tôi nghe đây."))), FIRST_WAIT_MS)
@@ -610,6 +689,12 @@ internal class VelaTalk(private val app: MikaApp) {
         remark = null
         when {
             isStop(text) && (work.running || last?.status == ExchangeStatus.Working) -> halt()
+            // several people, a television, half of Vela's own answer: written down as one long sentence it must not
+            // become a task on somebody's phone
+            text.trim().split(Regex("\\s+")).size > LONGEST_REQUEST && SpokenReply.addressed(text) == null -> {
+                Log.i(TAG, "too long to be one request, ${text.length} chars")
+                goOn(say(listOf(Spoken("Vela nghe chưa rõ. Bác nói lại ngắn hơn nhé."))), NEXT_WAIT_MS)
+            }
             else -> when (SpokenReply.command(text)) {
                 ScreenCommand.Close -> {
                     app.reflex.tell("Vâng, tạm biệt. Khi cần cứ mở Vela nhé.")
@@ -748,8 +833,8 @@ internal class VelaTalk(private val app: MikaApp) {
     suspend fun afterword(ending: String, outcome: Boolean = false): String? {
         val text = if (outcome) VoiceManners.spokenOutcome(ending, style, VoiceManners.isQuestion(request())) else ending
         lastSaid = text
-        if (app.hasVoice()) withTimeoutOrNull(OWN_VOICE_MS) { while (!speaking) delay(50) }
-        val said = if (speaking) { while (speaking) delay(80); null } else say(sentences(text).map { Spoken(it) })
+        if (app.hasVoice()) withTimeoutOrNull(OWN_VOICE_MS) { while (!voicing) delay(50) }
+        val said = if (voicing) { awaitQuiet(); null } else say(sentences(text).map { Spoken(it) })
         if (!engaged || !VelaEar.open) { rest(); return null }
         delay(TAIL_MS)
         var words = said ?: hear(NEXT_WAIT_MS)
@@ -888,6 +973,11 @@ internal class VelaTalk(private val app: MikaApp) {
         private const val MAX_MS = 60_000L
         private const val BEAT_MS = 40L
         private const val TAIL_MS = 260L
+        private const val ROOM_MS = 500L
+        private const val LONGEST_REQUEST = 30
+        private const val QUIET_MS = 400L
+        private const val LONGEST_ANSWER_MS = 120_000L
+        private const val MIN_WAIT_MS = 700L
         private const val FIRST_WAIT_MS = 9_000L
         private const val NEXT_WAIT_MS = 7_000L
         private const val ANSWER_WAIT_MS = 9_000L

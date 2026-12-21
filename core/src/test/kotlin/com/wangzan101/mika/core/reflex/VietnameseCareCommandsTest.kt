@@ -13,7 +13,8 @@ class VietnameseCareCommandsTest {
             "khẩn cấp", "SOS", "giúp tôi với", "tôi không đứng dậy được", "có trộm")) {
             assertTrue(s, c(s) is ReflexIntent.Emergency)
         }
-        assertEquals(ReflexIntent.Emergency("bị ngã"), c("tôi bị ngã"))
+        assertEquals(ReflexIntent.Emergency("bị ngã", explicit = false), c("tôi bị ngã"))
+        assertEquals(ReflexIntent.Emergency("đang gặp chuyện khẩn", explicit = true), c("cứu tôi với"))
     }
 
     @Test fun notEmergency() {
@@ -73,5 +74,20 @@ class VietnameseCareCommandsTest {
             "đọc giúp tôi tin nhắn", "mấy giờ rồi", "hôm nay là ngày mấy")) {
             assertTrue("$s -> ${c(s)}", c(s) !is ReflexIntent.LookHelp)
         }
+    }
+
+    @Test fun familyCalls() {
+        assertEquals(ReflexIntent.CallFamily(null, urgent = false), c("gọi con"))
+        assertEquals(ReflexIntent.CallFamily(null, urgent = true), c("gọi con gấp"))
+        assertEquals(ReflexIntent.CallFamily(null, urgent = false), c("gọi cho người nhà"))
+        assertEquals(ReflexIntent.CallFamily(null, urgent = true), c("gọi cho đứa nào cũng được, nhanh lên"))
+        assertEquals(ReflexIntent.CallFamily("con gái", urgent = false), c("gọi cho con gái"))
+        assertEquals(ReflexIntent.CallFamily("con trai", urgent = true), c("Vela ơi gọi con trai tôi gấp"))
+        assertEquals(ReflexIntent.CallFamily("thằng tuấn", urgent = true), c("gọi thằng Tuấn gấp"))
+        // an ordinary call by name stays an ordinary call
+        assertTrue(c("gọi con Hoa") is ReflexIntent.QuickCall)
+        assertTrue(c("gọi cấp cứu ngay") !is ReflexIntent.CallFamily)
+        assertTrue(c("gọi zalo cho Lan ngay") !is ReflexIntent.CallFamily)
+        for (s in listOf("mệt quá", "tôi chóng mặt quá", "bà đau ngực quá")) assertEquals(s, false, (c(s) as ReflexIntent.Emergency).explicit)
     }
 }

@@ -199,6 +199,9 @@ object VietnameseReflexClassifier {
         VietnameseDeepLinks.matchWebSearch(cleaned, ascii)?.let { return it }
 
         // 2a. Emergency ("cứu tôi", "tôi bị ngã"): exclamations, checked before anything that could swallow them
+        VietnameseCareCommands.matchFamilyCall(norm.original, ascii)?.let { return it }
+        // tools over any app and small answers (lịch âm, phép tính): often asked as questions, so before the question guard
+        VietnameseToolCommands.match(norm.original, ascii)?.let { return it }
         VietnameseCareCommands.matchEmergency(norm.original, ascii)?.let { return it }
 
         // 2b. Scam checks and the call guard switch: worded as questions, so before the question guard
@@ -206,6 +209,9 @@ object VietnameseReflexClassifier {
 
         // 2c. Weather is asked as a question ("hôm nay trời có mưa không"), so before the question guard
         VietnameseEverydayCommands.matchWeather(cleaned, ascii)?.let { return it }
+
+        // 2c'. "Có ai nhắn tin không" is asked as a question too
+        VietnameseAppCommands.match(cleaned, ascii)?.takeIf { it is ReflexIntent.WhoWrote || it is ReflexIntent.ReplyMessage }?.let { return it }
 
         // 2d. "Nhìn giúp tôi" / "thuốc này là thuốc gì": a photo explained aloud; usually asked as a question
         VietnameseCareCommands.matchLook(norm.original, cleaned, ascii)?.let { return it }
@@ -220,6 +226,7 @@ object VietnameseReflexClassifier {
 
         // 4b. Everyday requests (reminders, bare alarms, camera, news, SMS, Zalo read/send): anchored patterns whose free
         //     text (a reminder label, a message body) may itself contain "rồi"/"và", so before the chain guard
+        VietnameseAppCommands.match(cleaned, ascii)?.let { return it }
         VietnameseEverydayCommands.match(cleaned, ascii)?.let { return it }
 
         // 5. Global compound / multi-step guardrail -> hand off to System 2

@@ -33,7 +33,10 @@ data class ReasoningOptions(val levels: List<String>, val fromProvider: Boolean)
                     ProviderPresets.forBaseUrl(config.baseUrl)?.reasoningLevels
                         ?.takeIf { it.isNotEmpty() }?.let { ReasoningOptions(it, fromProvider = false) }
                         ?: ReasoningOptions(manualLevels, fromProvider = false)
-                ProviderConfig.Kind.Anthropic, ProviderConfig.Kind.Gemini -> null
+                // Gemini 3 Flash and Flash-Lite document these levels; "minimal" brings the first word in ~1 s instead of 4-5
+                ProviderConfig.Kind.Gemini -> GEMINI_FLASH_LEVELS.takeIf { GEMINI_FLASH.containsMatchIn(config.model) }
+                    ?.let { ReasoningOptions(it, fromProvider = false) }
+                ProviderConfig.Kind.Anthropic -> null
             }
         }
 
@@ -50,6 +53,8 @@ data class ReasoningOptions(val levels: List<String>, val fromProvider: Boolean)
         }
 
         private const val OFF = "none"
+        private val GEMINI_FLASH = Regex("""^gemini-3(?:\.\d+)?-flash(?:-lite)?(?:-preview)?$""")
+        private val GEMINI_FLASH_LEVELS = listOf("minimal", "low", "medium", "high")
     }
 }
 

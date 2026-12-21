@@ -86,10 +86,14 @@ private val mdLink = Regex("!?\\[([^\\]]*)]\\([^)]*\\)")
 private val mdLead = Regex("(?m)^\\s*(#{1,6}\\s+|>+\\s?|[-*+•]\\s+)")
 private val mdMarks = Regex("\\*\\*|__|~~|`+")
 
+/** A line of dashes, and a stray mark some models put before their first word. */
+private val rule = Regex("(?m)^\\s*[-_*]{3,}\\s*$")
+private val leadJunk = Regex("^[\\s.,;:]+(?=\\S)")
+
 /** Two pieces of one reply streamed around a tool call arrive with nothing between them. */
 private val glued = Regex("(?<=\\p{Ll}[.!?…])(?=\\p{Lu})")
 
 internal fun plain(text: String): String =
-    text.replace(mdLink, "$1").replace(mdLead, "").replace(mdMarks, "").replace(glued, " ").replace(Regex("\\n{3,}"), "\n\n").trim()
+    text.replace(leadJunk, "").replace(rule, "").replace(leadJunk, "").replace(mdLink, "$1").replace(mdLead, "").replace(mdMarks, "").replace(glued, " ").replace(Regex("\\n{3,}"), "\n\n").trim()
 
 private const val IDLE_LABEL = "Hỏi Vela"

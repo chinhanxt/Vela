@@ -42,6 +42,12 @@ fun deskModel(
  */
 val phoneEffortCap: (String?) -> String? = { effort -> if (effort in FAST_EFFORTS) effort else "low" }
 
+/**
+ * Talking with Vela: somebody waits in silence for the first word, so unless a depth was chosen the model answers at once.
+ * Models that know no such level are asked as before.
+ */
+val talkEffort: (String?) -> String? = { effort -> effort ?: "minimal" }
+
 private val FAST_EFFORTS = setOf("none", "minimal", "low")
 
 internal fun resolveDeskModel(

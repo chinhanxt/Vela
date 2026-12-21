@@ -176,7 +176,6 @@ class VietnameseReflexTest {
             "Làm sao để tăng độ sáng màn hình?",
             "Có nên bật chế độ máy bay khi ngủ không?",
             "Ở Mỹ bây giờ là mấy giờ?",
-            "Hôm nay là mùng mấy âm lịch?",
             "Hủy đơn hàng trên Shopee giúp em",
             "Mở YouTube tìm nhạc Bolero rồi chia sẻ cho con",
             "Mở bản đồ chỉ đường tới Hồ Gươm rồi gọi Grab",

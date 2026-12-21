@@ -875,6 +875,16 @@ internal fun SetupSettingsContent(
                 onClick = { com.wangzan101.mika.velahub.sos.EmergencyActivity.setup(ctxSos) }) { RowChevron() }
             ListRow(MikaIcons.Camera, "Nhìn giúp tôi", "Chụp thuốc, giấy tờ, hoá đơn, mã QR… Vela đọc cho nghe",
                 onClick = { com.wangzan101.mika.velahub.look.ui.LookActivity.open(ctxSos, com.wangzan101.mika.core.reflex.LookMode.General, "") }) { RowChevron() }
+            var readOn by remember(ctxSos) { mutableStateOf(com.wangzan101.mika.velahub.family.FamilyInbox.readsAloud(ctxSos)) }
+            ListRow(MikaIcons.Message, "Đọc to tin nhắn người nhà", "Người nhà nhắn Zalo, Vela đọc lên cho bác nghe (không đọc từ 22 giờ đến 6 giờ)") {
+                MikaSwitch(readOn, { readOn = it; com.wangzan101.mika.velahub.family.FamilyInbox.setReadsAloud(ctxSos, it) },
+                    Modifier.semantics { contentDescription = "Đọc to tin nhắn người nhà" })
+            }
+            var fallOn by remember(ctxSos) { mutableStateOf(com.wangzan101.mika.velahub.sos.FallWatch.enabled(ctxSos)) }
+            ListRow(MikaIcons.Shield, "Phát hiện ngã", "Điện thoại rơi mạnh rồi nằm yên: Vela hỏi bác có sao không, không trả lời thì gọi con") {
+                MikaSwitch(fallOn, { fallOn = it; com.wangzan101.mika.velahub.sos.FallWatch.setEnabled(ctxSos, it) },
+                    Modifier.semantics { contentDescription = "Phát hiện ngã" })
+            }
             // "Ẩn chữ AI": for people who cannot read, answers on the Vela screens are only spoken
             val ctx = LocalContext.current
             val hideAi by remember(ctx) { com.wangzan101.mika.velahub.orb.VelaDisplayPrefs.hideAiText(ctx) }.collectAsState()

@@ -182,6 +182,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
 
     private fun warnAboutMessage(source: String, verdict: ScamVerdict, text: String) {
         if (!_state.value.shieldEnabled) return
+        runCatching { com.wangzan101.mika.velahub.family.FamilyLog.add(appContext, "scam", "$source: ${verdict.headline}") }
         if (verdict.level == RiskLevel.DANGER) triggerSosVibration()
         val title = if (verdict.level == RiskLevel.DANGER) "⚠ Lừa đảo: ${verdict.headline}" else "Cần cẩn thận: ${verdict.headline}"
         val body = buildString {
@@ -255,7 +256,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
         _state.update {
             it.copy(
                 radarListening = true,
-                callSourceLabel = "Radar đang nghe cuộc gọi loa ngoài (chu kỳ 3 giây)",
+                callSourceLabel = "Đang nối vào cuộc gọi",
             )
         }
 
@@ -264,9 +265,15 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
             var noiseSuppressor: NoiseSuppressor? = null
             var agc: AutomaticGainControl? = null
             var keepErrorLabel = false
+            // the call's own sound first: both sides are clear and no loudspeaker is needed
+            var ear: CallEar? = CallEar.open(appContext)
+            fun label(text: String) { if (radarSessionGen.get() == myGen) _state.update { it.copy(callSourceLabel = text) } }
             try {
-                recorder = createAudioRecorder()
-                if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
+                if (ear == null) {
+                    label("Vela nghe qua micro: bật loa ngoài thì mới nghe được bên kia")
+                    recorder = createAudioRecorder()
+                } else label(if (ear.bothSides) "Vela đang nghe trực tiếp cả hai bên cuộc gọi" else "Vela đang nghe trực tiếp người bên kia")
+                if (ear == null && (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED)) {
                     keepErrorLabel = true
                     if (radarSessionGen.get() == myGen) {
                         _state.update {
@@ -279,6 +286,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
                     return@launch
                 }
 
+                if (recorder != null) {
                 val sessionId = recorder.audioSessionId
                 runCatching {
                     if (NoiseSuppressor.isAvailable()) {
@@ -316,6 +324,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
                     }
                     return@launch
                 }
+                }
 
                 val chunkBuffer = ByteArray(RADAR_CHUNK_BYTES)
                 val readSlice = ByteArray(RADAR_READ_SLICE_BYTES)
@@ -326,7 +335,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
                     var offset = carryBytes
                     while (isActive && offset < chunkBuffer.size) {
                         val toRead = minOf(readSlice.size, chunkBuffer.size - offset)
-                        val n = recorder.read(readSlice, 0, toRead)
+                        val n = ear?.read(readSlice, 0, toRead) ?: recorder?.read(readSlice, 0, toRead) ?: -1
                         if (n > 0) {
                             System.arraycopy(readSlice, 0, chunkBuffer, offset, n)
                             offset += n
@@ -351,7 +360,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
                         System.arraycopy(chunkBuffer, offset - tailCount, chunkBuffer, 0, tailCount)
                         carryBytes = tailCount
                         if (wav != null) {
-                            val transcript = transcribeWithPhoWhisper(wav)
+                            val transcript = writeDown(wav)
                             if (!transcript.isNullOrBlank()) {
                                 feedTranscriptForCheck(transcript)
                             }
@@ -368,6 +377,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
                     }
                 }
             } finally {
+                ear?.close()
                 runCatching { agc?.enabled = false }
                 runCatching { agc?.release() }
                 runCatching { noiseSuppressor?.enabled = false }
@@ -1065,6 +1075,16 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
         }
         return null
     }
+
+    /** On the phone first, so the guard works anywhere; the voice server only when no speech pack is installed. */
+    private suspend fun writeDown(wav: ByteArray): String? =
+        runCatching { CallEar.onPhone(appContext, wav) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+            ?: if (noPack) transcribeWithPhoWhisper(wav) else null
+
+    private val noPack: Boolean
+        get() = runCatching {
+            com.wangzan101.mika.voice.resolveInstalledOnDevicePackRef(com.wangzan101.mika.voice.model.VoiceModelEnvironment.get(appContext)) == null
+        }.getOrDefault(true)
 
     private fun transcribeWithPhoWhisper(wavBytes: ByteArray): String? {
         val baseHost = resolvePhoWhisperBaseHost()

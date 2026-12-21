@@ -5,6 +5,7 @@ import com.wangzan101.mika.core.reflex.ReflexIntent.MediaAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Multi-part commands that one Android intent can do (deep links, media keys) instead of an agent run. */
@@ -185,5 +186,11 @@ class VietnameseDeepLinkTest {
             ReflexIntent.QuickCall("mẹ", null),
             VietnameseReflexClassifier.classify("gọi cho mẹ"),
         )
+    }
+
+    @Test
+    fun folkMusicIsAskedForByItsName() {
+        assertEquals(ReflexIntent.YouTubeSearch("cải lương"), VietnameseReflexClassifier.classify("mở youtube cải lương"))
+        for (s in listOf("nghe cải lương", "mở vọng cổ", "bật bolero")) assertTrue(s, VietnameseReflexClassifier.classify(s) is ReflexIntent.PlayMusic)
     }
 }

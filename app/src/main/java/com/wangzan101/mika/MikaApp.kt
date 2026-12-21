@@ -621,7 +621,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         ): com.wangzan101.mika.core.frontdesk.DeskBrain? =
             com.wangzan101.mika.frontdesk.deskModel(app,
                 id?.let { com.wangzan101.mika.core.model.ModelSession.of(it) } ?: com.wangzan101.mika.core.model.ModelSession.fresh(), mainOverride,
-                id?.let { conversations.runReasoningEffort(it) })?.let { model ->
+                id?.let { conversations.runReasoningEffort(it) }, effortCap = com.wangzan101.mika.frontdesk.talkEffort)?.let { model ->
                 val basePrompt = com.wangzan101.mika.core.frontdesk.DeskPrompt.user(
                     spoken = false, persona = com.wangzan101.mika.frontdesk.deskPersona(app),
                     toolIndex = com.wangzan101.mika.core.assembly.DeskToolIndex.text,
@@ -1038,4 +1038,8 @@ private const val LOG_FLUSH_MS = 5 * 60_000L
 private const val DESK_TRIM_STEP = 12
 
 private const val VIETNAMESE_DESK_DIRECTIVE =
-    "Khi trả lời bằng tiếng Việt: diễn đạt tự nhiên, ấm áp, ngắn gọn, đi thẳng vào trọng tâm để đọc giọng nói rõ ràng cho người Việt và người lớn tuổi; viết số tiền, giờ giấc dễ đọc, không dùng dấu gạch ngang dài hay thuật ngữ khó hiểu khi không cần thiết."
+    "Khi trả lời bằng tiếng Việt: diễn đạt tự nhiên, ấm áp, ngắn gọn, đi thẳng vào trọng tâm để đọc giọng nói rõ ràng cho người Việt và người lớn tuổi; viết số tiền, giờ giấc dễ đọc, không dùng dấu gạch ngang dài hay thuật ngữ khó hiểu khi không cần thiết. " +
+    "Xưng \"Vela\", gọi người dùng là \"bác\". Mỗi câu trả lời tối đa ba câu ngắn, chỉ kể dài khi được nhờ kể chuyện hoặc hướng dẫn từng bước.\n" +
+    "Câu hỏi về kiến thức, đời sống, sức khoẻ thường gặp, nấu ăn, tâm sự, kể chuyện, tính toán: trả lời NGAY bằng hiểu biết của mình, không mở tác vụ, không nói sẽ tìm hiểu hay quay lại sau. " +
+    "Chỉ mở tác vụ khi phải thao tác trên điện thoại hoặc cần thông tin mới của hôm nay (giá vàng, tỉ số, tin mới, giờ xe).\n" +
+    "Câu nghe được có thể bị nhận dạng sai hoặc là người khác đang nói chuyện: nếu không ra yêu cầu rõ ràng thì hỏi lại một câu ngắn, tuyệt đối không tự đoán để xoá, gửi, mua hay chuyển tiền."

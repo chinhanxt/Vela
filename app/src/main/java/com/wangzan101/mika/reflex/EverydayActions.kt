@@ -12,6 +12,8 @@ import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.core.reflex.ReflexIntent
 import com.wangzan101.mika.core.reflex.ReflexOutcome
 import com.wangzan101.mika.settings.ProviderStore
+import com.wangzan101.mika.velahub.family.FamilyNoticeListener
+import com.wangzan101.mika.velahub.family.NoticeHub
 import com.wangzan101.mika.velahub.zalo.ZaloDriver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,7 +40,15 @@ internal class EverydayActions(
         is ReflexIntent.ComposeSms -> sms(intent)
         is ReflexIntent.ZaloRead -> zalo.read(intent.target)
         is ReflexIntent.ZaloSend -> zalo.send(intent.target, intent.body)
-        ReflexIntent.SendDraft -> zalo.sendDraft()
+        ReflexIntent.SendDraft -> sendHeld() ?: zalo.sendDraft()
+        is ReflexIntent.ReplyMessage -> replyMessage(intent)
+        is ReflexIntent.OpenMessage -> openMessage(intent.target)
+        ReflexIntent.WhoWrote -> whoWrote()
+        ReflexIntent.ClearNotifications -> if (FamilyNoticeListener.clear()) ReflexOutcome.Handled("Đã xoá hết thông báo.", actionTag = "notices_cleared") else needNotices()
+        is ReflexIntent.AppSearch -> launchFirst(
+            DeepLinkPlans.appSearch(intent.app, intent.query),
+            ActivityStarter { spec -> runCatching { app.startActivity(spec.toIntent()); true }.getOrDefault(false) },
+        )
         is ReflexIntent.ZaloChat -> zalo.chat(intent.target, intent.call, intent.video)
         is ReflexIntent.LookHelp -> {
             // the camera screen speaks for itself (what to do, then the answer)
@@ -46,10 +56,96 @@ internal class EverydayActions(
             ReflexOutcome.Handled("", "Nhìn giúp: mở máy ảnh", actionTag = "look")
         }
         is ReflexIntent.Emergency -> {
-            com.wangzan101.mika.velahub.sos.EmergencyActivity.open(app, intent.reason)
-            ReflexOutcome.Handled("", "Khẩn cấp: chuẩn bị báo người nhà", actionTag = "emergency")
+            com.wangzan101.mika.velahub.sos.EmergencyActivity.open(app, intent.reason, intent.explicit)
+            ReflexOutcome.Handled("", if (intent.explicit) "Khẩn cấp: chuẩn bị báo người nhà" else "Hỏi bác có cần gọi con không", actionTag = "emergency")
         }
+        is ReflexIntent.CallFamily -> callFamily(intent)
         else -> ReflexOutcome.PassToSystem2
+    }
+
+    // --- Messages through their notifications ------------------------------------------------------------------------------
+
+    private fun needNotices() = ReflexOutcome.Handled(
+        "Vela chưa được phép đọc thông báo. Vào Cài đặt, mục Người liên hệ khẩn cấp, bấm Cho Vela đọc thông báo tin nhắn nhé.", actionTag = "notifications_permission_needed",
+    )
+
+    private fun replyMessage(intent: ReflexIntent.ReplyMessage): ReflexOutcome {
+        if (!FamilyNoticeListener.allowed(app)) return needNotices()
+        val chat = NoticeHub.find(intent.target)
+        if (chat?.reply == null) {
+            // no notification to answer through: a named person is written to in Zalo itself
+            return intent.target?.let { ReflexOutcome.PassToSystem2 } ?: ReflexOutcome.Handled("Không có tin nhắn mới nào để trả lời.", actionTag = "reply_none")
+        }
+        val body = intent.body.trim().replaceFirstChar { it.titlecase() }
+        NoticeHub.hold(chat, body)
+        return ReflexOutcome.Handled("Trả lời ${chat.who}: $body. Nói gửi đi để gửi.", "${chat.label} · ${chat.who}\n“$body”\nNói “gửi đi” để gửi.", actionTag = "reply_draft")
+    }
+
+    /** "gửi đi" for a reply that goes through a notification; null when none is waiting. */
+    private fun sendHeld(): ReflexOutcome? {
+        val d = NoticeHub.held() ?: return null
+        NoticeHub.drop()
+        // a notification that is gone may no longer take an answer, and would not say so
+        val live = NoticeHub.recent().any { it.key == d.chat.key }
+        return if (live && NoticeHub.answer(app, d.chat, d.text)) ReflexOutcome.Handled("Đã gửi cho ${d.chat.who}.", actionTag = "reply_sent")
+        else ReflexOutcome.Handled("Thông báo của ${d.chat.who} đã đóng nên Vela chưa gửi được. Nói: nhắn Zalo cho ${d.chat.who}, rồi nội dung nhé.", actionTag = "reply_gone")
+    }
+
+    private fun openMessage(target: String?): ReflexOutcome {
+        if (!FamilyNoticeListener.allowed(app)) return needNotices()
+        val chat = NoticeHub.find(target) ?: NoticeHub.find(target, gone = true)
+            ?: return if (target == null) ReflexOutcome.Handled("Không có tin nhắn mới nào.", actionTag = "open_none") else ReflexOutcome.PassToSystem2
+        return if (NoticeHub.open(app, chat)) ReflexOutcome.Handled("Đây là tin của ${chat.who}.", actionTag = "open_message") else ReflexOutcome.PassToSystem2
+    }
+
+    private fun whoWrote(): ReflexOutcome {
+        if (!FamilyNoticeListener.allowed(app)) return needNotices()
+        val all = NoticeHub.recent()
+        if (all.isEmpty()) return ReflexOutcome.Handled("Chưa có tin nhắn mới nào.", actionTag = "who_none")
+        val said = all.take(3).joinToString(". ") { "${it.who} nhắn trên ${it.label}: ${com.wangzan101.mika.velahub.zalo.ZaloText.sayable(it.texts.last()).take(120)}" }
+        return ReflexOutcome.Handled(said + "." + if (all.size > 3) " Còn ${all.size - 3} người nữa." else "", actionTag = "who_wrote")
+    }
+
+    // --- Listening --------------------------------------------------------------------------------------------------------
+
+    /**
+     * "Mở nhạc bolero": the first real video for it, opened so that it plays at once. The results page would begin with
+     * advertisements to press by mistake. Null when nothing was found in time; then the search is opened as before.
+     */
+    internal suspend fun listen(query: String): ReflexOutcome? = withContext(Dispatchers.IO) {
+        val url = "https://www.youtube.com/results".toHttpUrl().newBuilder().addQueryParameter("search_query", query)
+            .addQueryParameter("hl", "vi").addQueryParameter("gl", "VN").build()
+        val page = withTimeoutOrNull(WEB_TIMEOUT_MS) {
+            runCatching {
+                YT_CLIENT.newCall(okhttp3.Request.Builder().url(url).header("User-Agent", BROWSER).header("Accept-Language", "vi").header("Cookie", "CONSENT=YES+1").build())
+                    .execute().use { if (it.isSuccessful) it.body?.string() else null }
+            }.getOrNull()
+        } ?: return@withContext null
+        val (id, title) = ListenPick.first(page) ?: return@withContext null.also { android.util.Log.i("VelaListen", "no video in ${page.length} letters") }
+        val opened = runCatching {
+            app.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("vnd.youtube:$id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (opened) ReflexOutcome.Handled("", "Đang mở: $title", actionTag = "youtube_play") else null
+    }
+
+    // --- Family ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * "Gọi con", "gọi thằng Tuấn gấp": the person named goes first — from the emergency list ("con gái" matches "Con gái
+     * Lan") or else the phone's contacts — then the rest of the list. A name nobody knows, said without "gấp", is left
+     * to the ordinary call path.
+     */
+    private fun callFamily(intent: ReflexIntent.CallFamily): ReflexOutcome {
+        val list = com.wangzan101.mika.velahub.sos.EmergencyContacts.effective(app)
+        val first = intent.who?.let { who ->
+            val want = com.wangzan101.mika.velahub.look.LookVoice.fold(who).split(' ').filter { it.length > 1 }
+            list.firstOrNull { c -> com.wangzan101.mika.velahub.look.LookVoice.fold(c.name).let { n -> want.all { it in n.split(' ') } } }
+                ?: findContact(who)?.let { (name, phone) -> com.wangzan101.mika.velahub.sos.SosContact(name, phone) }
+        }
+        if (intent.who != null && first == null && !intent.urgent) return ReflexOutcome.PassToSystem2
+        com.wangzan101.mika.velahub.sos.EmergencyRun.startFamily(app, first, intent.urgent)
+        com.wangzan101.mika.velahub.sos.EmergencyActivity.family(app)
+        return ReflexOutcome.Handled("", "Gọi người nhà" + (first?.let { ": ${it.name}" } ?: ""), actionTag = "call_family")
     }
 
     // --- Weather ----------------------------------------------------------------------------------------------------------
@@ -155,6 +251,9 @@ internal class EverydayActions(
 
     private companion object {
         const val WEB_TIMEOUT_MS = 6_000L
+        /** The desktop page: the one for phones lists its videos in another form. */
+        const val BROWSER = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
+        val YT_CLIENT by lazy { okhttp3.OkHttpClient.Builder().callTimeout(5, java.util.concurrent.TimeUnit.SECONDS).build() }
         const val NEWS_RSS = "https://vnexpress.net/rss/tin-moi-nhat.rss"
     }
 }
@@ -222,4 +321,17 @@ internal object NewsSpeech {
 
     private fun unescape(s: String) = s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
         .replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">")
+}
+
+/** The first ordinary video on a YouTube results page (advertisements are a different kind of entry): its id and title. */
+internal object ListenPick {
+    private val VIDEO = Regex(""""videoRenderer":\{"videoId":"([\w-]{11})"""")
+    private val TITLE = Regex(""""title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"""")
+
+    fun first(page: String): Pair<String, String>? {
+        val m = VIDEO.find(page) ?: return null
+        val title = TITLE.find(page.substring(m.range.last, minOf(page.length, m.range.last + 6_000)))?.groupValues?.get(1).orEmpty()
+            .replace("\\u0026", "&").replace("\\\"", "\"").replace("\\/", "/")
+        return m.groupValues[1] to title.ifBlank { "video trên YouTube" }
+    }
 }

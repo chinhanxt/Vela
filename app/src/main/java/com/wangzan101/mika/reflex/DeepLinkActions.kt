@@ -61,6 +61,11 @@ internal object DeepLinkPlans {
         } + LaunchSpec(Intent.ACTION_VIEW, data = url, note = "Đã tìm trên YouTube bằng trình duyệt: $query.", tag = "youtube_search_web")
     }
 
+    private val TO_LISTEN = Regex("""^(?:nhạc|bài|ca khúc|liên khúc|cải lương|vọng cổ|tân cổ|dân ca|bolero|chèo|quan họ|truyện|kinh|kể chuyện)(?!\p{L})""", RegexOption.IGNORE_CASE)
+
+    /** "Mở youtube nhạc bolero" wants to hear it, not a page of results that begins with advertisements. */
+    fun wantsToListen(query: String): Boolean = TO_LISTEN.containsMatchIn(query.trim())
+
     /**
      * The phone's music player first (MEDIA_PLAY_FROM_SEARCH, what "Ok Google, play …" uses). An empty [query] asks the player
      * to play anything; without one, YouTube Music is opened. A song with no player that takes it is searched on YouTube.
@@ -69,11 +74,14 @@ internal object DeepLinkPlans {
         val fromSearch = LaunchSpec(
             MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH,
             extras = mapOf(SearchManager.QUERY to query, MediaStore.EXTRA_MEDIA_FOCUS to MEDIA_FOCUS_ANY),
-            note = if (query.isEmpty()) "Đã bật nhạc." else "Đã phát nhạc: $query.",
+            note = if (query.isEmpty()) "Đã bật nhạc." else "Đang mở nhạc: $query.",
             tag = "music_play",
         )
-        if (query.isNotEmpty()) return listOf(fromSearch) + youTube(query, youtubePackages)
-        return listOf(
+        // a player by name: left open, Android asks which app to use, a question nobody should have to read
+        // YouTube first: it starts playing without an account, where YouTube Music may stop at its sign-in page
+        val named = (youtubePackages + YOUTUBE_MUSIC_PACKAGE).map { fromSearch.copy(packageName = it) }
+        if (query.isNotEmpty()) return named + youTube(query, youtubePackages) + fromSearch
+        return named + listOf(
             fromSearch,
             LaunchSpec(
                 Intent.ACTION_MAIN,
@@ -116,14 +124,31 @@ internal object DeepLinkPlans {
         }
     }
 
+    /** The app's own search page by its web address, which the app opens itself; without the app, the browser does. */
+    fun appSearch(app: com.wangzan101.mika.core.reflex.SearchApp, query: String): List<LaunchSpec> {
+        val q = encode(query)
+        val (name, url, packages) = when (app) {
+            com.wangzan101.mika.core.reflex.SearchApp.Shopee -> Triple("Shopee", "https://shopee.vn/search?keyword=$q", listOf("com.shopee.vn"))
+            com.wangzan101.mika.core.reflex.SearchApp.Lazada -> Triple("Lazada", "https://www.lazada.vn/catalog/?q=$q", listOf("com.lazada.android"))
+            com.wangzan101.mika.core.reflex.SearchApp.Tiki -> Triple("Tiki", "https://tiki.vn/search?q=$q", listOf("vn.tiki.app.tikiandroid"))
+            com.wangzan101.mika.core.reflex.SearchApp.TikTok -> Triple("TikTok", "https://www.tiktok.com/search?q=$q", listOf("com.ss.android.ugc.trill", "com.zhiliaoapp.musically"))
+            com.wangzan101.mika.core.reflex.SearchApp.Facebook -> Triple("Facebook", "https://www.facebook.com/search/top?q=$q", listOf("com.facebook.katana"))
+            com.wangzan101.mika.core.reflex.SearchApp.ZingMp3 -> Triple("Zing MP3", "https://zingmp3.vn/tim-kiem/tat-ca?q=$q", listOf("com.zing.mp3"))
+            com.wangzan101.mika.core.reflex.SearchApp.PlayStore -> Triple("CH Play", "https://play.google.com/store/search?q=$q&c=apps", listOf("com.android.vending"))
+        }
+        return packages.map { LaunchSpec(Intent.ACTION_VIEW, data = url, packageName = it, note = "Đã tìm $query trên $name.", tag = "app_search") } +
+            LaunchSpec(Intent.ACTION_VIEW, data = url, note = "Đã tìm $query trên trang $name.", tag = "app_search_web")
+    }
+
     fun webSearch(query: String): List<LaunchSpec> = listOf(
-        LaunchSpec(Intent.ACTION_WEB_SEARCH, extras = mapOf(SearchManager.QUERY to query), note = "Đã tìm trên Google: $query.", tag = "web_search"),
+        // the page in the default browser first: the search action makes Android ask which app, a question nobody should have to read
         LaunchSpec(
             Intent.ACTION_VIEW,
             data = "https://www.google.com/search?q=${encode(query)}",
             note = "Đã tìm trên Google: $query.",
             tag = "web_search_browser",
         ),
+        LaunchSpec(Intent.ACTION_WEB_SEARCH, extras = mapOf(SearchManager.QUERY to query), note = "Đã tìm trên Google: $query.", tag = "web_search"),
     )
 
     /**

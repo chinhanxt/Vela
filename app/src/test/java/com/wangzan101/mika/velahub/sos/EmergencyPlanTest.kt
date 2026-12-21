@@ -17,7 +17,7 @@ class EmergencyPlanTest {
 
     @Test fun messageWithoutLocationStillGoes() {
         val m = EmergencyPlan.message("", "", null, null, "23:00")
-        assertTrue(m, m.contains("Người nhà của bạn cần giúp đỡ gấp"))
+        assertTrue(m, m.contains("Người nhà của bạn đang gặp chuyện khẩn"))
         assertTrue(m, m.contains("Chưa lấy được vị trí."))
     }
 
@@ -34,5 +34,30 @@ class EmergencyPlanTest {
         assertTrue(EmergencyPlan.answered(12))
         assertFalse(EmergencyPlan.answered(0))
         assertFalse(EmergencyPlan.answered(null))
+    }
+
+    @Test fun answersToTheQuestion() {
+        for (s in listOf("không sao", "tôi không sao đâu", "có sao đâu", "không", "không cần", "tôi ổn", "thôi khỏi", "bình thường"))
+            assertEquals(s, EmergencyPlan.Reply.Fine, EmergencyPlan.reply(s))
+        for (s in listOf("có", "gọi đi", "gọi con đi", "cứu", "đau quá", "vâng", "tôi ngã rồi"))
+            assertEquals(s, EmergencyPlan.Reply.Call, EmergencyPlan.reply(s))
+        assertEquals(EmergencyPlan.Reply.Unclear, EmergencyPlan.reply("à"))
+    }
+
+    @Test fun afterAFallOnlyAClearAnswerCallsItOff() {
+        for (s in listOf("không sao", "tôi không sao đâu", "tôi ổn", "bình thường")) assertEquals(s, EmergencyPlan.Reply.Fine, EmergencyPlan.replyAfterFall(s))
+        for (s in listOf("không", "sao không", "khỏi", "à", "ừ", "vâng", "được", "thời gian", "khoe ảnh", "thôi")) assertEquals(s, EmergencyPlan.Reply.Unclear, EmergencyPlan.replyAfterFall(s))
+        assertEquals(EmergencyPlan.Reply.Call, EmergencyPlan.replyAfterFall("đau quá"))
+    }
+
+    /** Vela at full volume hears itself: no piece of what it says may read as "I am fine". */
+    @Test fun velasOwnQuestionNeverCallsItOff() {
+        for (line in listOf(EmergencyPlan.FALL_LINE, EmergencyPlan.FALL_AGAIN)) {
+            val w = line.split(' ')
+            for (i in w.indices) for (j in i + 1..w.size) {
+                val piece = w.subList(i, j).joinToString(" ")
+                assertTrue(piece, EmergencyPlan.replyAfterFall(piece) != EmergencyPlan.Reply.Fine)
+            }
+        }
     }
 }

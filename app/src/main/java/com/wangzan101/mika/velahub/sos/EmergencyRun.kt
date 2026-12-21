@@ -11,7 +11,6 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
-import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
@@ -48,7 +47,7 @@ import kotlin.coroutines.resume
 /**
  * One emergency alert, run in the app's scope so it keeps going while the dialer and Zalo are on screen:
  * 1. SMS with the location to everyone on the list (works without internet);
- * 2. phone calls down the list until someone picks up (speakerphone on, so a person on the floor can talk);
+ * 2. phone calls down the list until someone picks up;
  * 3. the same message on Zalo to the first person, and a Zalo call when no phone call was answered.
  * [EmergencyActivity] shows [state]; the person can stop at any moment.
  */
@@ -60,6 +59,8 @@ object EmergencyRun {
         val answeredBy: String? = null,
         val finished: Boolean = false,
         val message: String = "",
+        /** Only calling family ("gọi con"), not an alert. */
+        val family: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State())
@@ -77,7 +78,81 @@ object EmergencyRun {
     fun start(app: MikaApp, reason: String) {
         if (job?.isActive == true) return
         _state.value = State(running = true)
+        com.wangzan101.mika.velahub.family.FamilyLog.add(app, "sos", reason.ifBlank { "báo động" })
         job = app.appScope.launch { run(app, reason) }
+    }
+
+    /**
+     * "Gọi con": phone calls down the list, [first] first, until somebody picks up. When nobody does: with [urgent], the
+     * alert message with the location by SMS and Zalo and a Zalo call; otherwise a Zalo note asking them to call back.
+     */
+    fun startFamily(app: MikaApp, first: SosContact?, urgent: Boolean) {
+        if (job?.isActive == true) return
+        _state.value = State(running = true, family = true)
+        com.wangzan101.mika.velahub.family.FamilyLog.add(app, "sos", if (urgent) "gọi gấp cho người nhà" else "gọi người nhà")
+        job = app.appScope.launch { family(app, first, urgent) }
+    }
+
+    private suspend fun family(app: MikaApp, first: SosContact?, urgent: Boolean) {
+        val contacts = EmergencyPlan.callOrder(listOfNotNull(first) + EmergencyContacts.effective(app))
+        if (contacts.isEmpty()) {
+            log("Chưa có người nhà nào trong danh sách", false)
+            app.reflex.say("Vela chưa biết số của con cháu. Bác nhờ con cài người liên hệ trong Cài đặt của Vela nhé.")
+            return finish()
+        }
+        if (urgent) prepare(app)
+        val answered = callDown(app, contacts)
+        _state.value = _state.value.copy(answeredBy = answered?.name)
+        if (answered != null) return finish()
+        val to = contacts.first()
+        val zalo = ZaloDriver(app) { null }
+        val zaloName = to.zaloName.ifBlank { to.name }
+        if (to.phone.isBlank() && !urgent) {
+            // reached only on Zalo: that is the call itself, not a way out after unanswered ones
+            app.reflex.say("Vela gọi Zalo cho ${to.name}.")
+            val called = runCatching { zalo.callNow(zaloName, null) }.getOrDefault(false)
+            log(if (called) "Zalo đang đổ chuông tới ${to.name}" else "Chưa gọi được Zalo cho ${to.name}", called)
+            if (!called) {
+                EmergencyActivity.bringBack(app)
+                app.reflex.say("Vela chưa gọi được Zalo cho ${to.name}. Bác thử lại sau một lát nhé.")
+            }
+            return finish()
+        }
+        if (urgent) {
+            app.reflex.say("Chưa ai nghe máy. Vela nhắn tin kèm vị trí cho mọi người, rồi gọi Zalo cho ${to.name}.")
+            val owner = EmergencyContacts.owner(app)
+            val place = withTimeoutOrNull(6_000) { (early ?: app.appScope.async { locate(app) }).await() }
+            early = null
+            val text = EmergencyPlan.message(owner, "gọi gấp mà chưa ai nghe máy", place, battery(app), SimpleDateFormat("HH:mm", Locale.ROOT).format(Date()))
+            val sms = coroutineScope { contacts.filter { it.phone.isNotBlank() }.map { c -> async(Dispatchers.IO) { sendSms(app, c.phone, text) } }.awaitAll() }.count { it }
+            log(if (sms > 0) "Đã nhắn tin kèm vị trí cho $sms người" else "Tin nhắn SMS chưa gửi đi được", sms == contacts.size)
+            val sent = runCatching { zalo.sendNow(zaloName, to.phone, text) }.getOrDefault(false)
+            log(if (sent) "Đã nhắn Zalo cho ${to.name}" else "Chưa nhắn được Zalo cho ${to.name}", sent)
+            val called = runCatching { zalo.callNow(zaloName, to.phone) }.getOrDefault(false)
+            log(if (called) "Zalo đang đổ chuông tới ${to.name}" else "Chưa gọi được Zalo", called)
+            if (!called) EmergencyActivity.bringBack(app)
+        } else {
+            val owner = EmergencyContacts.owner(app).ifBlank { "Bố mẹ" }
+            val note = "$owner vừa gọi mà chưa ai nghe máy. Con gọi lại nhé. (Vela)"
+            val sent = runCatching { zalo.sendNow(zaloName, to.phone, note) }.getOrDefault(false)
+            log(if (sent) "Đã nhắn Zalo nhờ ${to.name} gọi lại" else "Chưa nhắn được Zalo cho ${to.name}", sent)
+            EmergencyActivity.bringBack(app)
+            app.reflex.say(if (sent) "Chưa ai nghe máy. Vela đã nhắn ${to.name} gọi lại cho bác." else "Chưa ai nghe máy. Bác thử lại sau một lát nhé.")
+        }
+        finish()
+    }
+
+    /** Calls [contacts] in turn; gives the one who picked up, or null. */
+    private suspend fun callDown(app: MikaApp, contacts: List<SosContact>): SosContact? {
+        for (c in contacts.filter { it.phone.isNotBlank() }) {
+            app.reflex.say("Vela đang gọi cho ${c.name}.")
+            log("Đang gọi ${c.name}…")
+            delay(1_500)
+            if (!dial(app, c.phone)) { log("Không gọi được ${c.name}", false); continue }
+            if (waitCall(app, c.phone)) { log("${c.name} đã nghe máy", true); return c }
+            log("${c.name} không nghe máy", false)
+        }
+        return null
     }
 
     fun stop() {
@@ -113,20 +188,11 @@ object EmergencyRun {
         }
 
         // 1. SMS to everyone
-        val sms = coroutineScope { contacts.map { c -> async(Dispatchers.IO) { sendSms(app, c.phone, text) } }.awaitAll() }.count { it }
+        val sms = coroutineScope { contacts.filter { it.phone.isNotBlank() }.map { c -> async(Dispatchers.IO) { sendSms(app, c.phone, text) } }.awaitAll() }.count { it }
         log(if (sms > 0) "Đã gửi tin nhắn cho $sms trên ${contacts.size} người" else "Tin nhắn SMS chưa gửi đi được", sms == contacts.size)
 
         // 2. Phone calls down the list
-        var answered: SosContact? = null
-        for (c in contacts) {
-            app.reflex.say("Vela đang gọi cho ${c.name}.")
-            log("Đang gọi ${c.name}…")
-            delay(1_500)
-            if (!dial(app, c.phone)) { log("Không gọi được ${c.name}", false); continue }
-            val picked = waitCall(app, c.phone)
-            if (picked) { answered = c; log("${c.name} đã nghe máy", true); break }
-            log("${c.name} không nghe máy", false)
-        }
+        val answered = callDown(app, contacts)
         _state.value = _state.value.copy(answeredBy = answered?.name)
 
         // 3. Zalo: the same message (with the map link) to the first person; a Zalo call if nobody picked up
@@ -155,7 +221,7 @@ object EmergencyRun {
     fun allClear(app: MikaApp) {
         val clock = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date())
         val text = EmergencyPlan.allClear(EmergencyContacts.owner(app), clock)
-        app.appScope.launch(Dispatchers.IO) { EmergencyContacts.effective(app).forEach { sendSms(app, it.phone, text) } }
+        app.appScope.launch(Dispatchers.IO) { EmergencyContacts.effective(app).filter { it.phone.isNotBlank() }.forEach { sendSms(app, it.phone, text) } }
     }
 
     // ------------------------------------------------------------------------------------------------ phone parts
@@ -217,7 +283,6 @@ object EmergencyRun {
 
     /**
      * Waits for the call to [phone] to start and end, then asks the call log whether it had talk time.
-     * Speakerphone goes on as soon as the call is up.
      */
     @SuppressLint("MissingPermission")
     private suspend fun waitCall(context: Context, phone: String): Boolean {
@@ -228,23 +293,10 @@ object EmergencyRun {
         fun state() = runCatching { @Suppress("DEPRECATION") tm.callState }.getOrNull()
             ?: if (audio?.mode == AudioManager.MODE_IN_CALL) TelephonyManager.CALL_STATE_OFFHOOK else TelephonyManager.CALL_STATE_IDLE
         withTimeoutOrNull(12_000) { while (state() == TelephonyManager.CALL_STATE_IDLE) delay(300) } ?: return false
-        speaker(context)
         // a picked-up call may go on for a long time; an unanswered one ends by itself after about a minute
         withTimeoutOrNull(45 * 60_000L) { while (state() != TelephonyManager.CALL_STATE_IDLE) delay(500) }
         delay(1_500) // the call log entry is written just after the call ends
         return EmergencyPlan.answered(lastOutgoingDuration(context, phone, startedAt))
-    }
-
-    private fun speaker(context: Context) {
-        val am = context.getSystemService(AudioManager::class.java) ?: return
-        runCatching {
-            if (Build.VERSION.SDK_INT >= 31) {
-                am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let(am::setCommunicationDevice)
-            } else {
-                @Suppress("DEPRECATION")
-                am.isSpeakerphoneOn = true
-            }
-        }
     }
 
     private fun lastOutgoingDuration(context: Context, phone: String, since: Long): Long? {
@@ -262,6 +314,12 @@ object EmergencyRun {
             }
         }.getOrNull()
     }
+
+    /** Where the phone is now (for the family's "mẹ đang ở đâu"), or null within ten seconds. */
+    internal suspend fun whereNow(app: MikaApp): SosPlace? = withTimeoutOrNull(10_000) { runCatching { locate(app) }.getOrNull() }
+
+    /** One SMS, true once the network took it. */
+    internal suspend fun smsNow(app: MikaApp, phone: String, text: String): Boolean = phone.isNotBlank() && sendSms(app, phone, text)
 
     private const val TAG = "VelaSos"
     private const val SMS_WAIT_MS = 10_000L

@@ -13,6 +13,7 @@ import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
 import com.wangzan101.mika.core.reflex.ReflexOutcome
 import com.wangzan101.mika.core.reflex.VietnameseNormalizer
 import com.wangzan101.mika.reflex.DeepLinkPlans
+import com.wangzan101.mika.velahub.family.NoticeHub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -41,6 +42,10 @@ internal class ZaloDriver(
             val said = ZaloText.spokenInbox(rows)
             return@withContext ReflexOutcome.Handled(said, ZaloText.displayInbox(rows), actionTag = "zalo_read_inbox")
         }
+        // their newest messages are in the notification already: no need to open Zalo for them
+        NoticeHub.find(target, ZALO)?.let { c ->
+            return@withContext ReflexOutcome.Handled(ZaloText.spokenChat(c.who, c.texts.map { ZaloText.sayable(it) }), actionTag = "zalo_read_notice")
+        }
         val chat = openChat(svc, target) ?: return@withContext notFound(target)
         val lines = waitFor(svc, 2_000) { r ->
             byId(r, "chatlinelist")?.let { list -> ZaloText.messages(children(list).mapNotNull { it.text?.toString() }) }
@@ -52,8 +57,16 @@ internal class ZaloDriver(
 
     suspend fun send(target: String, said: String): ReflexOutcome = withContext(Dispatchers.Default) {
         val body = said.trim().replaceFirstChar { it.titlecase() }
+        // they wrote lately: answer through the notification, in the background, at once
+        NoticeHub.find(target, ZALO)?.takeIf { it.reply != null }?.let { c ->
+            draft = null
+            NoticeHub.hold(c, body)
+            return@withContext ReflexOutcome.Handled("Nhắn ${c.who}: $body. Nói gửi đi để gửi.", "Zalo · ${c.who}\n“$body”\nNói “gửi đi” để gửi.", actionTag = "zalo_draft")
+        }
+        NoticeHub.drop()
         val svc = service() ?: return@withContext ReflexOutcome.PassToSystem2
         val chat = openChat(svc, target) ?: return@withContext notFound(target)
+        if (!stillRight(svc, chat, target, contactName(target))) return@withContext wrongChat(chat, target)
         val input = waitFor(svc, 2_500) { r -> byId(r, "chatinput_text") } ?: return@withContext ReflexOutcome.PassToSystem2
         input.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, body) }
@@ -87,6 +100,7 @@ internal class ZaloDriver(
         val svc = service() ?: return@withContext ReflexOutcome.PassToSystem2
         val chat = openChat(svc, target) ?: return@withContext notFound(target)
         if (!call) return@withContext ReflexOutcome.Handled("Đã mở Zalo với $chat.", actionTag = "zalo_chat")
+        if (!stillRight(svc, chat, target, contactName(target))) return@withContext wrongChat(chat, target)
         val label = if (video) "Gọi video" else "Gọi điện thoại"
         val button = waitFor(svc, 2_000) { r -> byDesc(r, label) } ?: return@withContext ReflexOutcome.Handled(
             "Đã mở Zalo với $chat, bấm nút gọi ở góc trên nhé.", actionTag = "zalo_chat",
@@ -101,7 +115,8 @@ internal class ZaloDriver(
      */
     suspend fun sendNow(name: String, phone: String?, body: String): Boolean = withContext(Dispatchers.Default) {
         val svc = service() ?: return@withContext false
-        openChat(svc, name, phone) ?: return@withContext false
+        val chat = openChat(svc, name, phone) ?: return@withContext false
+        if (!stillRight(svc, chat, name, null)) return@withContext false
         val input = waitFor(svc, 2_500) { r -> byId(r, "chatinput_text") } ?: return@withContext false
         input.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, body) }
@@ -116,7 +131,8 @@ internal class ZaloDriver(
     /** Emergency only: start a Zalo voice call to [name] (found by [phone] first). True when the call button was pressed. */
     suspend fun callNow(name: String, phone: String?, video: Boolean = false): Boolean = withContext(Dispatchers.Default) {
         val svc = service() ?: return@withContext false
-        openChat(svc, name, phone) ?: return@withContext false
+        val chat = openChat(svc, name, phone) ?: return@withContext false
+        if (!stillRight(svc, chat, name, null)) return@withContext false
         val button = waitFor(svc, 2_000) { r -> byDesc(r, if (video) "Gọi video" else "Gọi điện thoại") } ?: return@withContext false
         // the chat's own buttons disappear once the call screen is up
         click(svc, button) && waitFor(svc, 5_000) { r -> r.takeIf { byId(r, "chatinput_text") == null } } != null
@@ -126,16 +142,31 @@ internal class ZaloDriver(
 
     /** The chat's title once its screen is open, or null when nobody matches. */
     private suspend fun openChat(svc: ScreenAccessibility, target: String, knownPhone: String? = null): String? {
+        // 0. That chat is on the screen already
+        zaloRoot(svc)?.let { r ->
+            if (byId(r, "chatinput_text") != null) byId(r, "actionbar_txtTitle")?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() && ZaloText.sameName(it, target) }?.let { return it }
+        }
+        // 0b. They wrote lately: the notification's own tap goes straight to the chat
+        NoticeHub.find(target, ZALO, gone = true)?.let { c ->
+            if (NoticeHub.open(app, c)) waitFor(svc, 2_500) { r ->
+                byId(r, "actionbar_txtTitle")?.text?.toString()?.trim()?.takeIf { byId(r, "chatinput_text") != null && ZaloText.sameName(it, target) }
+            }?.let { return it }
+        }
         // 1. A phone contact with that name: zalo.me/<number> opens that person's chat directly
         val contact = if (knownPhone != null) target to knownPhone else runCatching { findContact(target) }.getOrNull()
         val phone = contact?.second?.let(DeepLinkPlans::zaloPhone)
         if (phone != null) {
+            // a chat already on the screen is not the one the link opens: wait for the screen to change to it
+            val before = zaloRoot(svc)?.let { r -> if (byId(r, "chatinput_text") != null) byId(r, "actionbar_txtTitle")?.text?.toString()?.trim() else null }
             val opened = runCatching {
                 app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://zalo.me/$phone"))
                     .setPackage(ZALO).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
                 true
             }.getOrDefault(false)
-            if (opened) chatTitle(svc, 5_000)?.let { return it }
+            if (opened) waitFor(svc, 5_000) { r ->
+                val title = if (byId(r, "chatinput_text") != null) byId(r, "actionbar_txtTitle")?.text?.toString()?.trim() else null
+                title?.takeIf { it.isNotEmpty() && (it != before || fits(it, listOfNotNull(target, contact?.first))) }
+            }?.let { return it }
         }
         // 2. Zalo's chat list, then Zalo search, by the spoken name (or the contact's name)
         val names = listOfNotNull(target, contact?.first).distinct()
@@ -161,6 +192,30 @@ internal class ZaloDriver(
         return null
     }
 
+    /** The chat [title] is the person meant: every word said (or the contact's name) is in it, either way round. */
+    private fun fits(title: String, names: List<String>): Boolean = names.any { n ->
+        ZaloText.sameName(title, n) || ZaloText.sameName(n, title) || com.wangzan101.mika.velahub.family.FamilyRequests.samePerson(title, n)
+    }
+
+    /**
+     * Right before a call or a message goes out: the chat on the screen is still [chat] and is the person asked for
+     * ([target], or the phone contact [contactName] found for them). Anything else, nothing is pressed.
+     */
+    private fun stillRight(svc: ScreenAccessibility, chat: String, target: String, contactName: String?): Boolean {
+        val now = zaloRoot(svc)?.let { r -> byId(r, "actionbar_txtTitle")?.text?.toString()?.trim() }
+        val ok = now == chat && fits(chat, listOfNotNull(target, contactName))
+        if (!ok) android.util.Log.w("VelaZalo", "stopped: the chat on the screen is not the person asked for")
+        return ok
+    }
+
+    private fun contactName(target: String, knownPhone: String? = null): String? =
+        if (knownPhone != null) null else runCatching { findContact(target)?.first }.getOrNull()
+
+    private fun wrongChat(chat: String, target: String) = ReflexOutcome.Handled(
+        "Vela mở ra khung chat của $chat, không chắc là $target nên Vela chưa làm gì. Bác nói rõ họ tên người cần gọi nhé.",
+        actionTag = "zalo_wrong_chat",
+    )
+
     private suspend fun chatTitle(svc: ScreenAccessibility, timeoutMs: Long): String? = waitFor(svc, timeoutMs) { r ->
         if (byId(r, "chatinput_text") == null && byId(r, "chatlinelist") == null) null
         else byId(r, "actionbar_txtTitle")?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
@@ -180,7 +235,8 @@ internal class ZaloDriver(
                 return true
             }
             svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-            delay(450)
+            // go on as soon as the tabs are there, not after a fixed wait
+            waitFor(svc, 450) { r -> byId(r, "maintab_root_layout") }
         }
         return false
     }
@@ -241,6 +297,7 @@ internal object ZaloText {
         """^(?:\d{1,2}:\d{2}(?:\s.*)?|\d+\s*(?:giay|phut|gio|ngay|tuan|thang)|vua xong|hom qua|hom nay.*|t[2-7]|cn|chu nhat|\d{1,2}/\d{1,2}(?:/\d{2,4})?(?:\s.*)?)$""",
     )
     private val COUNT = Regex("""^\d{1,3}\+?$|^n$""")
+    private val STATUS = setOf("da nhan", "da xem", "da gui", "dang gui")
     private val FILE_SIZE = Regex("""^\S+\s*•\s*[\d.,]+\s*(?:kb|mb|gb|b)$""")
 
     private val INVISIBLE = Regex("""[\p{Cf}\uFFFD]""")
@@ -296,7 +353,7 @@ internal object ZaloText {
     fun messages(rows: List<String>, max: Int = 3): List<String> =
         rows.mapNotNull { t ->
             clean(t).lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
-                .filterNot { val a = ascii(it); TIME.matches(a) || FILE_SIZE.matches(a) }
+                .filterNot { val a = ascii(it); TIME.matches(a) || FILE_SIZE.matches(a) || a in STATUS }
                 .joinToString(" ").takeIf { it.isNotEmpty() }
         }.takeLast(max)
 

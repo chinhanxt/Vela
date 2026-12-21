@@ -77,15 +77,116 @@ class EmergencyActivity : ComponentActivity() {
         val live = EmergencyRun.state.value.let { it.running || it.finished }
         if (!setup && !live && (at == 0L || System.currentTimeMillis() - at > STALE_MS)) { finish(); return }
         if (fresh && !setup && EmergencyRun.state.value.finished) EmergencyRun.reset()
-        setContent { if (setup) Setup() else Alert(reason, drill) }
+        val kind = intent.getStringExtra(EXTRA_KIND) ?: KIND_ALERT
+        talking = kind == KIND_ASK || kind == KIND_FALL
+        if (talking) app.talk.lend()
+        // a new alarm on a screen still open from the last one starts from nothing: kept state would skip the question
+        if (fresh) turn++
+        val mine = turn
+        setContent {
+            androidx.compose.runtime.key(mine) {
+                var now by remember { mutableStateOf(kind) }
+                when {
+                    setup -> Setup()
+                    now == KIND_ASK || now == KIND_FALL -> Check(reason, fall = now == KIND_FALL, drill = drill) { now = KIND_ALERT }
+                    else -> Alert(reason, drill, family = now == KIND_FAMILY)
+                }
+            }
+        }
+    }
+
+    /** This screen talks with the person (asking whether to call); Vela's own conversation waits meanwhile. */
+    private var talking = false
+    private var turn = 0
+
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing) {
+            if (talking) app.talk.giveBack()
+        }
+    }
+
+    private fun buzz() {
+        val v = getSystemService(android.os.Vibrator::class.java) ?: return
+        runCatching { v.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600, 300, 600), -1)) }
+    }
+
+    // ------------------------------------------------------------------------------------------------ ask first
+    /**
+     * "Mệt quá", "đau ngực", or a fall the phone felt: Vela asks first. "Không sao" ends it; a yes, or no answer at all
+     * (someone who fell may not be able to speak), calls family. The two big buttons do the same by touch.
+     */
+    @Composable
+    private fun Check(reason: String, fall: Boolean, drill: Boolean, onCall: () -> Unit) {
+        var done by remember { mutableStateOf(false) }
+        var listening by remember { mutableStateOf(false) }
+        var fine by remember { mutableStateOf(false) }
+        val why = if (fall) "có thể vừa bị ngã (điện thoại cảm nhận được cú ngã)" else reason
+        fun read(said: String) = if (fall) EmergencyPlan.replyAfterFall(said) else EmergencyPlan.reply(said)
+        fun call() {
+            if (done) return
+            done = true
+            app.talk.hush()
+            if (!drill) { EmergencyRun.reset(); EmergencyRun.start(app, why) }
+            onCall()
+        }
+        fun ok() {
+            if (done) return
+            done = true
+            fine = true
+            app.talk.hush()
+            app.reflex.say("Vâng, may quá. Bác cẩn thận nhé.")
+        }
+        LaunchedEffect(Unit) {
+            if (!drill) EmergencyRun.prepare(app)
+            if (fall && !drill) com.wangzan101.mika.velahub.family.FamilyLog.add(app, "fall", "điện thoại cảm nhận cú ngã")
+            if (fall) buzz()
+            val lines = if (fall) listOf(EmergencyPlan.FALL_LINE, EmergencyPlan.FALL_AGAIN, EmergencyPlan.FALL_AGAIN)
+                else listOf(EmergencyPlan.askLine(reason), EmergencyPlan.ASK_AGAIN)
+            for (line in lines) {
+                if (done) return@LaunchedEffect
+                if (fall) buzz()
+                listening = true
+                val said = try { app.talk.exchange(line, if (fall) FALL_ANSWER_MS else ANSWER_MS, cutIn = false) { read(it) != EmergencyPlan.Reply.Unclear } } finally { listening = false }
+                android.util.Log.i("VelaSos", "asked (fall=$fall): ${said?.let { "answer by «${EmergencyPlan.decidedBy(it)}»" } ?: "no answer"}")
+                if (done) return@LaunchedEffect
+                when (said?.let(::read)) {
+                    EmergencyPlan.Reply.Fine -> { ok(); return@LaunchedEffect }
+                    EmergencyPlan.Reply.Call -> { call(); return@LaunchedEffect }
+                    else -> Unit
+                }
+            }
+            // nobody answered
+            call()
+        }
+        if (fine) LaunchedEffect(Unit) { delay(4_000); finish() }
+        Column(
+            Modifier.fillMaxSize().background(if (fine) Color(0xFF1B5E20) else if (fall) Red else Color(0xFFB45309)).systemBarsPadding().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(if (fall) "BÁC CÓ SAO KHÔNG?" else "GỌI CON NHÉ?", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Black, lineHeight = 44.sp)
+            Text(
+                when {
+                    fine -> "Vâng. Vela không gọi ai."
+                    fall -> "Vela thấy điện thoại vừa rơi mạnh. Nói «không sao» nếu bác ổn. Không trả lời, Vela sẽ gọi con."
+                    else -> "Nói «có» để Vela gọi con. Nói «không sao» nếu bác ổn. Không trả lời, Vela sẽ gọi con."
+                },
+                color = Color.White, fontSize = 25.sp, lineHeight = 34.sp, modifier = Modifier.weight(1f),
+            )
+            if (listening) Text("Vela đang nghe…", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            if (!fine) {
+                Big("GỌI CON NGAY", Ink, tall = true) { call() }
+                Big("TÔI KHÔNG SAO", Color(0xFF2E7D32), tall = true) { ok() }
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ alert
     @Composable
-    private fun Alert(reason: String, drill: Boolean) {
+    private fun Alert(reason: String, drill: Boolean, family: Boolean = false) {
         val run by EmergencyRun.state.collectAsState()
         val contacts = remember { EmergencyContacts.effective(this) }
-        var left by remember { mutableIntStateOf(if (run.running || run.finished) 0 else EmergencyPlan.COUNTDOWN_S) }
+        var left by remember { mutableIntStateOf(if (family || run.running || run.finished || drill && talking) 0 else EmergencyPlan.COUNTDOWN_S) }
         var cancelled by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
@@ -102,17 +203,21 @@ class EmergencyActivity : ComponentActivity() {
         }
 
         Column(
-            Modifier.fillMaxSize().background(if (cancelled) Color(0xFF1B5E20) else Red).systemBarsPadding().padding(18.dp),
+            Modifier.fillMaxSize().background(if (cancelled) Color(0xFF1B5E20) else if (family) Color(0xFF1E4FA8) else Red).systemBarsPadding().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("KHẨN CẤP", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black)
+            Text(if (family) "GỌI NGƯỜI NHÀ" else "KHẨN CẤP", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black)
             when {
                 drill && !cancelled && left == 0 -> {
                     Text("Bài thử xong. Nếu thật, Vela sẽ:", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
+                        if (family) listOf(
+                            "Gọi lần lượt: ${contacts.joinToString(", ") { it.name }.ifEmpty { "(chưa có ai)" }}",
+                            "Không ai nghe: nhắn Zalo nhờ gọi lại (nói «gấp» thì nhắn kèm vị trí và gọi Zalo)",
+                        ).forEach { Text("•  $it", color = Color.White, fontSize = 22.sp, lineHeight = 30.sp) }
+                        else listOf(
                             "Nhắn tin kèm vị trí cho ${contacts.joinToString(", ") { it.name }.ifEmpty { "(chưa có ai)" }}",
-                            "Gọi lần lượt từng người, bật loa ngoài, cho tới khi có người nghe",
+                            "Gọi lần lượt từng người cho tới khi có người nghe",
                             "Nhắn Zalo vị trí, và gọi Zalo nếu chưa ai nghe máy",
                         ).forEach { Text("•  $it", color = Color.White, fontSize = 22.sp, lineHeight = 30.sp) }
                     }
@@ -147,10 +252,12 @@ class EmergencyActivity : ComponentActivity() {
                                 Text(l.text, color = Color.White, fontSize = 23.sp, lineHeight = 30.sp)
                             }
                         }
-                        if (run.running) Text("Vela đang báo cho người nhà…", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        if (run.running) Text(if (family) "Vela đang gọi người nhà…" else "Vela đang báo cho người nhà…", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     }
                     if (run.running) Big("DỪNG", Ink) { EmergencyRun.stop() }
-                    else {
+                    else if (family) {
+                        Big("Xong", Ink) { EmergencyRun.reset(); finish() }
+                    } else {
                         Big("Gọi cấp cứu 115", Ink) { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:115")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Big("Báo lại lần nữa", Color(0xFF8E1B1B), Modifier.weight(1f)) { EmergencyRun.reset(); EmergencyRun.start(app, reason) }
@@ -188,7 +295,8 @@ class EmergencyActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text("Người liên hệ khẩn cấp", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Khi bác nói \"cứu tôi\" hoặc \"tôi bị ngã\", Vela nhắn tin kèm vị trí cho mọi người dưới đây, rồi gọi lần lượt từng người cho tới khi có người nghe, sau đó nhắn và gọi Zalo.",
+            Text("Khi bác nói \"gọi con\", \"cứu tôi\", hoặc điện thoại cảm nhận cú ngã, Vela gọi lần lượt những người dưới đây, nhắn tin kèm vị trí và gọi Zalo. " +
+                "Những người này cũng nhờ được Vela từ xa: nhắn Zalo cho bác bắt đầu bằng \"Vela ơi\", ví dụ \"Vela ơi mẹ hôm nay thế nào\", \"Vela ơi nhắc mẹ uống thuốc lúc 8 giờ tối\".",
                 color = Color(0xFFCFD3DC), fontSize = 18.sp, lineHeight = 25.sp)
             OutlinedTextField(
                 owner, { owner = it; EmergencyContacts.setOwner(this@EmergencyActivity, it) }, Modifier.fillMaxWidth(),
@@ -201,14 +309,38 @@ class EmergencyActivity : ComponentActivity() {
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${i + 1}. ${c.name}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(c.phone, color = Color(0xFFB0B5C0), fontSize = 18.sp)
+                        Text(c.phone.ifBlank { "Chỉ liên lạc qua Zalo" }, color = Color(0xFFB0B5C0), fontSize = 18.sp)
+                        OutlinedTextField(
+                            c.zaloName, { z -> list = list.mapIndexed { j, x -> if (j == i) x.copy(zaloName = z) else x }; EmergencyContacts.save(this@EmergencyActivity, list) },
+                            Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true,
+                            label = { Text("Tên trên Zalo (nếu khác tên danh bạ)") },
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                focusedLabelColor = Orange, unfocusedLabelColor = Color(0xFFB0B5C0), focusedBorderColor = Orange),
+                        )
                     }
                     Button({ list = list - c; EmergencyContacts.save(this@EmergencyActivity, list) },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3B4252))) { Text("Xoá", fontSize = 18.sp) }
                 }
             }
+            if (list.size < EmergencyPlan.MAX_CONTACTS) {
+                var zaloOnly by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    zaloOnly, { zaloOnly = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Hoặc thêm bằng tên Zalo (gõ đủ họ tên)") },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedLabelColor = Orange, unfocusedLabelColor = Color(0xFFB0B5C0), focusedBorderColor = Orange),
+                )
+                if (zaloOnly.isNotBlank()) Big("Thêm ${zaloOnly.trim()}", Orange) {
+                    list = EmergencyPlan.callOrder(list + SosContact(zaloOnly.trim(), "", zaloOnly.trim()))
+                    EmergencyContacts.save(this@EmergencyActivity, list)
+                    zaloOnly = ""
+                }
+            }
             if (list.size < EmergencyPlan.MAX_CONTACTS) Big("Thêm người từ danh bạ", Orange) {
                 pick.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+            }
+            if (!com.wangzan101.mika.velahub.family.FamilyNoticeListener.allowed(this@EmergencyActivity)) {
+                Big("Cho Vela đọc thông báo tin nhắn", Color(0xFF1E6FD9)) { com.wangzan101.mika.velahub.family.FamilyNoticeListener.askFor(this@EmergencyActivity) }
             }
             if (missing.isNotEmpty()) Big("Cấp quyền gọi, nhắn tin, vị trí", Color(0xFF1E6FD9)) { perms.launch(missing.toTypedArray()) }
             else Text("✓ Đã đủ quyền gọi điện, nhắn tin, vị trí", color = Color(0xFF7CD992), fontSize = 18.sp)
@@ -236,20 +368,35 @@ class EmergencyActivity : ComponentActivity() {
         private const val EXTRA_REASON = "reason"
         private const val EXTRA_DRILL = "drill"
         private const val EXTRA_AT = "at"
+        private const val EXTRA_KIND = "kind"
+        private const val KIND_ALERT = "alert"
+        private const val KIND_ASK = "ask"
+        private const val KIND_FALL = "fall"
+        private const val KIND_FAMILY = "family"
+        private const val ANSWER_MS = 10_000L
+        private const val FALL_ANSWER_MS = 6_500L
         private const val STALE_MS = 2 * 60_000L
         private val Red = Color(0xFFC62828)
         private val Ink = Color(0xFF0B0D12)
         private val Orange = Color(0xFFF26A21)
 
-        fun open(context: Context, reason: String) = context.startActivity(
-            Intent(context, EmergencyActivity::class.java).putExtra(EXTRA_REASON, reason).putExtra(EXTRA_AT, System.currentTimeMillis())
+        private fun start(context: Context, kind: String, reason: String, drill: Boolean) = context.startActivity(
+            Intent(context, EmergencyActivity::class.java).putExtra(EXTRA_KIND, kind).putExtra(EXTRA_REASON, reason)
+                .putExtra(EXTRA_DRILL, drill).putExtra(EXTRA_AT, System.currentTimeMillis())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         )
 
-        fun drill(context: Context) = context.startActivity(
-            Intent(context, EmergencyActivity::class.java).putExtra(EXTRA_REASON, "").putExtra(EXTRA_DRILL, true).putExtra(EXTRA_AT, System.currentTimeMillis())
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        )
+        /** A call for help ([explicit]: countdown, then alert) or a word of being unwell (ask first). */
+        fun open(context: Context, reason: String, explicit: Boolean = true, drill: Boolean = false) =
+            start(context, if (explicit) KIND_ALERT else KIND_ASK, reason, drill)
+
+        /** The phone felt a fall ([FallWatch]). */
+        fun fall(context: Context, drill: Boolean = false) = start(context, KIND_FALL, "", drill)
+
+        /** "Gọi con": shows the calls [EmergencyRun.startFamily] makes (with [drill], only who would be called). */
+        fun family(context: Context, drill: Boolean = false) = start(context, KIND_FAMILY, "", drill)
+
+        fun drill(context: Context) = open(context, "", explicit = true, drill = true)
 
         fun setup(context: Context) = context.startActivity(
             Intent(context, EmergencyActivity::class.java).putExtra(EXTRA_SETUP, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

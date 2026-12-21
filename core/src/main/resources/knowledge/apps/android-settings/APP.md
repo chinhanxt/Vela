@@ -7,19 +7,19 @@ sites: []
 open: Cài đặt
 description: Cài đặt hệ thống: mạng, màn hình, quyền, tài khoản
 ---
-## 是什么
-安卓系统自带的设置,包名 `com.android.settings`。
+## Là gì
+Cài đặt của hệ thống (`com.android.settings`). Wi-Fi, Bluetooth, định vị, độ sáng, âm lượng, đèn pin đã có lệnh nhanh của Vela; chỉ vào đây khi lệnh nhanh không làm được.
 
-## 界面
-首页是分类列表,顶部有搜索框;点进分类后是逐层的子页面和详情页。设置项的名称、分类和层级会随系统版本与手机厂商而不同,有的厂商还会加自己的入口。返回按钮的文字和样子随页面变化,是否回到首页以页面标题和结构判断。
+## Vào thẳng trang cần
+Mở bằng action thay vì đi từng cấp: Wi-Fi `android.settings.WIFI_SETTINGS`, Bluetooth `android.settings.BLUETOOTH_SETTINGS`, định vị `android.settings.LOCATION_SOURCE_SETTINGS`, màn hình `android.settings.DISPLAY_SETTINGS`, âm thanh `android.settings.SOUND_SETTINGS`, thông tin ứng dụng `android.settings.APPLICATION_DETAILS_SETTINGS` (data `package:<gói>`), pin `android.intent.action.POWER_USAGE_SUMMARY`. Không chắc tên mục thì dùng ô tìm kiếm trên cùng của trang đầu.
 
-## 功能
-- **搜索设置项**:顶部搜索框可直接按名称找到设置项。
-- **开关类设置**:Wi-Fi、蓝牙、飞行模式、定位等。开关的状态有时只靠颜色和位置表示,界面树里不一定有明确的「开/关」文字。
-- **关于手机**:型号、系统版本等,同一页里还可能有序列号、IMEI、设备名称等标识。
-- **权限、开发者选项、账号、安全、系统更新、安装来源、重置**:修改后会真实改变设备状态。
+## Giao diện (máy Samsung One UI)
+- Mỗi trang có tiêu đề lớn ở trên; mục là danh sách dọc.
+- Công tắc chính của trang (Wi-Fi, Bluetooth…) nằm trên cùng: khung `sesl_switchbar_container` (bấm được), chữ trạng thái `sesl_switchbar_text` (**Bật**/**Tắt**), công tắc `sesl_switchbar_switch`. Các công tắc nhỏ hơn bên dưới là tùy chọn phụ, không phải công tắc chính.
+- Máy dùng tiếng Việt: "Kết nối", "Màn hình", "Âm thanh và rung", "Thông báo", "Ứng dụng", "Pin", "Bảo mật và quyền riêng tư", "Hỗ trợ" (trợ năng), "Quản lý chung".
 
-## 已知现象
-点击开关会立即切换状态,所以只想知道当前状态时,要读无障碍属性或看截图,不能靠点击。
-
-在 Mika 的任务屏上,有的手机首页列表的条目点了没有反应:华为 Mate X2(HarmonyOS 4.2)上实测,「关于手机」「电池」「系统和更新」这些行按元素、按坐标点都进不去;顶部的搜索框能点开,输入条目名称后点搜索结果就能进。
+## Lưu ý
+- Bấm công tắc là đổi ngay. Chỉ muốn biết trạng thái thì đọc chữ Bật/Tắt hoặc thuộc tính checked, không bấm thử.
+- Sau khi bật/tắt, đọc lại trạng thái thật rồi mới báo xong.
+- Quyền, tài khoản, khôi phục cài đặt gốc, xóa dữ liệu ứng dụng thay đổi máy thật và khó quay lại: hỏi người dùng trước.
+- Trên vài máy (Huawei), bấm thẳng vào mục ở trang đầu không vào được; dùng ô tìm kiếm rồi bấm kết quả.

@@ -76,7 +76,10 @@ class DeepLinkActionsTest {
         assertEquals(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH, first.action)
         assertEquals("lạc trôi", first.extras[SearchManager.QUERY])
         assertEquals(DeepLinkPlans.MEDIA_FOCUS_ANY, first.extras[MediaStore.EXTRA_MEDIA_FOCUS])
-        assertEquals(DeepLinkPlans.youTube("lạc trôi"), plan.drop(1))
+        // named players, then the YouTube search; the open question "which app?" only when nothing else took it
+        assertEquals(listOf(DeepLinkPlans.YOUTUBE_PACKAGE, DeepLinkPlans.YOUTUBE_MUSIC_PACKAGE), plan.take(2).map { it.packageName })
+        assertEquals(DeepLinkPlans.youTube("lạc trôi"), plan.drop(2).dropLast(1))
+        assertEquals(null, plan.last().packageName)
 
         val starter = FakeStarter { it.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH }
         assertEquals("youtube_search", handled(launchFirst(plan, starter)).actionTag)
@@ -86,10 +89,13 @@ class DeepLinkActionsTest {
     fun bareMusicPlaysAnythingElseOpensYoutubeMusic() {
         val plan = DeepLinkPlans.music("")
         assertEquals("", plan[0].extras[SearchManager.QUERY])
-        assertEquals(Intent.ACTION_MAIN, plan[1].action)
-        assertEquals(DeepLinkPlans.YOUTUBE_MUSIC_PACKAGE, plan[1].packageName)
-        assertEquals(listOf(Intent.CATEGORY_LAUNCHER), plan[1].categories)
-        assertEquals("https://music.youtube.com", plan[2].data)
+        assertEquals(DeepLinkPlans.YOUTUBE_PACKAGE, plan[0].packageName)
+        assertTrue(DeepLinkPlans.wantsToListen("nhạc bolero"))
+        assertFalse(DeepLinkPlans.wantsToListen("cách nấu phở"))
+        val opens = plan.first { it.action == Intent.ACTION_MAIN }
+        assertEquals(DeepLinkPlans.YOUTUBE_MUSIC_PACKAGE, opens.packageName)
+        assertEquals(listOf(Intent.CATEGORY_LAUNCHER), opens.categories)
+        assertEquals("https://music.youtube.com", plan.last().data)
         assertEquals("Đã bật nhạc.", handled(launchFirst(plan, FakeStarter())).displayReply)
     }
 
@@ -116,11 +122,11 @@ class DeepLinkActionsTest {
     }
 
     @Test
-    fun webSearchUsesTheSearchIntentThenGoogle() {
+    fun webSearchOpensThePageSoNobodyIsAskedWhichApp() {
         val plan = DeepLinkPlans.webSearch("giá vàng")
-        assertEquals(Intent.ACTION_WEB_SEARCH, plan[0].action)
-        assertEquals(mapOf(SearchManager.QUERY to "giá vàng"), plan[0].extras)
-        assertEquals("https://www.google.com/search?q=gi%C3%A1%20v%C3%A0ng", plan[1].data)
+        assertEquals("https://www.google.com/search?q=gi%C3%A1%20v%C3%A0ng", plan[0].data)
+        assertEquals(Intent.ACTION_WEB_SEARCH, plan[1].action)
+        assertEquals(mapOf(SearchManager.QUERY to "giá vàng"), plan[1].extras)
     }
 
     @Test
