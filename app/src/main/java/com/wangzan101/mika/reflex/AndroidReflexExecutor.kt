@@ -61,6 +61,7 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
     /** When a reflex last paused someone else's music ([SystemClock.elapsedRealtime]); a bare "tiếp tục" resumes it. */
     @Volatile private var mediaPausedAt: Long = 0L
 
+    private val screenTools by lazy { ScreenTools(app) { runShellQuick(it) } }
     private val everyday by lazy { EverydayActions(app, ::findContactPhone) }
 
     private val starter = ActivityStarter { spec -> runCatching { app.startActivity(spec.toIntent()); true }.getOrDefault(false) }
@@ -88,8 +89,9 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
         ReflexIntent.ReadUnreadSms -> handleReadUnreadSms()
         ReflexIntent.ReadNotifications -> handleReadNotifications()
         is ReflexIntent.TaskControl -> handleTaskControl(intent, voiceWasSpeaking)
-        is ReflexIntent.YouTubeSearch -> launchFirst(DeepLinkPlans.youTube(intent.query, youtubePackages()), starter)
-        is ReflexIntent.PlayMusic -> launchFirst(DeepLinkPlans.music(intent.query, youtubePackages()), starter)
+        is ReflexIntent.YouTubeSearch -> (if (DeepLinkPlans.wantsToListen(intent.query)) everyday.listen(intent.query) else null)
+            ?: launchFirst(DeepLinkPlans.youTube(intent.query, youtubePackages()), starter)
+        is ReflexIntent.PlayMusic -> (if (intent.query.isNotBlank()) everyday.listen(intent.query) else null) ?: launchFirst(DeepLinkPlans.music(intent.query, youtubePackages()), starter)
         is ReflexIntent.MapsQuery -> launchFirst(
             DeepLinkPlans.maps(
                 intent.place,
@@ -103,7 +105,10 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
         is ReflexIntent.MediaControl -> pressMedia(intent.action)
         is ReflexIntent.CheckScam -> checkScam(intent.source)
         is ReflexIntent.ScamGuard -> scamGuard(intent.on)
-        is ReflexIntent.LookHelp, is ReflexIntent.Emergency,
+        is ReflexIntent.ScreenTap, is ReflexIntent.TypeText, ReflexIntent.ReadScreen, ReflexIntent.LockScreen, ReflexIntent.TakeScreenshot,
+        ReflexIntent.StorageLeft, ReflexIntent.OpenLastPhoto, is ReflexIntent.RingerMode, is ReflexIntent.LunarDate -> screenTools.run(intent)
+        is ReflexIntent.ReplyMessage, is ReflexIntent.OpenMessage, ReflexIntent.WhoWrote, ReflexIntent.ClearNotifications, is ReflexIntent.AppSearch,
+        is ReflexIntent.LookHelp, is ReflexIntent.Emergency, is ReflexIntent.CallFamily,
         is ReflexIntent.Weather, ReflexIntent.ReadNews, is ReflexIntent.OpenCamera, is ReflexIntent.ComposeSms,
         is ReflexIntent.ZaloRead, is ReflexIntent.ZaloSend, ReflexIntent.SendDraft -> everyday.run(intent)
         is ReflexIntent.Navigate -> navigate(intent.action, screenNavigator())
@@ -326,9 +331,14 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
                 actionTag = "brightness_${intent.action.name.lowercase()}",
             )
         } else {
-            openSettingsAction(Settings.ACTION_DISPLAY_SETTINGS)
+            // allowed once on this page, after that "tăng độ sáng" just works
+            val page = runCatching {
+                app.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+            if (!page) openSettingsAction(Settings.ACTION_DISPLAY_SETTINGS)
             ReflexOutcome.Handled(
-                spokenReply = "Đã mở cài đặt màn hình để bạn chỉnh độ sáng.",
+                spokenReply = if (page) "Vela cần được phép chỉnh độ sáng. Bật công tắc trên màn hình này một lần, rồi nói lại nhé."
+                    else "Đã mở cài đặt màn hình để bạn chỉnh độ sáng.",
                 actionTag = "brightness_panel",
             )
         }
@@ -394,6 +404,13 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
                     actionTag = "toggle_${intent.target.name.lowercase()}_${if (on) "on" else "off"}",
                 )
             }
+        }
+
+        // No helper: do it on the settings page itself, as a finger would
+        when (SettingsSwitch.set(app, intent.target, on) { openSettingsForTarget(intent.target) }) {
+            SettingsSwitch.Result.Already -> return ReflexOutcome.Handled(sanitizeReply("$label đang $verbVn sẵn rồi.".replaceFirstChar { it.titlecase() }), actionTag = "toggle_${intent.target.name.lowercase()}_already")
+            SettingsSwitch.Result.Done -> return ReflexOutcome.Handled(sanitizeReply("Đã $verbVn $label."), actionTag = "toggle_${intent.target.name.lowercase()}_${if (on) "on" else "off"}")
+            SettingsSwitch.Result.CouldNot -> Unit
         }
 
         // Unpaired fallback: open Android Settings.Panel or Settings.ACTION_* sheet immediately
@@ -648,7 +665,8 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
 
     private fun handleReadNotifications(): ReflexOutcome.Handled {
         val active = runCatching {
-            if (app.proactiveCreated) app.proactive.activeNotifications() else null
+            (if (app.proactiveCreated) app.proactive.activeNotifications() else null)
+                ?: com.wangzan101.mika.velahub.family.FamilyNoticeListener.active()
         }.getOrNull()
 
         if (active == null) {
@@ -734,7 +752,8 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
     }
 
     private fun newestNotification(): String? {
-        val active = runCatching { if (app.proactiveCreated) app.proactive.activeNotifications() else null }.getOrNull() ?: return null
+        val active = runCatching { (if (app.proactiveCreated) app.proactive.activeNotifications() else null)
+                ?: com.wangzan101.mika.velahub.family.FamilyNoticeListener.active() }.getOrNull() ?: return null
         return active.asSequence()
             .filter { !it.isOngoing && it.packageName != app.packageName }
             .sortedByDescending { it.postTime }

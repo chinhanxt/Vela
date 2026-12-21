@@ -104,12 +104,58 @@ sealed interface ReflexIntent {
     /** "gửi đi": send the message Vela just wrote (only acts when a draft is waiting). */
     data object SendDraft : ReflexIntent
 
+    /** "trả lời Nhân là mẹ ăn rồi": answer [target]'s last message (null = whoever wrote last), read back before it goes. */
+    data class ReplyMessage(val target: String?, val body: String) : ReflexIntent
+
+    /** "mở tin nhắn vừa rồi", "mở tin nhắn của Nhân": the chat itself, straight from its notification. */
+    data class OpenMessage(val target: String?) : ReflexIntent
+
+    /** "ai vừa nhắn tin": who wrote and what, over all messaging apps. */
+    data object WhoWrote : ReflexIntent
+
+    /** "xoá hết thông báo". */
+    data object ClearNotifications : ReflexIntent
+
+    /** "tìm nồi cơm trên shopee": the app's own search page. */
+    data class AppSearch(val app: SearchApp, val query: String) : ReflexIntent
+
+    /** "bấm vào Gửi": press what carries that label in the app on the screen. */
+    data class ScreenTap(val label: String) : ReflexIntent
+
+    /** "gõ chữ xin chào": write it into the box the cursor is in. */
+    data class TypeText(val text: String) : ReflexIntent
+
+    /** "đọc màn hình": read aloud what the app in front shows. */
+    data object ReadScreen : ReflexIntent
+    data object LockScreen : ReflexIntent
+    data object TakeScreenshot : ReflexIntent
+    data object StorageLeft : ReflexIntent
+    data object OpenLastPhoto : ReflexIntent
+    data class RingerMode(val mode: Ringer) : ReflexIntent
+
+    /** "hôm nay âm lịch ngày mấy": [dayOffset] 0 today, 1 tomorrow. */
+    data class LunarDate(val dayOffset: Int) : ReflexIntent
+
     /** "nhìn giúp tôi", "thuốc này là thuốc gì", "giấy này là giấy gì": photograph something and explain it aloud. */
     data class LookHelp(val mode: LookMode, val question: String) : ReflexIntent
 
-    /** "cứu tôi", "tôi bị ngã": call and message the emergency contacts with the phone's location. */
-    data class Emergency(val reason: String) : ReflexIntent
+    /**
+     * "cứu tôi", "tôi bị ngã": call and message the emergency contacts with the phone's location. [explicit] is a call
+     * for help ("cứu", "SOS", "có cháy"); otherwise the person only said they are unwell ("mệt quá", "đau ngực") and Vela
+     * asks first, calling when they say yes or cannot answer.
+     */
+    data class Emergency(val reason: String, val explicit: Boolean = true) : ReflexIntent
+
+    /**
+     * "gọi con", "gọi cho con gái", "gọi thằng Tuấn gấp": call family down the list until someone answers. [who] is the
+     * person named (null = whoever is first); [urgent] when "gấp": then nobody answering means a message with the location.
+     */
+    data class CallFamily(val who: String?, val urgent: Boolean) : ReflexIntent
 }
+
+enum class Ringer { Normal, Vibrate, Silent }
+
+enum class SearchApp { Shopee, Lazada, Tiki, TikTok, Facebook, ZingMp3, PlayStore }
 
 /** What the user wants explained in a photo; picks the instructions given to the vision model. */
 enum class LookMode {

@@ -28,4 +28,10 @@ class EverydaySpeechTest {
         assertEquals(listOf("Giá vàng tăng", "Mưa lớn ở miền Trung & Tây Nguyên", "A"), t)
         assertEquals("Tin mới nhất. Một, Giá vàng tăng. Hai, Mưa lớn ở miền Trung & Tây Nguyên. Ba, A.", NewsSpeech.spoken(t))
     }
+
+    @Test fun firstVideoIsNotAnAdvertisement() {
+        val page = """{"adSlotRenderer":{"videoId":"ADADADADADA"}},{"videoRenderer":{"videoId":"yIFbtYYsRJI","thumbnail":{},"title":{"runs":[{"text":"Bolero \u0026 Trữ Tình"}]}}}"""
+        org.junit.Assert.assertEquals("yIFbtYYsRJI" to "Bolero & Trữ Tình", ListenPick.first(page))
+        org.junit.Assert.assertNull(ListenPick.first("<html></html>"))
+    }
 }

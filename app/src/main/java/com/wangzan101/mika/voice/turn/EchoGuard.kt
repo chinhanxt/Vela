@@ -8,6 +8,24 @@ import java.util.Locale
  * recogniser hearing a loudspeaker gets those wrong first.
  */
 internal object EchoGuard {
+    /**
+     * Words that are a stretch of something long Vela said a moment ago. Unlike [isEcho] a short phrase is never one unless
+     * Vela was [sounding] while it was heard: "đặt nhắc nhở" may well be the person choosing from what Vela offered.
+     */
+    fun isStretchOf(heard: String, said: String, sounding: Boolean): Boolean {
+        val h = words(heard)
+        val s = words(said)
+        if (h.size < (if (sounding) 2 else LONG_TALK) || s.isEmpty()) return false
+        val span = (h.size * 3 / 2).coerceAtLeast(h.size + 1)
+        if (h.size <= 2) return isEcho(heard, said)
+        return (0..s.size step (h.size / 2).coerceAtLeast(1)).any { i ->
+            val piece = s.subList(i, minOf(s.size, i + span))
+            piece.isNotEmpty() && isEcho(h.joinToString(" "), piece.joinToString(" "))
+        }
+    }
+
+    private const val LONG_TALK = 5
+
     fun isEcho(heard: String, spoken: String): Boolean {
         val h = words(heard)
         val s = words(spoken)

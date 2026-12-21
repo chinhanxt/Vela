@@ -606,6 +606,16 @@ class ShellService(
 
     override fun openFile(path: String?): Bundle = deviceFileCall { ShellFiles.open(path, myUser, it) }
 
+    private val callListen by lazy { ShellCallListen(context) }
+
+    override fun openCallListen(owner: IBinder): Bundle = asCallAudioShell {
+        callListen.open(owner).also { result ->
+            if (result.getBoolean("ready")) returnedCallPipes.set(listOfNotNull(result.getParcelable<ParcelFileDescriptor>("audio")))
+        }
+    }
+
+    override fun stopCallListen(owner: IBinder) = asCallAudioShell { callListen.stop(owner) }
+
     override fun probeCallAudio(mode: Int): Bundle = asCallAudioShell { callAudio.probe(mode) }
 
     override fun openCallAudio(mode: Int, owner: IBinder): Bundle = asCallAudioShell {
@@ -695,7 +705,7 @@ class ShellService(
 
     override fun releaseAll() {
         synchronized(filePolicyLock) { filePolicy = null }
-        asCallAudioShell { callAudio.stopAll() }
+        asCallAudioShell { callAudio.stopAll(); callListen.stopAll() }
         restoreClip()
         synchronized(muted) { muted.packages() }.forEach { key ->
             AppAudioKey.parse(key)?.let { (pkg, user) -> audioMuted(pkg, user, false) } ?: synchronized(muted) { muted.remove(key) }

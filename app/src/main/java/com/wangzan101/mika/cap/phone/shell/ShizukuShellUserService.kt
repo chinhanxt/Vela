@@ -189,6 +189,10 @@ class ShizukuShellUserService : IMikaShell.Stub {
 
     override fun openCallAudio(mode: Int, owner: IBinder): Bundle = delegate.openCallAudio(mode, owner)
 
+    override fun openCallListen(owner: IBinder): Bundle = delegate.openCallListen(owner)
+
+    override fun stopCallListen(owner: IBinder) = delegate.stopCallListen(owner)
+
     override fun stopCallAudio(owner: IBinder) = delegate.stopCallAudio(owner)
 
     override fun flushCallAudio(owner: IBinder): Boolean = delegate.flushCallAudio(owner)

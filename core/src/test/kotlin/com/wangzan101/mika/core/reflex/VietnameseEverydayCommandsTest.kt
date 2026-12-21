@@ -91,8 +91,15 @@ class VietnameseEverydayCommandsTest {
     @Test
     fun oldBehaviourKept() {
         assertEquals(ReflexIntent.SetAlarm(7, 0), c("đặt báo thức bảy giờ sáng mai"))
-        assertTrue(c("gọi cho con trai") is ReflexIntent.QuickCall)
+        assertEquals(ReflexIntent.CallFamily("con trai", urgent = false), c("gọi cho con trai"))
         assertTrue(c("mở facebook") is ReflexIntent.OpenApp)
         assertTrue(c("bật wifi") is ReflexIntent.ToggleSetting)
+    }
+
+    @Test
+    fun rainWithoutSayingSky() {
+        assertEquals(ReflexIntent.Weather(null, 1), c("ngày mai có mưa không"))
+        assertEquals(ReflexIntent.Weather(null, 0), c("chiều nay có mưa không"))
+        assertFalse(c("mai có mua cam không") is ReflexIntent.SetAlarm)
     }
 }

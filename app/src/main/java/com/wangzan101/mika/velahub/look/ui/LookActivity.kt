@@ -80,6 +80,20 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.wangzan101.mika.velahub.look.LookCommand
+import com.wangzan101.mika.velahub.look.LookVoice
+import com.wangzan101.mika.velahub.sos.EmergencyContacts
+import com.wangzan101.mika.velahub.zalo.ZaloDriver
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
@@ -112,6 +126,8 @@ class LookActivity : ComponentActivity() {
     /** Asked again while this screen is still open: start over with the new question. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // brought back from Zalo ("gửi cho con"): the conversation goes on where it was
+        if (!intent.hasExtra(EXTRA_MODE)) return
         setIntent(intent)
         render()
     }
@@ -119,11 +135,10 @@ class LookActivity : ComponentActivity() {
     private var asked = 0
 
     /** Volume keys take the photo too: easier than the screen for shaky hands. */
-    private var onShutterKey: (() -> Unit)? = null
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        val shoot = onShutterKey
-        if (shoot != null && keyCode in SHUTTER_KEYS) {
+        val shoot = shootNow
+        if (shoot != null && keyCode in SHUTTER_KEYS && step is Step.Camera) {
             if (event?.repeatCount == 0) shoot()
             return true
         }
@@ -135,6 +150,7 @@ class LookActivity : ComponentActivity() {
         val mode = runCatching { LookMode.valueOf(intent.getStringExtra(EXTRA_MODE).orEmpty()) }.getOrDefault(LookMode.General)
         val question = intent.getStringExtra(EXTRA_QUESTION).orEmpty()
         val fromGallery = intent.getBooleanExtra(EXTRA_GALLERY, false)
+        step = Step.Camera
         setContent { key(turn) { LookScreen(mode, question, fromGallery) } }
     }
 
@@ -143,86 +159,166 @@ class LookActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    /** Where the screen is; the voice loop and the picture both follow it. */
+    private var step by mutableStateOf<Step>(Step.Camera)
+    private var listening by mutableStateOf(false)
+    private var allowed by mutableStateOf(false)
+    private var shootNow: (() -> Unit)? = null
+
+    override fun onStart() {
+        super.onStart()
+        // this screen talks with the person itself; Vela's own conversation waits until it is gone
+        app.talk.lend()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing) app.talk.giveBack()
+    }
+
     @Composable
     private fun LookScreen(mode: LookMode, question: String, fromGallery: Boolean) {
-        var step by remember { mutableStateOf<Step>(Step.Camera) }
         val camera = remember { LookCamera(this) }
-        var allowed by remember { mutableStateOf(checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
         val hide by remember { VelaDisplayPrefs.hideAiText(this) }.collectAsState()
         val scope = rememberCoroutineScope()
+        // what the person asked for; a question said at the camera ("thuốc này là gì") replaces it
+        var asked by remember { mutableStateOf(question) }
+        /** A photo was taken or picked: it comes back through here, wherever the request came from. */
+        val photo = remember { Channel<Uri?>(Channel.CONFLATED) }
 
-        fun explain(uri: Uri, said: String, previous: LookAnswer?) {
-            scope.launch {
-                val photo = withContext(Dispatchers.IO) { runCatching { decode(uri) }.getOrNull() }
-                if (photo == null) {
-                    step = Step.Trouble(null, "Vela không mở được ảnh. Bác chụp lại nhé.")
-                    app.reflex.say("Vela không mở được ảnh. Bác chụp lại nhé.")
-                    return@launch
-                }
-                step = Step.Thinking(photo)
-                app.reflex.say(if (previous == null) "Bác giữ yên nhé, Vela đang xem." else "Để Vela xem lại.")
-                val result = withContext(Dispatchers.IO) { runCatching { ask(mode, photo, said, previous) } }
-                result.onSuccess { answer ->
-                    step = Step.Answer(photo, answer, uri)
-                    if (answer.risk == LookRisk.Danger) buzz()
-                    app.reflex.say(answer.spoken)
-                }.onFailure {
-                    val text = "Vela chưa kết nối được để xem ảnh. Bác kiểm tra mạng rồi thử lại nhé."
-                    step = Step.Trouble(photo, text)
-                    app.reflex.say(text)
-                }
-            }
-        }
-
-        val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri != null) explain(uri, question, null)
-        }
+        val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> photo.trySend(uri) }
         fun shoot() {
-            if (step !is Step.Camera) return
-            camera.shoot(newPhotoFile()) { uri ->
-                if (uri != null) explain(uri, question, null) else app.reflex.say("Chưa chụp được. Bác chạm lại lần nữa nhé.")
-            }
+            if (step !is Step.Camera || !allowed) return
+            camera.shoot(newPhotoFile()) { uri -> photo.trySend(uri) }
         }
-        val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            allowed = granted
-            if (granted) step = Step.Camera else {
-                step = Step.Trouble(null, "Vela cần quyền dùng máy ảnh để nhìn giúp bác.")
-                app.reflex.say("Vela cần quyền dùng máy ảnh để nhìn giúp bác. Bác bấm cho phép nhé.")
-            }
-        }
-        fun start() {
-            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { allowed = true; step = Step.Camera }
-            else permission.launch(Manifest.permission.CAMERA)
-        }
+        DisposableEffect(Unit) { shootNow = { shoot() }; onDispose { shootNow = null } }
+        val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> allowed = granted }
         fun pick() = gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
-        val listen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-            val said = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            val now = step as? Step.Answer ?: return@rememberLauncherForActivityResult
-            if (said.isNotBlank()) explain(now.photoUri, said, now.answer)
+        /** Says [text], then hears the answer: what the person said over it or just after, or null. */
+        suspend fun talk(text: String?, waitMs: Long = WAIT_MS): String? {
+            listening = true
+            val began = android.os.SystemClock.uptimeMillis()
+            return try {
+                app.talk.exchange(text, waitMs, cutIn = step !is Step.Camera) {
+                    (if (step is Step.Camera) LookVoice.beforePhoto(it) else LookVoice.afterAnswer(it)) != LookCommand.Unclear
+                }.also {
+                    // how long and whether something was heard, never the words
+                    android.util.Log.i("VelaLook", "${step.javaClass.simpleName}: ${it?.length ?: 0} letters after ${android.os.SystemClock.uptimeMillis() - began} ms, understood ${it?.let { w -> (if (step is Step.Camera) LookVoice.beforePhoto(w) else LookVoice.afterAnswer(w)).javaClass.simpleName }}")
+                }
+            } finally { listening = false }
         }
 
+        /** Looks at [uri] and moves [step] to the answer, or to what went wrong. */
+        suspend fun explain(uri: Uri, said: String, previous: LookAnswer?) {
+            val bmp = withContext(Dispatchers.IO) { runCatching { decode(uri) }.getOrNull() }
+            if (bmp == null) { step = Step.Trouble(null, "Vela không mở được ảnh. Bác nói chụp lại nhé."); return }
+            step = Step.Thinking(bmp)
+            app.reflex.say(if (previous == null) "Bác giữ yên nhé, Vela đang xem." else "Để Vela xem lại.")
+            withContext(Dispatchers.IO) { runCatching { ask(mode, bmp, said, previous) } }.fold(
+                { a ->
+                    step = Step.Answer(bmp, a, uri)
+                    if (a.risk == LookRisk.Danger) buzz()
+                    if (previous == null) com.wangzan101.mika.velahub.family.FamilyLog.add(this@LookActivity, "look", a.title.ifBlank { "một tấm ảnh" } + if (a.risk == LookRisk.Danger) " (nguy hiểm)" else "")
+                },
+                { step = Step.Trouble(bmp, "Vela chưa kết nối được để xem ảnh. Bác kiểm tra mạng rồi nói chụp lại nhé.") },
+            )
+        }
+
+        // ---- the conversation: nothing on this screen has to be pressed ----
         LaunchedEffect(Unit) {
-            app.reflex.say(if (fromGallery) "Bác chọn ảnh cần xem nhé." else "Bác đưa máy ảnh vào thứ cần xem, rồi chạm vào màn hình để chụp nhé.")
-            if (fromGallery) pick() else start()
+            allowed = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (!allowed && !fromGallery) {
+                app.reflex.tell("Vela cần quyền dùng máy ảnh. Bác bấm cho phép một lần nhé.")
+                permission.launch(Manifest.permission.CAMERA)
+                if (withTimeoutOrNull(60_000) { while (!allowed) delay(200) } == null) { finish(); return@LaunchedEffect }
+            }
+            var lines: String? = if (fromGallery) null else "Bác đưa máy ảnh vào thứ cần xem. Nói chụp là Vela chụp cho bác nhé."
+            if (fromGallery) pick()
+            var quiet = 0
+            while (true) {
+                when (val s = step) {
+                    Step.Camera -> {
+                        // a photo may also come from a touch, the volume key or the gallery while Vela listens
+                        val heard = scope.async { talk(lines) }
+                        lines = null
+                        val taken: Uri? = select {
+                            photo.onReceive { it }
+                            heard.onAwait { null }
+                        }
+                        if (!heard.isCompleted) { heard.cancel(); app.talk.hush() }
+                        if (taken != null) { explain(taken, asked, null); continue }
+                        if (!heard.isCompleted) continue
+                        val said = runCatching { heard.await() }.getOrNull()
+                        if (said == null) {
+                            quiet++
+                            when (quiet) {
+                                1 -> lines = "Bác nói chụp khi đã thấy rõ trên màn hình nhé."
+                                // still nothing: maybe they do not know what to say; take it
+                                2 -> { app.reflex.tell("Vela chụp luôn nhé."); shoot() }
+                                5 -> { finish(); return@LaunchedEffect }
+                            }
+                            continue
+                        }
+                        quiet = 0
+                        when (val c = LookVoice.beforePhoto(said)) {
+                            is LookCommand.Shoot -> { c.question?.let { asked = it }; shoot() }
+                            LookCommand.Gallery -> { app.reflex.tell("Bác chọn ảnh nhé."); pick() }
+                            LookCommand.Done -> { app.reflex.tell("Vâng."); finish(); return@LaunchedEffect }
+                            else -> Unit
+                        }
+                    }
+                    is Step.Thinking -> delay(100)
+                    is Step.Answer -> {
+                        var say: String? = s.answer.spoken
+                        var silent = 0
+                        while (step === s) {
+                            val said = talk(say)
+                            say = null
+                            if (said == null) {
+                                silent++
+                                when (silent) {
+                                    1 -> say = "Bác muốn nghe lại thì nói đọc lại. Xem cái khác thì nói chụp lại. Muốn con cháu xem thì nói gửi cho con. Xong thì nói cảm ơn."
+                                    3 -> { finish(); return@LaunchedEffect }
+                                }
+                                continue
+                            }
+                            silent = 0
+                            when (val c = LookVoice.afterAnswer(said)) {
+                                LookCommand.ReadAgain -> say = s.answer.spoken
+                                LookCommand.Retake -> { step = Step.Camera; lines = "Bác đưa máy vào, nói chụp khi đã thấy rõ nhé." }
+                                LookCommand.Gallery -> { step = Step.Camera; pick() }
+                                LookCommand.SendFamily -> say = sendToFamily(s.photoUri, s.answer)
+                                LookCommand.Done -> { app.reflex.tell("Vâng. Khi cần bác cứ gọi Vela nhé."); finish(); return@LaunchedEffect }
+                                is LookCommand.Ask -> explain(s.photoUri, c.question, s.answer)
+                                else -> Unit
+                            }
+                        }
+                    }
+                    is Step.Trouble -> {
+                        val said = talk(s.text)
+                        val c = said?.let { LookVoice.afterAnswer(it) }
+                        when {
+                            said == null -> { quiet++; if (quiet > 2) { finish(); return@LaunchedEffect } }
+                            c == LookCommand.Done -> { finish(); return@LaunchedEffect }
+                            c == LookCommand.Gallery -> { step = Step.Camera; pick() }
+                            else -> { step = Step.Camera; lines = "Bác đưa máy vào, nói chụp khi đã thấy rõ nhé." }
+                        }
+                    }
+                }
+            }
         }
 
+        // ---- what is seen: big, few words, no buttons ----
         Column(
             Modifier.fillMaxSize().background(Ink).systemBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text("Nhìn giúp tôi", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
             when (val s = step) {
-                Step.Camera -> {
-                    if (allowed) {
-                        DisposableEffect(Unit) { onShutterKey = { shoot() }; onDispose { onShutterKey = null } }
-                        camera.Viewfinder(Modifier.fillMaxWidth().weight(1f)) { shoot() }
-                    } else {
-                        Spacer(1f)
-                        Big("Cho phép dùng máy ảnh", Orange) { start() }
-                    }
-                    Big("Chọn ảnh có sẵn", Slate) { pick() }
-                }
+                Step.Camera -> if (allowed) {
+                    camera.Viewfinder(Modifier.fillMaxWidth().weight(1f)) { shoot() }
+                } else Box(Modifier.weight(1f))
                 is Step.Thinking -> {
                     Photo(s.photo, Modifier.weight(1f))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -231,40 +327,60 @@ class LookActivity : ComponentActivity() {
                     }
                 }
                 is Step.Answer -> {
-                    Photo(s.photo, Modifier.height(170.dp))
+                    Photo(s.photo, Modifier.height(200.dp))
                     Verdict(s.answer.risk, s.answer.title)
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        Text(
-                            if (hide) "Vela đã đọc câu trả lời cho bác nghe. Bấm \"Đọc lại\" để nghe lần nữa." else s.answer.spoken,
-                            color = Color.White, fontSize = if (hide) 22.sp else 23.sp, lineHeight = 32.sp,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Big("Đọc lại", Orange, Modifier.weight(1f)) { app.reflex.say(s.answer.spoken) }
-                        Big("Hỏi thêm", Blue, Modifier.weight(1f)) {
-                            app.reflex.stopSpeaking()
-                            runCatching {
-                                listen.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
-                                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Bác hỏi thêm về ảnh này"))
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Big("Chụp lại", Slate, Modifier.weight(1f)) { app.reflex.stopSpeaking(); start() }
-                        Big("Gửi cho con", Green, Modifier.weight(1f)) { share(s.photoUri, s.answer) }
+                        if (!hide) Text(s.answer.spoken, color = Color.White, fontSize = 23.sp, lineHeight = 32.sp)
                     }
                 }
                 is Step.Trouble -> {
                     s.photo?.let { Photo(it, Modifier.height(200.dp)) }
                     Text(s.text, color = Color.White, fontSize = 24.sp, lineHeight = 32.sp, modifier = Modifier.weight(1f))
-                    Big("Chụp lại", Orange) { start() }
-                    Big("Chọn ảnh có sẵn", Slate) { pick() }
                 }
             }
-            Big("Xong", Color(0xFF2A2F3A)) { finish() }
+            Hint(step, listening)
         }
+    }
+
+    /** The words to say, beside a microphone that turns orange while Vela listens. */
+    @Composable private fun Hint(step: Step, listening: Boolean) {
+        val words = when (step) {
+            Step.Camera -> "Nói «chụp»"
+            is Step.Thinking -> ""
+            is Step.Answer -> "Nói «đọc lại» · «chụp lại» · «gửi cho con» · «cảm ơn»"
+            is Step.Trouble -> "Nói «chụp lại»"
+        }
+        if (words.isEmpty()) return
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(if (listening) Orange else Slate).padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Canvas(Modifier.size(34.dp)) {
+                val w = size.width
+                drawRoundRect(Color.White, topLeft = Offset(w * .32f, 0f), size = Size(w * .36f, w * .62f), cornerRadius = CornerRadius(w * .18f))
+                drawArc(Color.White, 0f, 180f, false, topLeft = Offset(w * .18f, w * .25f), size = Size(w * .64f, w * .55f), style = Stroke(w * .08f))
+                drawLine(Color.White, Offset(w / 2, w * .8f), Offset(w / 2, w), w * .08f)
+            }
+            Text(words, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
+        }
+    }
+
+    /**
+     * "Gửi cho con": the first family / emergency contact gets what Vela saw on Zalo, without a touch. Gives back what to
+     * say. Without anyone set up, Zalo's own share screen opens with the photo.
+     */
+    private suspend fun sendToFamily(uri: Uri, answer: LookAnswer): String {
+        val to = EmergencyContacts.effective(this).firstOrNull()
+        if (to == null) {
+            share(uri, answer)
+            return "Vela chưa biết gửi cho ai. Bác chọn người nhận trong Zalo, hoặc nhờ con cháu cài người liên hệ trong Cài đặt nhé."
+        }
+        app.reflex.tell("Vela gửi cho ${to.name} nhé.")
+        val text = "Vela nhờ xem giúp: " + answer.title.ifBlank { "một tấm ảnh" } + ". " + answer.spoken
+        val sent = runCatching { ZaloDriver(app) { null }.sendNow(to.zaloName.ifBlank { to.name }, to.phone, text) }.getOrDefault(false)
+        // come back from Zalo to this screen
+        startActivity(Intent(this, LookActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        return if (sent) "Đã gửi cho ${to.name} trên Zalo." else "Vela chưa gửi được Zalo cho ${to.name}."
     }
 
     // ------------------------------------------------------------------------------------------------ model
@@ -359,23 +475,13 @@ class LookActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun Big(label: String, color: Color, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
-        Button(
-            onClick, modifier.heightIn(min = 68.dp), shape = RoundedCornerShape(20.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
-        ) { Text(label, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 27.sp) }
-    }
-
-    @Composable private fun androidx.compose.foundation.layout.ColumnScope.Spacer(weight: Float) {
-        Box(Modifier.weight(weight))
-    }
-
     companion object {
         const val EXTRA_MODE = "mode"
         const val EXTRA_QUESTION = "question"
         const val EXTRA_GALLERY = "gallery"
         private val SHUTTER_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_CAMERA)
         private const val ASK_TIMEOUT_MS = 20_000L
+        private const val WAIT_MS = 9_000L
         private const val ZALO = "com.zing.zalo"
         private val Ink = Color(0xFF0B0D12)
         private val Orange = Color(0xFFF26A21)

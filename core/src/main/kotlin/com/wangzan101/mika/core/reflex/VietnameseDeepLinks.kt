@@ -52,7 +52,7 @@ internal object VietnameseDeepLinks {
     private val YT_OPEN_BARE = Regex("""^(?:mo|vao|bat|xem|coi)\s+$APP_WORD$YT\s+(.+)$""")
 
     // --- Music --------------------------------------------------------------------------------------------------------
-    private val MUSIC = Regex("""^(?:mo cho nghe|cho nghe|bat|mo|phat|choi|nghe)\s+(nhac(?:\s+.+)?|(?:bai hat|bai nhac|ca khuc)\s+.+)$""")
+    private val MUSIC = Regex("""^(?:mo cho nghe|cho nghe|bat|mo|phat|choi|nghe)\s+(nhac(?:\s+.+)?|(?:bai hat|bai nhac|ca khuc|lien khuc)\s+.+|(?:cai luong|vong co|tan co|dan ca|bolero|quan ho|hat cheo)(?:\s+.+)?)$""")
     private val MUSIC_BARE_BAI = Regex("""^(?:bat|mo|phat|nghe)\s+bai\s+(.+)$""")
     private val NOT_A_SONG_AFTER_BAI = Regex(
         """^(?:tap|hoc|giang|bao|viet|thi|van|kiem tra|thuoc|thuyet trinh|tho|doc|giai|toan)(?![\p{L}\p{N}])|""" +
@@ -166,7 +166,7 @@ internal object VietnameseDeepLinks {
     private fun matchYouTube(u: Utterance): ReflexIntent? {
         for (re in listOf(YT_OPEN_THEN, YT_SEARCH_ON, YT_SUFFIX, YT_HEAD, YT_OPEN_BARE)) {
             val raw = u.group(re) ?: continue
-            if (re === YT_OPEN_BARE && ACTION_FIRST.containsMatchIn(raw.ascii)) return null
+            if (re === YT_OPEN_BARE && !raw.ascii.startsWith("cai luong") && ACTION_FIRST.containsMatchIn(raw.ascii)) return null
             if (DEVICE_THING.containsMatchIn(raw.ascii)) return null
             val q = raw.cutLeading(LEADING_MEDIA_WORD)
             if (q.text.isEmpty()) return ReflexIntent.OpenApp(rawTarget = "youtube", normalizedTarget = "youtube")

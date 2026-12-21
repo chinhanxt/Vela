@@ -93,7 +93,7 @@ fun VelaCallScamSheet(
         if (granted) {
             guardian.startLiveRadar()
         } else {
-            speaker.speak("Bạn hãy cấp quyền Micro để Vela nghe loa ngoài và phát hiện lừa đảo trong cuộc gọi.")
+            speaker.speak("Bạn hãy cấp quyền Micro để Vela nghe cuộc gọi và phát hiện lừa đảo.")
         }
     }
 
@@ -455,7 +455,7 @@ fun VelaCallScamSheet(
                     }
                     if (uiState.transcriptLines.isEmpty()) {
                         Text(
-                            text = "Đang lắng nghe âm thanh từ loa ngoài hoặc cuộc gọi Zalo...",
+                            text = "Đang chờ nghe được tiếng trong cuộc gọi...",
                             style = MikaType.Caption,
                             color = c.ink3,
                         )

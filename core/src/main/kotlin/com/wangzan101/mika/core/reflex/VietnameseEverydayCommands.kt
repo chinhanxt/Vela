@@ -40,7 +40,8 @@ internal object VietnameseEverydayCommands {
     // --- Weather & news ---------------------------------------------------------------------------------------------------
     private val WEATHER = Regex(
         """(?<![\p{L}])(?:thoi tiet|du bao thoi tiet|nhiet do ngoai troi)(?![\p{L}])|""" +
-            """^(?:hom nay|ngay mai|mai|bay gio|chieu nay|toi nay|sang nay)?\s*(?:troi|o\s+\S+(?:\s+\S+)?\s+troi)\s+(?:co\s+)?(?:mua|nang|lanh|nong|ret|dep)""",
+            """^(?:hom nay|ngay mai|mai|bay gio|chieu nay|toi nay|sang nay)?\s*(?:troi|o\s+\S+(?:\s+\S+)?\s+troi)\s+(?:co\s+)?(?:mua|nang|lanh|nong|ret|dep)|""" +
+            """^(?:hom nay|ngay mai|mai|chieu nay|toi nay|sang nay|sang mai|chieu mai)\s+(?:co\s+)?(?:mua|nang|lanh|nong|ret)(?:\s+(?:to|lon|nhieu|khong|ko|chu|a|ha|vay|gio|nua))*$""",
     )
     private val WEATHER_NOT = Regex("""(?<![\p{L}])(?:tai sao|vi sao|la gi|nghia la|giai thich|anh huong)(?![\p{L}])""")
     private val WEATHER_TOMORROW = Regex("""(?<![\p{L}])(?:ngay mai|mai)(?![\p{L}])""")

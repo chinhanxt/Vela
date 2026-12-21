@@ -37,14 +37,39 @@ internal object A11yTreeDump {
         val say = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 val text = intent?.getStringExtra("text") ?: return
+                // `--ez real true`: really call and message the family list, only for a test the person agreed to
+                val real = intent.getBooleanExtra("real", false)
                 val app = service.application as? com.wangzan101.mika.MikaApp ?: return
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
                     val t0 = android.os.SystemClock.elapsedRealtime()
                     val match = app.reflex.match(text)
+                    // `--ez chat true`: words no quick command takes go into the conversation, as if spoken on Vela's screen
+                    if (match == null && intent.getBooleanExtra("chat", false)) {
+                        val size = app.chat.ui.value.exchanges.size
+                        app.talk.typed(text)
+                        var first = 0L
+                        kotlinx.coroutines.withTimeoutOrNull(60_000) {
+                            while (true) {
+                                val ex = app.chat.ui.value.exchanges.let { l -> l.lastOrNull()?.takeIf { l.size > size } }
+                                if (first == 0L && !ex?.draft.isNullOrBlank()) first = android.os.SystemClock.elapsedRealtime() - t0
+                                if (ex != null && ex.status != com.wangzan101.mika.chat.ui.ExchangeStatus.Working) {
+                                    Log.i("VelaSay", "CHAT first=$first ms all=${android.os.SystemClock.elapsedRealtime() - t0} ms ${ex.status.javaClass.simpleName}: ${(ex.deskReply ?: ex.status.toString()).take(200)}")
+                                    break
+                                }
+                                kotlinx.coroutines.delay(40)
+                            }
+                        } ?: Log.i("VelaSay", "CHAT still working after 60 s")
+                        return@launch
+                    }
                     if (match == null) { Log.i("VelaSay", "PASS (no reflex) text=$text"); return@launch }
                     // emergencies are only ever drilled from here: never text or call real family while testing
-                    if (match is com.wangzan101.mika.core.reflex.ReflexIntent.Emergency) {
-                        com.wangzan101.mika.velahub.sos.EmergencyActivity.drill(app)
+                    if (!real && match is com.wangzan101.mika.core.reflex.ReflexIntent.CallFamily) {
+                        com.wangzan101.mika.velahub.sos.EmergencyActivity.family(app, drill = true)
+                        Log.i("VelaSay", "${android.os.SystemClock.elapsedRealtime() - t0} ms $match -> DRILL")
+                        return@launch
+                    }
+                    if (!real && match is com.wangzan101.mika.core.reflex.ReflexIntent.Emergency) {
+                        com.wangzan101.mika.velahub.sos.EmergencyActivity.open(app, match.reason, match.explicit, drill = true)
                         Log.i("VelaSay", "${android.os.SystemClock.elapsedRealtime() - t0} ms $match -> DRILL")
                         return@launch
                     }
@@ -55,6 +80,16 @@ internal object A11yTreeDump {
         }
         runCatching {
             ContextCompat.registerReceiver(service, say, IntentFilter("com.wangzan101.mika.debug.SAY"), ContextCompat.RECEIVER_EXPORTED)
+            // `am broadcast -a com.wangzan101.mika.debug.FAMILY --es from Lan --es text "Vela ơi mẹ thế nào"`: a family request, answer only logged
+            ContextCompat.registerReceiver(service, object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    com.wangzan101.mika.velahub.family.FamilyInbox.get(service).simulate(intent?.getStringExtra("from").orEmpty(), intent?.getStringExtra("text").orEmpty())
+                }
+            }, IntentFilter("com.wangzan101.mika.debug.FAMILY"), ContextCompat.RECEIVER_EXPORTED)
+            // `am broadcast -a com.wangzan101.mika.debug.FALL`: as if the phone felt a fall (a drill: nobody is called)
+            ContextCompat.registerReceiver(service, object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) { com.wangzan101.mika.velahub.sos.EmergencyActivity.fall(service, drill = true) }
+            }, IntentFilter("com.wangzan101.mika.debug.FALL"), ContextCompat.RECEIVER_EXPORTED)
         }
     }
 

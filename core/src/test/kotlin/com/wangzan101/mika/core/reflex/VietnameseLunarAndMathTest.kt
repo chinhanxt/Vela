@@ -151,9 +151,9 @@ class VietnameseLunarAndMathTest {
             VietnameseLunarAndMath.classify("Thứ tư tuần sau là ngày mấy?", anchor),
         )
 
-        // Existing System 1 QueryDate and System 2 Lunar pass-through contracts remain intact
+        // QueryDate is unchanged; the lunar day is now answered on the phone (VietnameseToolCommands), no longer left to the agent
         assertEquals(ReflexIntent.QueryDate, VietnameseReflexClassifier.classify("Bữa nay ngày mấy rồi con"))
-        assertNull(VietnameseReflexClassifier.classify("Hôm nay là mùng mấy âm lịch?"))
+        assertEquals(ReflexIntent.LunarDate(0), VietnameseReflexClassifier.classify("Hôm nay là mùng mấy âm lịch?"))
         assertNull(VietnameseLunarAndMath.classify("Hôm nay là mùng mấy âm lịch?", anchor))
     }
 

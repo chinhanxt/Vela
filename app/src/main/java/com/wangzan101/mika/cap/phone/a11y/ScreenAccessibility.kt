@@ -36,6 +36,9 @@ open class ScreenAccessibility : AccessibilityService() {
         super.onServiceConnected()
         // The scam shield (calls + messages) lives as long as this service does, even if Vela's screen is never opened
         runCatching { com.wangzan101.mika.velahub.callscam.VelaCallScamGuardian.get(applicationContext) }
+        // this service runs all the time, so it is where a fall can be felt ([FallWatch])
+        runCatching { com.wangzan101.mika.velahub.sos.FallWatch.start(applicationContext) }
+        runCatching { com.wangzan101.mika.velahub.family.FamilyInbox.get(applicationContext).start() }
         com.wangzan101.mika.velahub.zalo.A11yTreeDump.register(this)
         // 不少 App 把显示结果的文字控件标成「对无障碍不重要」,不读它们就看不到结果;配置文件里已声明,
         // 这里再按运行时补一次,防止系统沿用旧的服务配置
@@ -66,6 +69,7 @@ open class ScreenAccessibility : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        runCatching { com.wangzan101.mika.velahub.sos.FallWatch.stop(applicationContext) }
         clearInstance()
         super.onDestroy()
     }
@@ -104,6 +108,7 @@ open class ScreenAccessibility : AccessibilityService() {
             if (app.phone.smsLogin.isPrivate(pkg)) return
             com.wangzan101.mika.velahub.callscam.VelaCallScamGuardian.get(app)
                 .onNotificationEvent(pkg, event.parcelableData, event.text.toList())
+            com.wangzan101.mika.velahub.family.FamilyInbox.get(app).onNotification(pkg, event.parcelableData)
         }
     }
 
@@ -121,6 +126,8 @@ open class ScreenAccessibility : AccessibilityService() {
         // 只数主屏上的用户交互,不留文字等内容;回锁义务据此判断用户有没有接着用手机
         if (event.eventType in MAIN_INTERACTIONS && eventDisplayId == Display.DEFAULT_DISPLAY) {
             mainInteractions.incrementAndGet()
+            // "mẹ dùng điện thoại lần cuối lúc…" for the family report: only the time, never what was touched
+            com.wangzan101.mika.velahub.family.FamilyLog.active(applicationContext)
             // 用户在主屏上点了能开出 App 的地方(通知栏、桌面、最近任务):只有这几处开的 App 会落到焦点所在的 Mika 屏上。
             // 用户在自己的 App 里点来点去不算,不然任务这时开的 App 会被当成用户开的(挪到主屏、不静音)
             if (event.eventType in MAIN_TAPS && event.packageName?.toString() in launchSurfaces) lastMainTapAt = SystemClock.uptimeMillis()
@@ -138,6 +145,9 @@ open class ScreenAccessibility : AccessibilityService() {
         val access = app?.appAccess?.current()
         if (access != null && access.denial(event.packageName?.toString()) != null) return
         app?.runningCalls?.onCallerLabelEvent(this, event)
+        if (app != null && event.packageName?.toString() == "com.zing.zalo" && event.eventType != AccessibilityEvent.TYPE_VIEW_SCROLLED && eventDisplayId == Display.DEFAULT_DISPLAY) {
+            com.wangzan101.mika.velahub.family.FamilyInbox.get(app).onZaloScreen { rootInActiveWindow }
+        }
         if (app != null && app.teachReady && app.teach.wantsEvents()) {
             if (eventDisplayId != Display.INVALID_DISPLAY) {
                 com.wangzan101.mika.teach.TeachEvents.capture(event, eventDisplayId)?.let(app.teach::offer)

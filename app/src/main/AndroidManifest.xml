@@ -396,6 +396,17 @@
                 android:value="ongoing" />
         </service>
 
+        <!-- Tin nhắn của người nhà ("Vela ơi…") và kiểm tra tin lừa đảo: thấy cả thông báo được cập nhật và khi bật Không làm phiền. -->
+        <service
+            android:name=".velahub.family.FamilyNoticeListener"
+            android:exported="false"
+            android:label="Vela: tin nhắn người nhà"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".task.TaskService"
             android:exported="false"

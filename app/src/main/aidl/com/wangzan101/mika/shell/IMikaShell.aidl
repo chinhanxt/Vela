@@ -178,6 +178,10 @@ interface IMikaShell {
     // 恢复这份 App 的 PLAY_AUDIO 时一并撤掉
     boolean silencePlayers(String packageName, int userId) = 70;
 
+    // 只听用户自己正在打的电话(防诈骗):不静音、不出声、不用免提。结果 ready、source、rate(16000)、audio(单声道 PCM16LE 管道)
+    Bundle openCallListen(IBinder owner) = 71;
+    void stopCallListen(IBinder owner) = 72;
+
     // 沿用早先定下的销毁事务号;AIDL 要求要么全部方法编号要么都不编号
     void destroy() = 16777114;
 }
