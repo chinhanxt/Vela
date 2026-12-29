@@ -101,17 +101,7 @@ flowchart LR
 
 AI chỉ là bộ não. Bảy lớp bao quanh giữ cho nó làm đúng, dừng được và an toàn. Đổi mô hình khác, bảy lớp vẫn giữ nguyên.
 
-<img src="../docs/media/vela/bay-lop.webp" width="100%" alt="Sơ đồ bảy lớp harness của Vela quanh LLM: thực thi, công cụ, ngữ cảnh, vòng đời, quan sát, kiểm chứng, quản trị">
-
-| Lớp | Vela làm gì |
-|---|---|
-| 1. **Thực thi** (Execution) | Con trỏ bay tới nút, bấm, gõ, kéo. Nút dời chỗ thì bỏ. |
-| 2. **Công cụ** (Tools) | Hơn 90 việc. Mỗi việc có hạn giờ, gọi lặp thì nhắc AI. |
-| 3. **Ngữ cảnh** (Context) | Nhớ thói quen, điều được dặn và đường đi trong ứng dụng. |
-| 4. **Vòng đời** (Lifecycle) | “Dừng lại”, đổi ý giữa chừng, rồi “làm tiếp đi”. |
-| 5. **Quan sát** (Observability) | Sổ ghi lỗi nằm trên máy, không có tên người, xóa được. |
-| 6. **Kiểm chứng** (Verification) | Đọc lại màn hình rồi mới được nói “đã xong”. |
-| 7. **Quản trị** (Governance) | Làm ngay, hỏi trước, hoặc từ chối. Gửi tin còn đếm ba giây. |
+<img src="../docs/media/vela/bay-lop.webp" width="100%" alt="Sơ đồ bảy lớp harness quanh LLM. 1. Thực thi: Con trỏ bay tới nút, bấm, gõ, kéo. Nút dời chỗ thì bỏ. 2. Công cụ: Hơn 90 việc. Mỗi việc có hạn giờ, gọi lặp thì nhắc AI. 3. Ngữ cảnh: Nhớ thói quen, điều được dặn và đường đi trong ứng dụng. 4. Vòng đời: “Dừng lại”, đổi ý giữa chừng, rồi “làm tiếp đi”. 5. Quan sát: Sổ ghi lỗi nằm trên máy, không có tên người, xóa được. 6. Kiểm chứng: Đọc lại màn hình rồi mới được nói “đã xong”. 7. Quản trị: Làm ngay, hỏi trước, hoặc từ chối. Gửi tin còn đếm ba giây.">
 
 <sub>Theo khung ETCLOVG, [khảo sát Agent Harness Engineering, 2026](https://picrew.github.io/LLM-Harness/main.pdf).</sub>
 
