@@ -26,7 +26,7 @@
 
 <header><div class="wrap">
   <a class="logo" href="#"><svg aria-hidden="true"><use href="#v"/></svg>Vela</a>
-  <nav aria-label="Các phần"><a href="#agent">Agent</a><a href="#an-toan">Chống lừa đảo</a><a href="#kien-truc">Kiến trúc</a><a href="#so-do">Hiệu quả</a><a href="https://github.com/chinhanxt/Vela">GitHub</a></nav>
+  <nav aria-label="Các phần"><a href="#agent">Agent</a><a href="#an-toan">Chống lừa đảo</a><a href="#so-do">Hiệu quả</a><a href="#kien-truc">Kiến trúc</a><a href="#bay-lop">7 lớp</a><a href="https://github.com/chinhanxt/Vela">GitHub</a></nav>
   <a class="btn" href="#tai">Tải về</a>
 </div></header>
 
@@ -176,6 +176,16 @@
     <div><h3>Vela không bao giờ</h3><ul><li>Bấm trả tiền hay gõ mật khẩu thay người dùng</li><li>Gửi tin khi chưa nghe đồng ý</li><li>Tự tăng âm lượng</li></ul></div>
     <div><h3>Mã nguồn mở, từ gốc tới ngọn</h3><ul><li><a href="https://github.com/wangzan101/Mika">Mika</a>, Apache 2.0: khung điều khiển điện thoại</li><li><a href="https://github.com/k2-fsa/sherpa-onnx">sherpa-onnx</a> và <a href="https://github.com/pipecat-ai/smart-turn">Smart Turn</a>: nhận giọng trên máy</li><li><a href="https://github.com/LarryWg/freedive">freedive</a>, MIT: cách bay con trỏ và soát nút</li></ul></div>
   </div>
+</div></section>
+
+<section class="harness" id="bay-lop"><div class="wrap">
+  <h2>AI chỉ là bộ não, <span>bảy lớp giữ cho nó làm đúng</span></h2>
+  <p class="lead">Gọi được một mô hình AI thì chưa đủ để giao điện thoại của ba mẹ cho nó. Quanh bộ não là một bộ khung, tiếng Anh gọi là harness.</p>
+  <div class="hl">
+    <svg class="vong" viewBox="0 0 520 520" role="img" aria-label="Bảy vòng tròn bao quanh LLM, mỗi vòng là một lớp"><circle class="v" data-l="0" cx="260" cy="260" r="76"/><circle class="v" data-l="1" cx="260" cy="260" r="103"/><circle class="v" data-l="2" cx="260" cy="260" r="130"/><circle class="v" data-l="3" cx="260" cy="260" r="157"/><circle class="v" data-l="4" cx="260" cy="260" r="184"/><circle class="v" data-l="5" cx="260" cy="260" r="211"/><circle class="v" data-l="6" cx="260" cy="260" r="238"/><circle class="nao" cx="260" cy="260" r="58"/><text class="llm" x="260" y="270">LLM</text><g class="so" data-l="0"><circle cx="260" cy="184" r="12"/><text x="260" y="189">1</text></g><g class="so" data-l="1"><circle cx="260" cy="157" r="12"/><text x="260" y="162">2</text></g><g class="so" data-l="2"><circle cx="260" cy="130" r="12"/><text x="260" y="135">3</text></g><g class="so" data-l="3"><circle cx="260" cy="103" r="12"/><text x="260" y="108">4</text></g><g class="so" data-l="4"><circle cx="260" cy="76" r="12"/><text x="260" y="81">5</text></g><g class="so" data-l="5"><circle cx="260" cy="49" r="12"/><text x="260" y="54">6</text></g><g class="so" data-l="6"><circle cx="260" cy="22" r="12"/><text x="260" y="27">7</text></g></svg>
+    <ol><li data-l="0"><b>Thực thi</b><i lang="en">Execution</i><p>Con trỏ bay tới nút, bấm, gõ, kéo. Nút dời chỗ thì bỏ.</p></li><li data-l="1"><b>Công cụ</b><i lang="en">Tools</i><p>Hơn 90 việc. Mỗi việc có hạn giờ, gọi lặp thì nhắc AI.</p></li><li data-l="2"><b>Ngữ cảnh</b><i lang="en">Context</i><p>Nhớ thói quen, điều được dặn và đường đi trong ứng dụng.</p></li><li data-l="3"><b>Vòng đời</b><i lang="en">Lifecycle</i><p>“Dừng lại”, đổi ý giữa chừng, rồi “làm tiếp đi”.</p></li><li data-l="4"><b>Quan sát</b><i lang="en">Observability</i><p>Sổ ghi lỗi nằm trên máy, không có tên người, xóa được.</p></li><li data-l="5"><b>Kiểm chứng</b><i lang="en">Verification</i><p>Đọc lại màn hình rồi mới được nói “đã xong”.</p></li><li data-l="6"><b>Quản trị</b><i lang="en">Governance</i><p>Làm ngay, hỏi trước, hoặc từ chối. Gửi tin còn đếm ba giây.</p></li></ol>
+  </div>
+  <p class="cond">Đổi mô hình khác, bảy lớp vẫn giữ nguyên. Theo khung ETCLOVG trong <a href="https://picrew.github.io/LLM-Harness/main.pdf">khảo sát Agent Harness Engineering, 2026</a>.</p>
 </div></section>
 
 <section><div class="wrap">

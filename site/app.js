@@ -133,3 +133,15 @@ else {
   const io = new IntersectionObserver(l => l.forEach(e => { if (e.isIntersecting) { e.target.classList.remove('cho'); io.unobserve(e.target) } }), { threshold: .25 })
   document.querySelectorAll('.waf,.bars').forEach(x => { const p = document.createElement('div'); x.replaceWith(p); p.append(x); p.className = 'cho'; io.observe(p) })
 }
+
+// Bảy lớp: vòng và dòng chữ cùng số sáng cùng lúc, tự chạy khi đang nhìn thấy, rê chuột thì dừng ở lớp đó.
+{
+  const box = document.querySelector('.hl'), parts = [...box.querySelectorAll('[data-l]')]
+  let at = 0, over = false, near = false
+  const light = n => { at = n; parts.forEach(p => p.classList.toggle('on', +p.dataset.l === n)) }
+  parts.forEach(p => p.addEventListener('pointerenter', () => { over = true; light(+p.dataset.l) }))
+  box.addEventListener('pointerleave', () => { over = false })
+  new IntersectionObserver(l => { near = l[0].isIntersecting }, { threshold: .2 }).observe(box)
+  light(0)
+  if (!calm) setInterval(() => { if (near && !over) light((at + 1) % 7) }, 1900)
+}
