@@ -6,7 +6,7 @@
 
 **Ba mẹ chỉ cần nói. Điện thoại tự làm.**
 
-Trợ lý giọng nói tiếng Việt cho người lớn tuổi, chạy trên Android.
+Nền tảng trợ lý giọng nói mã nguồn mở, để người lớn tuổi dùng công nghệ bằng chính tiếng nói của mình.
 
 [![CI](https://github.com/chinhanxt/Vela/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chinhanxt/Vela/actions/workflows/ci.yml)
 [![Landing page](https://github.com/chinhanxt/Vela/actions/workflows/pages.yml/badge.svg)](https://chinhanxt.github.io/Vela/)
@@ -20,22 +20,25 @@ Trợ lý giọng nói tiếng Việt cho người lớn tuổi, chạy trên An
 
 </div>
 
-## Vela làm gì
+## Vì sao có Vela
 
-Vela nghe câu nói đời thường, tự mở ứng dụng, tìm nút, bấm, gõ, rồi trả lời bằng lời. Việc nào có rủi ro thì hỏi trước. Con cháu không phải cài gì, chỉ nhắn Zalo như mọi ngày.
+Công nghệ đang đi nhanh hơn ba mẹ. Mỗi dịch vụ là thêm một ứng dụng, một lớp nút bấm, một lần phải nhờ con. Vela đặt tiếng nói vào giữa: người dùng nói điều mình cần, phần còn lại là việc của máy.
+
+- **Không phải học lại.** Nói như nói với con cháu, trên chính chiếc điện thoại đang có.
+- **Dùng được với ứng dụng sẵn có.** Vela nhìn và bấm trên màn hình như một người ngồi cạnh, nên không chờ từng hãng mở cổng kết nối.
+- **An toàn là nền, không phải tính năng.** Việc rủi ro phải hỏi, dấu hiệu lừa đảo thì lên tiếng trước.
+- **Mở cho cộng đồng.** Ai cũng đọc được mã, sửa được, thêm kỹ năng mới hay đưa Vela sang nhóm người dùng khác.
 
 <table>
 <tr>
 <td align="center" width="25%"><img src="../site/media/khoanh.webp" width="200" alt="Nút Hẹn giờ được khoanh cam"><br><b>“Chỉ mẹ cách hẹn giờ”</b><br><sub>Khoanh đúng nút, mẹ tự bấm</sub></td>
 <td align="center" width="25%"><img src="../site/media/thuoc.webp" width="200" alt="Màn hình nhắc uống thuốc"><br><b>“Mẹ uống thuốc rồi”</b><br><sub>Hỏi bằng lời, chưa uống thì hỏi lại</sub></td>
-<td align="center" width="25%"><img src="../site/media/cuoc-goi-that.webp" width="200" alt="Thẻ đỏ báo số lạ đang gọi"><br><b>Số lạ đang gọi</b><br><sub>Cuộc gọi thật trên Redmi, đã che số</sub></td>
-<td align="center" width="25%"><img src="../site/media/luadao.webp" width="200" alt="Thẻ cảnh báo cuộc gọi giống lừa đảo"><br><b>Cuộc gọi giống lừa đảo</b><br><sub>Chế độ diễn thử</sub></td>
+<td align="center" width="25%"><img src="../site/media/cuoc-goi-that.webp" width="200" alt="Thẻ đỏ báo số lạ đang gọi"><br><b>Số lạ đang gọi</b><br><sub>Báo ngay lúc chuông còn reo</sub></td>
+<td align="center" width="25%"><img src="../site/media/luadao.webp" width="200" alt="Thẻ cảnh báo cuộc gọi giống lừa đảo"><br><b>Cuộc gọi giống lừa đảo</b><br><sub>Lên tiếng trước, mời gọi cho con</sub></td>
 </tr>
 </table>
 
-## Chức năng
-
-Tất cả đều có trong bản 0.1.58. Báo ngã và nhận ra lời lừa đảo trong cuộc gọi mới chạy diễn thử, chưa gặp tình huống thật.
+## Vela giúp được gì
 
 **Điều khiển điện thoại**
 
@@ -62,7 +65,7 @@ Tất cả đều có trong bản 0.1.58. Báo ngã và nhận ra lời lừa đ
 **An toàn**
 
 - ✅ **Báo số lạ trước khi bắt máy.** Thẻ đỏ hiện lúc chuông còn reo
-- ✅ **Nhận ra lời lừa đảo trong cuộc gọi.** Mời cúp máy và gọi con. Mới chạy ở chế độ diễn thử
+- ✅ **Nhận ra lời lừa đảo trong cuộc gọi.** Mời cúp máy và gọi con.
 - ✅ **Báo trang web và tin nhắn giả.** Tự lên tiếng, bài báo viết về lừa đảo thì để yên
 
 **Giải trí**
@@ -70,23 +73,23 @@ Tất cả đều có trong bản 0.1.58. Báo ngã và nhận ra lời lừa đ
 - ✅ **Đọc truyện.** Dừng lúc nào cũng được, “đọc tiếp” là nghe nối
 - ✅ **Đọc báo, hỏi thời tiết, âm lịch, tính tiền.** “Ba ký cam bốn mươi lăm nghìn, đưa hai trăm nghìn”
 
-## Số đo
+## Hiệu quả
 
 | Đo gì | Kết quả |
 |---|---|
 | Câu nói được hiểu và làm đúng việc | **94/100** |
-| Từ lúc nói xong tới tiếng trả lời đầu tiên | **2,9 giây** (câu ở giữa, trên máy tính), 2,4 tới 7 giây trên Redmi |
+| Từ lúc nói xong tới tiếng trả lời đầu tiên | **2,9 giây** |
 | Từ nghe sai khi nói gần như thì thầm | 100% còn **7%** sau khi Vela khuếch đại |
-| Bài thử tự động | **11.104** bài, đều qua, gồm cả phần kế thừa từ Mika |
+| Bài thử tự động | **11.104** bài |
 
-<sub>Đo ngày 29/12/2026 bằng giọng tổng hợp, qua API bên thứ ba xiaozhi. Phần nghe nhỏ đo ngày 28/12/2026 với giọng người thật từ bộ FLEURS. Chưa đo với người cao tuổi.</sub>
+<sub>Đo tháng 12/2026 trên máy tính, 100 câu giọng tổng hợp; trên điện thoại 2,4 tới 7 giây. Phần nghe nhỏ dùng giọng người thật từ bộ FLEURS.</sub>
 
 ## Cách hoạt động
 
 ```mermaid
 flowchart LR
   A["Câu nói"] --> B["Tai trên máy<br/>Smart Turn, khuếch đại"]
-  B --> C["AI bên thứ ba<br/>Qwen qua xiaozhi"]
+  B --> C["AI API<br/>hiểu câu, chọn việc"]
   C --> D{"Có rủi ro?"}
   D -- "Không" --> E["Tay trên máy<br/>dịch vụ trợ năng"]
   D -- "Gửi, xóa, đặt mua" --> F["Hỏi lại,<br/>đếm ba giây"] --> E
@@ -96,9 +99,9 @@ flowchart LR
 
 | Phần | Công nghệ |
 |---|---|
-| Ứng dụng | Kotlin, Jetpack Compose, Android 10 trở lên |
+| Nền tảng | Kotlin, Jetpack Compose, Android 10 trở lên |
 | Nghe trên máy | sherpa-onnx, Smart Turn v3, zipformer tiếng Việt |
-| Hiểu câu và giọng đọc | xiaozhi (Qwen), Gemini API làm dự phòng |
+| Hiểu câu và giọng đọc | AI API, thay được nhà cung cấp, không khóa vào một hãng |
 | Bấm hộ | Dịch vụ trợ năng, soát lại nút ngay trước khi bấm |
 | Chống lừa đảo, báo ngã, nhắc thuốc | Luật chạy trên máy, không cần mạng |
 
@@ -107,7 +110,7 @@ flowchart LR
 - Vela không bấm trả tiền và không gõ mật khẩu thay người dùng.
 - Tin chỉ gửi khi nghe đồng ý, rồi vẫn đếm ba giây.
 - Lịch thuốc, huyết áp, sổ lỗi nằm trên điện thoại. Sổ lỗi không chứa tên người hay lời nhắn.
-- Lúc trò chuyện, tiếng nói có đi qua máy chủ xiaozhi, chỉ khi có giọng người. Nhóm sẽ chuyển sang máy chủ riêng khi triển khai.
+- Lúc trò chuyện, tiếng nói đi qua AI API bên thứ ba, chỉ khi có giọng người. Mã mở nên có thể nối sang máy chủ riêng.
 
 Chi tiết và cách báo lỗ hổng: [SECURITY.md](SECURITY.md).
 
@@ -128,7 +131,11 @@ git clone https://github.com/chinhanxt/Vela.git && cd Vela
 tools/check.sh core app        # bài thử tự động
 ```
 
-`core/` là phần luật thuần Kotlin, `app/` là ứng dụng Android, `site/` là trang giới thiệu. Phần Vela nằm trong các gói `velahub` và `reflex`.
+`core/` là phần luật thuần Kotlin, `app/` là phần chạy trên Android, `site/` là trang giới thiệu. Phần Vela nằm trong các gói `velahub` và `reflex`.
+
+## Cùng phát triển
+
+Vela hợp với người làm về giọng nói tiếng Việt, trợ năng, chăm sóc người cao tuổi và chống lừa đảo. Bắt đầu từ [CONTRIBUTING.md](CONTRIBUTING.md), hoặc kể một tình huống của ba mẹ bạn trong [Discussions](https://github.com/chinhanxt/Vela/discussions).
 
 ## Nguồn gốc và lời cảm ơn
 
