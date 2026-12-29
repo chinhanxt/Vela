@@ -21,24 +21,53 @@
 <symbol id="k2" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#1f7a3a"/><path d="m5.6 10.4 3 3 5.8-6.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="k1" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="#1f7a3a" stroke-width="2"/><path d="m6 10.3 2.7 2.7 5.2-5.7" fill="none" stroke="#1f7a3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="k0" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="#a8620a" stroke-width="2" stroke-dasharray="3.2 2.5"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></symbol><symbol id="i-call" viewBox="0 0 24 24"><path d="M5 4h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></symbol><symbol id="i-hour" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/></symbol>
 </defs></svg>
 
 <header><div class="wrap">
   <a class="logo" href="#"><svg aria-hidden="true"><use href="#v"/></svg>Vela</a>
-  <nav aria-label="Các phần"><a href="#noi">Nói gì được</a><a href="#an-toan">Chống lừa đảo</a><a href="#so-do">Số đo</a><a href="#bao-mat">Bảo mật</a><a href="https://github.com/chinhanxt/Vela">GitHub</a></nav>
+  <nav aria-label="Các phần"><a href="#agent">Agent</a><a href="#an-toan">Chống lừa đảo</a><a href="#kien-truc">Kiến trúc</a><a href="#so-do">Hiệu quả</a><a href="https://github.com/chinhanxt/Vela">GitHub</a></nav>
   <a class="btn" href="#tai">Tải về</a>
 </div></header>
 
 <main>
-<div class="wrap hero">
+<div class="top"><div class="wrap hero">
   <div>
     <h1><span>Ba mẹ chỉ cần nói.</span> <span>Điện thoại tự làm.</span></h1>
     <p>Vela là nền tảng trợ lý giọng nói mã nguồn mở, để người lớn tuổi dùng công nghệ bằng chính tiếng nói của mình.</p>
     <div class="act"><a class="btn o" href="#tai">Tải cho Android</a><a class="btn l" href="https://youtu.be/dFM2vxgTkBU">Xem phim demo 2 phút</a></div>
     <p class="note" style="margin-bottom:0">Miễn phí, mã nguồn mở, chạy trên Android 10 trở lên.</p>
   </div>
-  <div class="phone"><video src="media/nghe.mp4" poster="media/nghe.webp" muted autoplay loop playsinline aria-label="Màn hình chính của Vela: một quả cầu cam và nút micro"></video></div>
-</div>
+  <div class="duo"><div class="phone"><video src="media/nghe.mp4" poster="media/nghe.webp" muted autoplay loop playsinline aria-label="Màn hình chính của Vela: một quả cầu cam và nút micro"></video></div><div class="talk" aria-hidden="true"><p class="me">“Gọi cho con gái giúp mẹ.”</p><p class="ve">Con gọi ngay đây ạ.</p></div></div>
+</div></div>
+
+<section class="agent" id="agent"><div class="wrap">
+  <h2>Xem Vela tự làm</h2>
+  <p class="lead">Chọn một việc. Bên trái là điện thoại đang chạy, bên phải là từng bước agent nghĩ, xét và bấm.</p>
+  <div class="tasks" role="group" aria-label="Chọn việc cho Vela làm">
+    <button data-k="tin" aria-pressed="true">Nhắn tin cho con</button><button data-k="gio" aria-pressed="false">Chỉ cách hẹn giờ</button><button data-k="chu" aria-pressed="false">Phóng to chữ</button><button data-k="lua" aria-pressed="false">Chặn cuộc gọi lừa đảo</button>
+  </div>
+  <div class="run">
+    <div class="sim" id="sim" role="img" aria-label="Mô phỏng điện thoại do Vela điều khiển">
+      <div class="bar"><span>9:41</span><span>100%</span></div>
+      <div class="sc on" data-s="nha"><b class="gio">9:41</b><div class="luoi"><div class="ap" data-t="zalo"><i style="background:#0b63e5"><svg><use href="#i-chat"/></svg></i><span>Zalo</span></div><div class="ap" data-t="dongho"><i style="background:#3a3f4a"><svg><use href="#i-clock"/></svg></i><span>Đồng hồ</span></div><div class="ap" data-t="caidat"><i style="background:#6b7280"><svg><use href="#i-gear"/></svg></i><span>Cài đặt</span></div><div class="ap"><i style="background:#d3180c"><svg><use href="#i-play"/></svg></i><span>YouTube</span></div><div class="ap"><i style="background:#1f7a3a"><svg><use href="#i-cam"/></svg></i><span>Máy ảnh</span></div><div class="ap"><i style="background:#0f8a4b"><svg><use href="#i-call"/></svg></i><span>Gọi điện</span></div></div></div>
+      <div class="sc" data-s="ds"><h4>Tin nhắn</h4><div class="ng" data-t="lan"><i>L</i><p><b>Lan</b><span>Mẹ ăn cơm chưa?</span></p></div><div class="ng"><i>H</i><p><b>Hội hưu trí</b><span>Sáng mai đi bộ nhé</span></p></div><div class="ng"><i>B</i><p><b>Bác Tư</b><span>Đã gửi một ảnh</span></p></div></div>
+      <div class="sc" data-s="chat"><h4>Lan</h4><p class="bb">Mẹ ăn cơm chưa?</p><p class="bb di" data-e="di">Mẹ ăn cơm rồi.</p><div class="go"><span data-e="go"></span><i data-t="gui"><svg><use href="#i-send"/></svg></i></div></div>
+      <div class="sc toi" data-s="dh"><h4 data-e="dhten">Chuông báo</h4><div class="ch" data-e="chuong"><b>8:30</b><b>9:00</b></div><div class="hg" data-e="hengio"><b>10:00</b><span>Bắt đầu</span></div><div class="tb"><span><svg><use href="#i-clock"/></svg>Báo thức</span><span data-t="hengio"><svg><use href="#i-hour"/></svg>Hẹn giờ</span><span><svg><use href="#i-play"/></svg>Bấm giờ</span></div></div>
+      <div class="sc" data-s="cd"><h4>Cỡ chữ</h4><p class="mau" data-e="mau">Chiều nay cả nhà về ăn cơm với mẹ nhé.</p><div class="tr"><i data-e="day"></i><b data-t="num"></b><u data-t="dich"></u></div><div class="trn"><span>Nhỏ</span><span>To</span></div></div>
+      <div class="sc goi" data-s="goi"><p class="so">Số lạ</p><p data-e="tt">Đang gọi đến</p><p class="nghe" data-e="loi"></p><div class="nut"><i class="x"><svg><use href="#i-call"/></svg></i><i class="v" data-t="nhac"><svg><use href="#i-call"/></svg></i></div></div>
+      <div class="the" data-e="the"><b></b><p></p><span data-t="cup">Cúp máy, gọi Lan</span></div>
+      <div class="ring" data-e="ring"></div>
+      <div class="cap" data-e="cap"><svg><use href="#v"/></svg><p></p></div>
+      <div class="cur" data-e="cur"></div>
+    </div>
+    <div class="log">
+      <ol class="pha" aria-hidden="true"><li>Nghe</li><li>Hiểu</li><li>Xét rủi ro</li><li>Bấm</li><li>Soát lại</li></ol>
+      <ol class="vet" id="vet" aria-label="Các bước agent thực thi"></ol>
+      <div class="dk"><button id="dung">Tạm dừng</button><button id="lai">Chạy lại</button><small>Mô phỏng theo quy trình của Vela.</small></div>
+    </div>
+  </div>
+</div></section>
 
 <div class="wrap film">
   <video src="media/vela-30s.mp4" poster="media/bia.jpg" controls preload="none" playsinline aria-label="Phim giới thiệu Vela dài 30 giây"></video>
@@ -84,6 +113,7 @@
     <div><b>2,9 giây</b><p>từ lúc nói xong tới tiếng trả lời đầu tiên</p></div>
     <div><b>11.104</b><p>bài thử tự động canh từng thay đổi trong mã</p></div>
   </div>
+  <div class="waf"><div class="o100" role="img" aria-label="94 ô cam trên tổng số 100 ô"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class=n></i><i class=n></i><i class=n></i><i class=n></i><i class=n></i><i class=n></i></div><div><h3>100 câu, mỗi ô một câu</h3><p>94 câu được hiểu đúng và làm đúng việc. 6 câu còn lại đang được cải thiện.</p></div></div>
   <div class="bars">
     <div><h3>Số từ nghe sai khi nói nhỏ hoặc đứng xa</h3><dl>
       <dt>Gần như thì thầm, trước</dt><dd><i style="width:72%"></i>100%</dd><dt>Gần như thì thầm, sau</dt><dd class="v"><i style="width:5%"></i>7%</dd>
@@ -93,33 +123,39 @@
   <p class="cond">Đo tháng 12/2026 trên máy tính, 100 câu giọng tổng hợp; trên điện thoại 2,4 tới 7 giây. Phần nghe nhỏ dùng giọng người thật từ bộ <a href="https://huggingface.co/datasets/google/fleurs">FLEURS của Google</a>.</p>
 </div></section>
 
-<section class="list" id="chuc-nang"><div class="wrap">
-  <h2>Một người trợ giúp cho cả ngày</h2>
-  <table class="checks"><thead><tr><th>Việc</th><th>Vela làm gì</th></tr></thead><tbody>
-    <tr><td>Mở ứng dụng, tìm và bấm hộ</td><td>Mở YouTube bật cải lương, mở máy ảnh, Cài đặt, Đồng hồ</td></tr>
-    <tr><td>Khoanh nút để tự bấm</td><td>Vòng cam quanh đúng nút, bấm xong khoanh nút kế tiếp</td></tr>
-    <tr><td>Dừng lại, đổi ý giữa chừng</td><td>“Dừng lại”, “à không, mở cài đặt” ngay khi Vela đang làm</td></tr>
-    <tr><td>Kéo thanh, chỉnh cỡ chữ và độ sáng</td><td>Nói “chữ nhỏ quá” hoặc “kéo độ sáng sang trái”</td></tr>
-    <tr><td>Làm tiếp, quay lại chỗ lúc nãy</td><td>Nhớ bước còn dở và ứng dụng vừa rời</td></tr>
-    <tr><td>Nhắn và đọc Zalo bằng lời</td><td>Soạn, đọc lại, hỏi rồi mới gửi</td></tr>
-    <tr><td>Đếm ba giây trước khi gửi</td><td>Nói “khoan” là tin không đi</td></tr>
-    <tr><td>Con nhờ từ xa</td><td>Con nhắn Zalo “Vela ơi nhắc mẹ uống thuốc”</td></tr>
-    <tr><td>Tìm điện thoại</td><td>Con nhắn “Vela ơi reo lên”, máy mẹ reo</td></tr>
-    <tr><td>Nhắc thuốc, hỏi lại</td><td>Hỏi “uống chưa”, chưa uống thì hỏi lại rồi báo con</td></tr>
-    <tr><td>Đọc hộp thuốc, giấy tờ</td><td>Chụp ảnh, Vela đọc và giải thích</td></tr>
-    <tr><td>Ghi huyết áp, nhắc giỗ âm lịch</td><td>“Mẹ đo được 145 trên 92”, “nhắc giỗ ông nội”</td></tr>
-    <tr><td>Báo ngã, gọi khẩn cấp</td><td>Hỏi “bác có sao không”, im lặng thì gọi con</td></tr>
-    <tr><td>Báo số lạ trước khi bắt máy</td><td>Thẻ đỏ hiện lúc chuông còn reo</td></tr>
-    <tr><td>Nhận ra lời lừa đảo trong cuộc gọi</td><td>Mời cúp máy và gọi con.</td></tr>
-    <tr><td>Báo trang web và tin nhắn giả</td><td>Tự lên tiếng, bài báo viết về lừa đảo thì để yên</td></tr>
-    <tr><td>Đọc truyện</td><td>Dừng lúc nào cũng được, “đọc tiếp” là nghe nối</td></tr>
-    <tr><td>Đọc báo, hỏi thời tiết, âm lịch, tính tiền</td><td>“Ba ký cam bốn mươi lăm nghìn, đưa hai trăm nghìn”</td></tr>
-  </tbody></table>
+<section class="cmp"><div class="wrap">
+  <h2>Một nơi lo đủ</h2>
+  <p class="lead">Mỗi công cụ quen thuộc giải một việc. Vela gom chúng lại sau một câu nói.</p>
+  <div class="cuon" tabindex="0" role="region" aria-label="Bảng so sánh"><table class="ct"><thead><tr><th></th><th>Trợ lý phổ thông</th><th>App nhắc thuốc</th><th>App chặn số</th><th>Vòng đeo</th><th>Vela</th></tr></thead><tbody>
+<tr><th>Hiểu câu nói đời thường</th><td>Lệnh phổ thông</td><td>–</td><td>–</td><td>–</td><td><svg aria-hidden="true"><use href="#k2"/></svg>Có</td></tr>
+<tr><th>Bấm hộ trong Zalo</th><td>Hạn chế</td><td>–</td><td>–</td><td>–</td><td><svg aria-hidden="true"><use href="#k2"/></svg>Có</td></tr>
+<tr><th>Nhắc uống thuốc</th><td>Hẹn giờ</td><td>Có</td><td>–</td><td>–</td><td><svg aria-hidden="true"><use href="#k2"/></svg>Hỏi lại, rồi báo con</td></tr>
+<tr><th>Nhận ra lừa đảo</th><td>–</td><td>–</td><td>Theo danh sách số</td><td>–</td><td><svg aria-hidden="true"><use href="#k2"/></svg>Theo nội dung</td></tr>
+<tr><th>Phát hiện ngã</th><td>–</td><td>–</td><td>–</td><td>Có, phải mua thêm</td><td><svg aria-hidden="true"><use href="#k2"/></svg>Bằng chính điện thoại</td></tr>
+<tr><th>Con nhờ từ xa</th><td>–</td><td>–</td><td>–</td><td>–</td><td><svg aria-hidden="true"><use href="#k2"/></svg>Nhắn Zalo “Vela ơi”</td></tr>
+  </tbody></table></div>
+  <p class="cond">So theo tính năng thường gặp của từng nhóm sản phẩm. Dấu gạch: không phải chức năng chính.</p>
 </div></section>
 
-<section class="how" id="cong-nghe"><div class="wrap">
+<section class="list" id="chuc-nang"><div class="wrap">
+  <h2>Một người trợ giúp cho cả ngày</h2>
+  <div class="nhom">
+<div><h3>Điều khiển điện thoại</h3><ul><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Mở ứng dụng, tìm và bấm hộ</b>Mở YouTube bật cải lương, mở máy ảnh, Cài đặt, Đồng hồ</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Khoanh nút để tự bấm</b>Vòng cam quanh đúng nút, bấm xong khoanh nút kế tiếp</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Dừng lại, đổi ý giữa chừng</b>“Dừng lại”, “à không, mở cài đặt” ngay khi Vela đang làm</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Kéo thanh, chỉnh cỡ chữ và độ sáng</b>Nói “chữ nhỏ quá” hoặc “kéo độ sáng sang trái”</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Làm tiếp, quay lại chỗ lúc nãy</b>Nhớ bước còn dở và ứng dụng vừa rời</p></li></ul></div>
+<div><h3>Gia đình</h3><ul><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Nhắn và đọc Zalo bằng lời</b>Soạn, đọc lại, hỏi rồi mới gửi</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Đếm ba giây trước khi gửi</b>Nói “khoan” là tin không đi</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Con nhờ từ xa</b>Con nhắn Zalo “Vela ơi nhắc mẹ uống thuốc”</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Tìm điện thoại</b>Con nhắn “Vela ơi reo lên”, máy mẹ reo</p></li></ul></div>
+<div><h3>Sức khỏe</h3><ul><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Nhắc thuốc, hỏi lại</b>Hỏi “uống chưa”, chưa uống thì hỏi lại rồi báo con</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Đọc hộp thuốc, giấy tờ</b>Chụp ảnh, Vela đọc và giải thích</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Ghi huyết áp, nhắc giỗ âm lịch</b>“Mẹ đo được 145 trên 92”, “nhắc giỗ ông nội”</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Báo ngã, gọi khẩn cấp</b>Hỏi “bác có sao không”, im lặng thì gọi con</p></li></ul></div>
+<div><h3>An toàn</h3><ul><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Báo số lạ trước khi bắt máy</b>Thẻ đỏ hiện lúc chuông còn reo</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Nhận ra lời lừa đảo trong cuộc gọi</b>Mời cúp máy và gọi con.</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Báo trang web và tin nhắn giả</b>Tự lên tiếng, bài báo viết về lừa đảo thì để yên</p></li></ul></div>
+<div><h3>Giải trí</h3><ul><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Đọc truyện</b>Dừng lúc nào cũng được, “đọc tiếp” là nghe nối</p></li><li><svg aria-hidden="true"><use href="#k2"/></svg><p><b>Đọc báo, hỏi thời tiết, âm lịch, tính tiền</b>“Ba ký cam bốn mươi lăm nghìn, đưa hai trăm nghìn”</p></li></ul></div>
+  </div>
+</div></section>
+
+<section class="how" id="kien-truc"><div class="wrap">
   <h2>Từ câu nói tới việc xong</h2>
   <p class="lead">Điện thoại lo tai, tay và an toàn. Máy chủ AI chỉ lo hiểu câu và chọn việc.</p>
+<svg class="sodo" viewBox="0 0 1200 460" role="img" aria-labelledby="sdt sdd"><title id="sdt">Kiến trúc Vela</title><desc id="sdd">Tiếng nói đi qua tai trên máy, tới LLM bên ngoài, về bộ điều phối xét rủi ro, tới tay bấm trên ứng dụng, soát lại màn hình rồi trả lời người dùng.</desc>
+<defs><marker id="mt" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L9 4L0 8Z" fill="#7d838f"/></marker></defs>
+<rect x="640" y="24" width="350" height="136" rx="20" class="ngoai"/><text x="664" y="14" class="nh">Nhà cung cấp LLM, thay được</text>
+<path id="d1" d="M210 208H270" class="day" marker-end="url(#mt)"/><path id="d2" d="M500 184H580V96H700" class="day" marker-end="url(#mt)"/><path id="d3" d="M930 96H990V184H1010" class="day" marker-end="url(#mt)"/><path id="d5" d="M1100 256V340" class="day" marker-end="url(#mt)"/><path id="d6" d="M985 388H930" class="day" marker-end="url(#mt)"/><path id="d7" d="M700 388H500" class="day" marker-end="url(#mt)"/><path id="d8" d="M270 388H120V256" class="day" marker-end="url(#mt)"/><g class="nd nguoi"><rect x="20" y="160" width="190" height="96" rx="14"/><text x="40" y="200" class="t">Ba mẹ</text><text x="40" y="230">Chỉ cần nói</text></g><g class="nd "><rect x="270" y="160" width="230" height="96" rx="14"/><text x="290" y="200" class="t">Tai trên máy</text><text x="290" y="230">Lọc ồn, khuếch đại</text></g><g class="nd "><rect x="700" y="48" width="230" height="96" rx="14"/><text x="720" y="88" class="t">LLM</text><text x="720" y="118">Hiểu câu, chọn việc</text></g><g class="nd chinh"><rect x="1010" y="160" width="180" height="96" rx="14"/><text x="1030" y="200" class="t">Điều phối</text><text x="1030" y="230">Xét rủi ro</text></g><g class="nd "><rect x="985" y="340" width="205" height="96" rx="14"/><text x="1005" y="380" class="t">Tay trên máy</text><text x="1005" y="410">Tìm nút, bấm</text></g><g class="nd "><rect x="700" y="340" width="230" height="96" rx="14"/><text x="720" y="380" class="t">Ứng dụng</text><text x="720" y="410">Zalo, YouTube, Đồng hồ</text></g><g class="nd "><rect x="270" y="340" width="230" height="96" rx="14"/><text x="290" y="380" class="t">Soát lại</text><text x="290" y="410">Đọc màn hình</text></g>
+<circle r="6" class="hat"><animateMotion dur="1.5s" repeatCount="indefinite" begin="0.00s"><mpath href="#d1"/></animateMotion></circle><circle r="6" class="hat"><animateMotion dur="1.5s" repeatCount="indefinite" begin="0.35s"><mpath href="#d2"/></animateMotion></circle><circle r="6" class="hat"><animateMotion dur="1.5s" repeatCount="indefinite" begin="0.70s"><mpath href="#d3"/></animateMotion></circle><circle r="6" class="hat"><animateMotion dur="1.5s" repeatCount="indefinite" begin="1.40s"><mpath href="#d5"/></animateMotion></circle><circle r="6" class="hat"><animateMotion dur="1.5s" repeatCount="indefinite" begin="1.75s"><mpath href="#d6"/></animateMotion></circle><circle r="6" class="hat"><animateMotion dur="1.5s" repeatCount="indefinite" begin="2.10s"><mpath href="#d7"/></animateMotion></circle><circle r="6" class="hat"><animateMotion dur="1.5s" repeatCount="indefinite" begin="2.45s"><mpath href="#d8"/></animateMotion></circle></svg>
   <ol class="flow">
     <li><h3>Nghe</h3><p>Smart Turn v3 trên máy đoán lúc nói xong. Giọng nhỏ được khuếch đại.</p></li>
     <li class="s"><h3>Hiểu</h3><p>LLM hiểu câu nói và chọn đúng việc. Model-agnostic: đổi mô hình lúc nào cũng được.</p></li>
@@ -127,6 +163,11 @@
     <li><h3>Bấm</h3><p>Dịch vụ trợ năng tìm nút theo tên, soát lại ngay trước khi bấm.</p></li>
     <li><h3>Soát lại</h3><p>Đọc màn hình sau khi làm. Chưa thấy kết quả thì không nói “đã xong”.</p></li>
   </ol>
+  <div class="rr"><h3>Agent được phép làm tới đâu</h3><table class="rt"><thead><tr><th>Mức</th><th>Ví dụ</th><th>Vela xử lý</th></tr></thead><tbody>
+    <tr><td><b class="m1">Làm ngay</b></td><td>Bật đèn pin, mở YouTube, phóng to chữ, đọc truyện</td><td>Làm rồi soát lại màn hình</td></tr>
+    <tr><td><b class="m2">Hỏi trước</b></td><td>Gửi tin, xóa, đặt mua</td><td>Đọc lại cho nghe, chờ đồng ý. Gửi tin còn đếm ba giây</td></tr>
+    <tr><td><b class="m3">Từ chối</b></td><td>Trả tiền, gõ mật khẩu</td><td>Dừng, để người dùng tự làm</td></tr>
+  </tbody></table></div>
   <div class="two" id="bao-mat">
     <div><h3>Ở lại trên điện thoại</h3><ul><li>Dò lừa đảo trong tin nhắn, trang web và cuộc gọi</li><li>Lịch thuốc, huyết áp, ngày giỗ, thói quen</li><li>Báo ngã và gọi khẩn cấp</li><li>Sổ ghi lỗi, không chứa tên người hay lời nhắn, xóa được</li></ul></div>
     <div><h3>Có đi qua máy chủ AI</h3><ul><li>Tiếng nói trong lúc trò chuyện, chỉ khi có giọng người</li><li>Ảnh, khi người dùng nhờ xem giúp</li><li>Chữ trên màn hình, khi cần để làm việc được nhờ</li><li>Nhà cung cấp LLM là bên thứ ba. Mã mở nên có thể nối sang máy chủ riêng</li></ul></div>
