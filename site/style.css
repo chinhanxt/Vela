@@ -162,3 +162,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:baseline}foot
 @media(max-width:900px){.top .hero{grid-template-columns:minmax(0,1fr)}}
 .sim:has(.the.hoi.on) .goi .nut{visibility:hidden}
 @media(max-width:900px){.top .hero .talk .me{right:auto;left:0}.ct tr>:last-child{position:sticky;right:0;width:128px;white-space:normal}.ct{min-width:720px}.ct th,.ct td{padding:14px 12px;font-size:16px}}
+/* Đầu trang nền trắng */
+.top{background:#fff;color:var(--ink)}.top .hero p{color:var(--mute)}.top .btn.o{background:var(--ember);color:#fff}.top .btn.o:hover{background:#a92d06}.top .btn.l{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.top .btn.l:hover{background:var(--wash)}
+.top .hero .talk .me{color:#fff}.top .hero .talk .ve{background:#d5380e;color:#fff}
+@media(min-width:1800px){:root{--w:1440px}.top h1{font-size:92px}.top .hero .phone{width:350px}}
