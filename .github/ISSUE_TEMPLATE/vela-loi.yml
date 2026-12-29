@@ -1,0 +1,22 @@
+name: Báo lỗi Vela
+description: Vela nghe sai, bấm sai hoặc không chạy
+title: "[Lỗi] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes: { value: "Đừng gửi số điện thoại, tin nhắn hay ảnh có thông tin riêng." }
+  - type: input
+    id: may
+    attributes: { label: Điện thoại và bản Android, placeholder: Redmi 15 5G, Android 16 }
+    validations: { required: true }
+  - type: input
+    id: ban
+    attributes: { label: Bản Vela }
+    validations: { required: true }
+  - type: textarea
+    id: noi
+    attributes: { label: Đã nói câu gì, Vela làm gì, description: Ghi đúng câu đã nói và điều đã xảy ra }
+    validations: { required: true }
+  - type: textarea
+    id: so
+    attributes: { label: Sổ ghi lỗi, description: "Cài đặt › Khác › Sổ ghi lỗi › Chia sẻ. Sổ này không chứa tên hay lời nhắn." }

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vela, trợ lý giọng nói tiếng Việt cho người lớn tuổi</title>
+<meta name="description" content="Ba mẹ chỉ cần nói. Vela mở ứng dụng, bấm hộ, nhắc thuốc và lên tiếng khi có người định lừa. Ứng dụng Android mã nguồn mở.">
+<meta property="og:title" content="Vela, trợ lý giọng nói cho người lớn tuổi">
+<meta property="og:description" content="Ba mẹ chỉ cần nói. Điện thoại tự làm.">
+<meta property="og:image" content="https://chinhanxt.github.io/Vela/media/bia.jpg">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="media/vela.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/bvp-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#noi">Tới nội dung chính</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="v" viewBox="0 0 108 108"><path d="M46.76 96.44 10.07 32.91A46.42 46.42 0 0 1 46.76 96.44Z" fill="currentColor" stroke="currentColor" stroke-width="8.13" stroke-linejoin="round"/><path d="M59.97 96.44 88.43 11.56A56.64 56.64 0 0 1 59.97 96.44Z" fill="#F4511E" stroke="#F4511E" stroke-width="8.13" stroke-linejoin="round"/></symbol>
+<symbol id="k2" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#1f7a3a"/><path d="m5.6 10.4 3 3 5.8-6.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="k1" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="#1f7a3a" stroke-width="2"/><path d="m6 10.3 2.7 2.7 5.2-5.7" fill="none" stroke="#1f7a3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="k0" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="#a8620a" stroke-width="2" stroke-dasharray="3.2 2.5"/></symbol>
+</defs></svg>
+
+<header><div class="wrap">
+  <a class="logo" href="#"><svg aria-hidden="true"><use href="#v"/></svg>Vela</a>
+  <nav aria-label="Các phần"><a href="#noi">Nói gì được</a><a href="#an-toan">Chống lừa đảo</a><a href="#so-do">Số đo</a><a href="#bao-mat">Bảo mật</a><a href="https://github.com/chinhanxt/Vela">GitHub</a></nav>
+  <a class="btn" href="#tai">Tải về</a>
+</div></header>
+
+<main>
+<div class="wrap hero">
+  <div>
+    <h1><span>Ba mẹ chỉ cần nói.</span> <span>Điện thoại tự làm.</span></h1>
+    <p>Vela là trợ lý giọng nói tiếng Việt cho người lớn tuổi. Nó mở ứng dụng, bấm hộ, nhắc thuốc, và lên tiếng khi có người định lừa.</p>
+    <div class="act"><a class="btn o" href="#tai">Tải cho Android</a><a class="btn l" href="https://youtu.be/dFM2vxgTkBU">Xem phim demo 2 phút</a></div>
+    <p class="note" style="margin-bottom:0">Miễn phí, mã nguồn mở, chạy trên Android 10 trở lên.</p>
+  </div>
+  <div class="phone"><video src="media/nghe.mp4" poster="media/nghe.webp" muted autoplay loop playsinline aria-label="Màn hình chính của Vela: một quả cầu cam và nút micro"></video></div>
+</div>
+
+<div class="wrap film">
+  <video src="media/vela-30s.mp4" poster="media/bia.jpg" controls preload="none" playsinline aria-label="Phim giới thiệu Vela dài 30 giây"></video>
+  <p>Phim giới thiệu 30 giây. Mọi màn hình trong phim đều quay từ ứng dụng thật, với tên và số giả.</p>
+</div>
+
+<section class="say" id="noi"><div class="wrap">
+  <h2>Nói như nói với con cháu</h2>
+  <p class="lead">Không có câu lệnh nào phải học thuộc. Chọn một câu để xem điện thoại làm gì.</p>
+  <div class="stage">
+    <ul class="lines" role="tablist" aria-label="Câu nói mẫu">
+      <li class="on" role="presentation"><button role="tab" id="t0" aria-controls="s0" aria-selected="true">“Chỉ mẹ cách hẹn giờ đi con.”</button><p>Vela mở Đồng hồ rồi khoanh cam đúng nút, để mẹ tự bấm. Lần sau mẹ tự làm được.</p></li>
+      <li role="presentation"><button role="tab" id="t1" aria-controls="s1" aria-selected="false" tabindex="-1">“Mẹ uống thuốc rồi nha con.”</button><p>Tới giờ, Vela hỏi bằng lời và chờ câu trả lời. Chưa uống thì lát sau hỏi lại, rồi mới báo cho con.</p></li>
+      <li role="presentation"><button role="tab" id="t2" aria-controls="s2" aria-selected="false" tabindex="-1">“Nhắn cho Lan là mẹ ăn cơm rồi.”</button><p>Vela soạn tin Zalo, đọc lại và hỏi có gửi không. Đồng ý rồi vẫn đếm ba giây. Nói “khoan” là không gửi.</p></li>
+      <li role="presentation"><button role="tab" id="t3" aria-controls="s3" aria-selected="false" tabindex="-1">“Kể chuyện cây khế cho bà nghe.”</button><p>Vela tự đọc trọn truyện. Bảo dừng thì dừng, hôm sau nói “đọc tiếp” là nghe nối vào chỗ cũ.</p></li>
+      <li role="presentation"><button role="tab" id="t4" aria-controls="s4" aria-selected="false" tabindex="-1">“Chữ nhỏ quá, bác nhìn không ra.”</button><p>Chữ trên cả máy to lên ngay, rồi Vela hỏi đã vừa mắt chưa.</p></li>
+    </ul>
+    <div class="shots">
+      <div class="phone on" role="tabpanel" id="s0" aria-labelledby="t0"><img src="media/khoanh.webp" width="540" height="1200" alt="Ứng dụng Đồng hồ, nút Hẹn giờ được khoanh cam"></div>
+      <div class="phone" role="tabpanel" id="s1" aria-labelledby="t1"><img loading="lazy" src="media/thuoc.webp" width="540" height="1200" alt="Màn hình nhắc thuốc huyết áp với hai nút lớn: Đã uống rồi, Lát nữa"></div>
+      <div class="phone" role="tabpanel" id="s2" aria-labelledby="t2"><img loading="lazy" src="media/gui.webp" width="540" height="1200" alt="Vela đếm ngược trước khi gửi tin, nhắc nói khoan để dừng"></div>
+      <div class="phone" role="tabpanel" id="s3" aria-labelledby="t3"><img loading="lazy" src="media/truyen.webp" width="540" height="1200" alt="Vela đang đọc truyện Cây khế"></div>
+      <div class="phone" role="tabpanel" id="s4" aria-labelledby="t4"><img loading="lazy" src="media/chu.webp" width="540" height="1200" alt="Vela trả lời sau khi đổi cỡ chữ to hơn"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="guard" id="an-toan"><div class="wrap">
+  <h2>Kẻ lừa đảo gọi tới, Vela lên tiếng trước</h2>
+  <p class="lead">Mạo danh công an là chiêu lừa phổ biến nhất năm 2025. Vela xét nội dung, không chỉ xét số điện thoại, nên số mới tinh vẫn bị để ý.</p>
+  <div class="when">
+    <div><div class="phone"><img loading="lazy" src="media/cuoc-goi-that.webp" width="540" height="1170" alt="Cuộc gọi đến từ số lạ, thẻ đỏ của Vela ghi: Số này không có trong danh bạ. Bác cẩn thận nhé."></div><h3>Trước khi bắt máy</h3><p>Số không có trong danh bạ thì báo ngay lúc chuông còn đang reo.</p><small>Cuộc gọi thật trên điện thoại Redmi, 29/12/2026. Số điện thoại đã che.</small></div>
+    <div><div class="phone"><img loading="lazy" src="media/luadao.webp" width="540" height="1200" alt="Thẻ cảnh báo: Cuộc gọi giống lừa đảo. Người gọi xưng là công an, tòa án. Nút Cúp máy, gọi Lan."></div><h3>Trong lúc nói chuyện</h3><p>Nghe ra lời dọa bắt, đòi chuyển tiền thì hiện thẻ đỏ và mời gọi cho con.</p><small>Chụp ở chế độ diễn thử. Chưa thử với một cuộc gọi lừa đảo thật.</small></div>
+    <div><div class="phone"><img loading="lazy" src="media/trang-gia.webp" width="540" height="1200" alt="Trang web giả danh ngân hàng và cảnh báo lừa đảo của Vela ở đầu màn hình"></div><h3>Khi mở trang giả</h3><p>Trang giả danh ngân hàng bị báo ngay, không cần ai hỏi. Bài báo viết về lừa đảo thì Vela để yên.</p><small>Trang mẫu do nhóm dựng để thử.</small></div>
+  </div>
+</div></section>
+
+<section id="so-do"><div class="wrap">
+  <h2>Đo rồi mới nói</h2>
+  <p class="lead">Nhóm nói 100 câu với Vela và chấm từng câu: có gọi đúng việc hay không, mất bao lâu mới nghe tiếng trả lời.</p>
+  <div class="nums">
+    <div><b>94/100</b><p>câu được hiểu đúng và làm đúng việc</p></div>
+    <div><b>2,9 giây</b><p>từ lúc nói xong tới tiếng trả lời đầu tiên, tính theo câu ở giữa. Trên Redmi mất 2,4 tới 7 giây.</p></div>
+    <div><b>11.105</b><p>bài thử tự động đều qua, gồm cả phần kế thừa từ dự án Mika</p></div>
+  </div>
+  <div class="bars">
+    <div><h3>Số từ nghe sai khi nói nhỏ hoặc đứng xa</h3><dl>
+      <dt>Gần như thì thầm, trước</dt><dd><i style="width:72%"></i>100%</dd><dt>Gần như thì thầm, sau</dt><dd class="v"><i style="width:5%"></i>7%</dd>
+      <dt>Đứng xa, ồn, trước</dt><dd><i style="width:33%"></i>46%</dd><dt>Đứng xa, ồn, sau</dt><dd class="v"><i style="width:23%"></i>32%</dd></dl></div>
+    <div><h3>Kết quả theo nhóm câu</h3><dl><dt>Điều khiển máy (41 câu)</dt><dd class="v"><i style="width:63%"></i>88%</dd><dt>Gia đình (11 câu)</dt><dd class="v"><i style="width:72%"></i>100%</dd><dt>Sức khỏe (15 câu)</dt><dd class="v"><i style="width:72%"></i>100%</dd><dt>An toàn (8 câu)</dt><dd class="v"><i style="width:72%"></i>100%</dd><dt>Hỏi đáp, giải trí (25 câu)</dt><dd class="v"><i style="width:69%"></i>96%</dd></dl></div>
+  </div>
+  <p class="cond">Điều kiện đo: ngày 29/12/2026, trên máy tính, giọng tổng hợp, qua API bên thứ ba xiaozhi. Phần nghe nhỏ đo ngày 28/12/2026 với 10 đoạn giọng người thật mỗi mức, lấy từ bộ <a href="https://huggingface.co/datasets/google/fleurs">FLEURS của Google</a>. Chưa đo với người cao tuổi.</p>
+</div></section>
+
+<section class="list" id="chuc-nang"><div class="wrap">
+  <h2>Chức năng, và đã thử tới đâu</h2>
+  <div class="legend"><span class="st"><svg><use href="#k2"/></svg>Đã chạy trên điện thoại thật</span><span class="st"><svg><use href="#k1"/></svg>Đã chạy trên máy ảo</span><span class="st"><svg><use href="#k0"/></svg>Có code, chưa thử ngoài đời</span></div>
+  <table class="checks"><thead><tr><th>Chức năng</th><th>Vela làm gì</th><th>Đã thử</th></tr></thead><tbody>
+    <tr><td>Mở ứng dụng, tìm và bấm hộ</td><td>Mở YouTube bật cải lương, mở máy ảnh, Cài đặt, Đồng hồ</td><td><span class="st"><svg aria-hidden="true"><use href="#k2"/></svg>Điện thoại thật</span></td></tr>
+    <tr><td>Khoanh nút để tự bấm</td><td>Vòng cam quanh đúng nút, bấm xong khoanh nút kế tiếp</td><td><span class="st"><svg aria-hidden="true"><use href="#k2"/></svg>Điện thoại thật</span></td></tr>
+    <tr><td>Dừng lại, đổi ý giữa chừng</td><td>“Dừng lại”, “à không, mở cài đặt” ngay khi Vela đang làm</td><td><span class="st"><svg aria-hidden="true"><use href="#k2"/></svg>Điện thoại thật</span></td></tr>
+    <tr><td>Kéo thanh, chỉnh cỡ chữ và độ sáng</td><td>Nói “chữ nhỏ quá” hoặc “kéo độ sáng sang trái”</td><td><span class="st"><svg aria-hidden="true"><use href="#k1"/></svg>Máy ảo</span></td></tr>
+    <tr><td>Làm tiếp, quay lại chỗ lúc nãy</td><td>Nhớ bước còn dở và ứng dụng vừa rời</td><td><span class="st"><svg aria-hidden="true"><use href="#k1"/></svg>Máy ảo</span></td></tr>
+    <tr><td>Nhắn và đọc Zalo bằng lời</td><td>Soạn, đọc lại, hỏi rồi mới gửi</td><td><span class="st"><svg aria-hidden="true"><use href="#k2"/></svg>Điện thoại thật</span></td></tr>
+    <tr><td>Đếm ba giây trước khi gửi</td><td>Nói “khoan” là tin không đi</td><td><span class="st"><svg aria-hidden="true"><use href="#k1"/></svg>Máy ảo</span></td></tr>
+    <tr><td>Con nhờ từ xa</td><td>Con nhắn Zalo “Vela ơi nhắc mẹ uống thuốc”</td><td><span class="st"><svg aria-hidden="true"><use href="#k2"/></svg>Điện thoại thật</span></td></tr>
+    <tr><td>Tìm điện thoại</td><td>Con nhắn “Vela ơi reo lên”, máy mẹ reo</td><td><span class="st"><svg aria-hidden="true"><use href="#k1"/></svg>Máy ảo</span></td></tr>
+    <tr><td>Nhắc thuốc, hỏi lại</td><td>Hỏi “uống chưa”, chưa uống thì hỏi lại rồi báo con</td><td><span class="st"><svg aria-hidden="true"><use href="#k2"/></svg>Điện thoại thật</span></td></tr>
+    <tr><td>Đọc hộp thuốc, giấy tờ</td><td>Chụp ảnh, Vela đọc và giải thích</td><td><span class="st"><svg aria-hidden="true"><use href="#k2"/></svg>Điện thoại thật</span></td></tr>
+    <tr><td>Ghi huyết áp, nhắc giỗ âm lịch</td><td>“Mẹ đo được 145 trên 92”, “nhắc giỗ ông nội”</td><td><span class="st"><svg aria-hidden="true"><use href="#k1"/></svg>Máy ảo</span></td></tr>
+    <tr><td>Báo ngã, gọi khẩn cấp</td><td>Hỏi “bác có sao không”, im lặng thì gọi con</td><td><span class="st"><svg aria-hidden="true"><use href="#k0"/></svg>Chưa thử ngoài đời</span></td></tr>
+    <tr><td>Báo số lạ trước khi bắt máy</td><td>Thẻ đỏ hiện lúc chuông còn reo</td><td><span class="st"><svg aria-hidden="true"><use href="#k2"/></svg>Điện thoại thật</span></td></tr>
+    <tr><td>Nhận ra lời lừa đảo trong cuộc gọi</td><td>Mời cúp máy và gọi con. Mới chạy ở chế độ diễn thử</td><td><span class="st"><svg aria-hidden="true"><use href="#k0"/></svg>Chưa thử ngoài đời</span></td></tr>
+    <tr><td>Báo trang web và tin nhắn giả</td><td>Tự lên tiếng, bài báo viết về lừa đảo thì để yên</td><td><span class="st"><svg aria-hidden="true"><use href="#k1"/></svg>Máy ảo</span></td></tr>
+    <tr><td>Đọc truyện</td><td>Dừng lúc nào cũng được, “đọc tiếp” là nghe nối</td><td><span class="st"><svg aria-hidden="true"><use href="#k2"/></svg>Điện thoại thật</span></td></tr>
+    <tr><td>Đọc báo, hỏi thời tiết, âm lịch, tính tiền</td><td>“Ba ký cam bốn mươi lăm nghìn, đưa hai trăm nghìn”</td><td><span class="st"><svg aria-hidden="true"><use href="#k2"/></svg>Điện thoại thật</span></td></tr>
+  </tbody></table>
+</div></section>
+
+<section class="how" id="cong-nghe"><div class="wrap">
+  <h2>Từ câu nói tới việc xong</h2>
+  <p class="lead">Điện thoại lo tai, tay và an toàn. Máy chủ AI chỉ lo hiểu câu và chọn việc.</p>
+  <ol class="flow">
+    <li><h3>Nghe</h3><p>Smart Turn v3 trên máy đoán lúc nói xong. Giọng nhỏ được khuếch đại.</p></li>
+    <li class="s"><h3>Hiểu</h3><p>Mô hình Qwen qua xiaozhi chọn một trong các công cụ của Vela.</p></li>
+    <li><h3>Xét rủi ro</h3><p>Bật đèn thì làm ngay. Gửi, xóa, đặt mua thì phải hỏi. Trả tiền thì từ chối.</p></li>
+    <li><h3>Bấm</h3><p>Dịch vụ trợ năng tìm nút theo tên, soát lại ngay trước khi bấm.</p></li>
+    <li><h3>Soát lại</h3><p>Đọc màn hình sau khi làm. Chưa thấy kết quả thì không nói “đã xong”.</p></li>
+  </ol>
+  <div class="two" id="bao-mat">
+    <div><h3>Ở lại trên điện thoại</h3><ul><li>Dò lừa đảo trong tin nhắn, trang web và cuộc gọi</li><li>Lịch thuốc, huyết áp, ngày giỗ, thói quen</li><li>Báo ngã và gọi khẩn cấp</li><li>Sổ ghi lỗi, không chứa tên người hay lời nhắn, xóa được</li></ul></div>
+    <div><h3>Có đi qua máy chủ AI</h3><ul><li>Tiếng nói trong lúc trò chuyện, chỉ khi có giọng người</li><li>Ảnh, khi người dùng nhờ xem giúp</li><li>Chữ trên màn hình, khi cần để làm việc được nhờ</li><li>Hiện dùng xiaozhi, một bên thứ ba. Nhóm sẽ chuyển sang máy chủ riêng khi triển khai</li></ul></div>
+  </div>
+  <div class="two">
+    <div><h3>Vela không bao giờ</h3><ul><li>Bấm trả tiền hay gõ mật khẩu thay người dùng</li><li>Gửi tin khi chưa nghe đồng ý</li><li>Tự tăng âm lượng</li></ul></div>
+    <div><h3>Dựng từ mã nguồn mở</h3><ul><li><a href="https://github.com/wangzan101/Mika">Mika</a>, Apache 2.0: khung điều khiển điện thoại</li><li><a href="https://github.com/k2-fsa/sherpa-onnx">sherpa-onnx</a> và <a href="https://github.com/pipecat-ai/smart-turn">Smart Turn</a>: nhận giọng trên máy</li><li><a href="https://github.com/LarryWg/freedive">freedive</a>, MIT: cách bay con trỏ và soát nút</li></ul></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Vì sao làm Vela</h2>
+  <p class="lead">Điện thoại được làm cho người đọc nhanh, bấm nhanh. Nhiều ba mẹ có máy tốt mà chỉ dám nghe gọi.</p>
+  <ol class="src">
+    <li>Việt Nam có 14,2 triệu người từ 60 tuổi năm 2024, dự báo 20,9 triệu năm 2034. <a href="https://nso.gov.vn/wp-content/uploads/2025/12/VIE-Du-bao-DS_fs_final-1.pdf">Tổng cục Thống kê</a></li>
+    <li>28,3% người cao tuổi tăng huyết áp không dùng thuốc đầy đủ, 44,3% thấy khó nhớ đúng giờ. Khảo sát 400 người tại Gò Vấp. <a href="https://www.vjol.info.vn/index.php/pnt/article/view/121234">Tạp chí Y Dược học Phạm Ngọc Thạch, 2025</a></li>
+    <li>8,6% người cao tuổi sống một mình. <a href="https://vnexpress.net/nguoi-gia-co-don-4585430.html">Viện Dân số, Sức khỏe và Phát triển, VnExpress dẫn, 2023</a></li>
+    <li>Lừa đảo trực tuyến gây thiệt hại trên 6.000 tỷ đồng trong 11 tháng năm 2025, tính mọi lứa tuổi. <a href="https://www.sggp.org.vn/nam-2025-thiet-hai-do-lua-dao-truc-tuyen-o-viet-nam-uoc-tinh-tren-6000-ty-dong-post832336.html">Bộ Công an, SGGP dẫn</a></li>
+    <li>Mạo danh công an là hình thức phổ biến nhất. Chỉ 32,12% nạn nhân đi trình báo. Khảo sát 60.300 người dùng. <a href="https://lsvn.vn/mao-danh-cong-an-la-hinh-thuc-lua-dao-pho-bien-nhat-nam-2025-a168055.html">Hiệp hội An ninh mạng Quốc gia, 2025</a></li>
+  </ol>
+</div></section>
+
+<section class="get" id="tai"><div class="wrap">
+  <h2>Cài cho ba mẹ</h2>
+  <ol class="steps">
+    <li>Tải tệp APK về điện thoại Android rồi mở để cài.</li>
+    <li>Cấp quyền micro, danh bạ và Trợ năng theo hướng dẫn trên màn hình.</li>
+    <li>Thêm ít nhất một người thân. Sau đó ba mẹ chỉ việc nói.</li>
+  </ol>
+  <div class="act"><a class="btn o" href="https://github.com/chinhanxt/Vela/releases/latest">Tải bản mới nhất</a><a class="btn l" href="https://github.com/chinhanxt/Vela">Xem mã nguồn</a></div>
+  <p class="note">Bản thử nghiệm. Lần mở đầu tiên hiện một mã sáu số, nhóm phải ghép mã này thì Vela mới trò chuyện được. Cần ghép thì <a href="https://github.com/chinhanxt/Vela/issues/new/choose">mở một issue</a>.</p>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <p>Vela, đội 797, HUTECH IT Got Talent 2026. Giấy phép Apache 2.0.</p>
+  <a href="https://github.com/chinhanxt/Vela">GitHub</a><a href="https://youtu.be/dFM2vxgTkBU">Phim demo</a><a href="https://github.com/chinhanxt/Vela/security/policy">Báo lỗi bảo mật</a>
+  <p style="flex-basis:100%">Nhạc phim 30 giây: “Inspired”, Kevin MacLeod (incompetech.com), CC BY 4.0.</p>
+</div></footer>
+<script src="app.js" defer></script>
+</body>
+</html>

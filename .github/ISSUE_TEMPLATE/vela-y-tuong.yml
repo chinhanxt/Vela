@@ -1,0 +1,9 @@
+name: Góp ý tính năng
+description: Một việc ba mẹ bạn hay nhờ mà Vela chưa làm được
+title: "[Ý tưởng] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: viec
+    attributes: { label: Ba mẹ hay nhờ việc gì, description: Kể đúng câu ba mẹ hay nói }
+    validations: { required: true }

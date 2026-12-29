@@ -295,4 +295,12 @@ class VelaOrbLogicTest {
         org.junit.Assert.assertTrue(canHear(live = true, own = none))
         org.junit.Assert.assertFalse(canHear(live = false, own = none))
     }
+
+    @Test fun `the quick ear is fetched once and never over a paid line`() {
+        val ready = com.wangzan101.mika.voice.ondevice.VoicePackInstaller.Preflight.Ready
+        val paid = com.wangzan101.mika.voice.ondevice.VoicePackInstaller.Preflight.ConfirmMetered(77_000_000)
+        org.junit.Assert.assertTrue(com.wangzan101.mika.voice.SecondEar.wants(installed = false, ready))
+        org.junit.Assert.assertFalse(com.wangzan101.mika.voice.SecondEar.wants(installed = true, ready))
+        org.junit.Assert.assertFalse(com.wangzan101.mika.voice.SecondEar.wants(installed = false, paid))
+    }
 }

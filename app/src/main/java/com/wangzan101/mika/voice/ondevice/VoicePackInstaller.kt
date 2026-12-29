@@ -39,7 +39,7 @@ import kotlin.coroutines.coroutineContext
  *   ([VoiceCatalogStore.installVoicePack])。失败、取消都 [VoicePackStore.abandon],staging 不留;提交失败时旧版本照用、目录不变。
  *   `commit` 在新版本改名生效后删旧版本时也可能抛错,这时重新看一眼 [VoicePackStore.installed]:装上了就算成功
  *   (残留的旧版本由下次启动的 `cleanup` 清掉)。
- * - 下载只在用户点按时开始([download] 不会被别处自动调用);走应用代理,不绑定 Wi-Fi。开始前界面先调 [preflight]。
+ * - 下载在用户点按时开始;唯一的例外是 Vela 的快耳朵(`SecondEar.fetchFirst`,只在不按流量计费的网络上);走应用代理,不绑定 Wi-Fi。开始前界面先调 [preflight]。
  * - 哈希和文件读写都在 [io] 上。
  */
 class VoicePackInstaller(

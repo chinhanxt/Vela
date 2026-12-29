@@ -6,6 +6,7 @@ import android.util.Log
 import com.wangzan101.mika.voice.model.VoiceModelEnvironment
 import com.wangzan101.mika.voice.ondevice.InstalledVoicePack
 import com.wangzan101.mika.voice.ondevice.OnDeviceEngines
+import com.wangzan101.mika.voice.ondevice.VoicePackInstaller
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,26 @@ object SecondEar {
             prewarm(context)
         }
     }
+
+    /**
+     * The quick ear is what hears "dừng lại" and "khoan" while Vela works or speaks. It is too large for the package, so a
+     * phone that has none gets it by itself, over a line that costs nothing; otherwise the settings page offers it.
+     */
+    fun fetchFirst(context: Context) {
+        scope.launch {
+            runCatching {
+                val env = VoiceModelEnvironment.get(context)
+                val entry = env.voicePackCatalog?.invoke()?.entry(FIRST_PACK) ?: return@launch Unit.also { Log.i(TAG, "no catalog of ears yet") }
+                val installer = VoicePackInstaller.get(context)
+                val installed = env.voicePacks?.installedAny(entry) != null
+                val line = installer.preflight(entry)
+                if (wants(installed, line)) Log.i(TAG, if (installer.download(entry)) "fetching the quick ear" else "the quick ear is being fetched already")
+                else if (!installed) Log.i(TAG, "quick ear not fetched now: ${line.javaClass.simpleName}")
+            }.onFailure { Log.w(TAG, "quick ear not fetched: ${it.javaClass.simpleName}") }
+        }
+    }
+
+    internal fun wants(installed: Boolean, line: VoicePackInstaller.Preflight): Boolean = !installed && line == VoicePackInstaller.Preflight.Ready
 
     private const val FIRST_PACK = "zipformer-vi-int8"
 

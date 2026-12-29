@@ -1,0 +1,14 @@
+name: Xin ghép máy
+description: Lần đầu mở Vela hiện mã sáu số
+title: "[Ghép máy] "
+labels: [ghép máy]
+body:
+  - type: markdown
+    attributes: { value: "Nhóm sẽ trả lời ở đây rồi hẹn giờ ghép. **Đừng ghi mã sáu số vào issue**, ai đọc được cũng ghép được." }
+  - type: input
+    id: may
+    attributes: { label: Điện thoại và bản Android }
+    validations: { required: true }
+  - type: textarea
+    id: ai
+    attributes: { label: Ai sẽ dùng, description: Ví dụ mẹ 68 tuổi, mắt kém. Không cần ghi tên. }

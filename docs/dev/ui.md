@@ -219,7 +219,7 @@
   沙箱一项只在 arm64 上跑 `echo ok` 和一行 Python;运行环境没准备好算部分可用,不为自检现装。
   另一份 App 只数能用的另一份用户有几份(`appCopyUsers`,私密空间不算),不列 App。
   离开这一页就取消,虚拟屏、测试页、网页标签和助手连接当场放掉;有任务在跑时不让开始。
-  跑完后整段报告显示在页上,「复制报告」只复制;「去 GitHub 反馈」复制报告并打开新建问题页,选好设备反馈模板 `.github/ISSUE_TEMPLATE/device-report.yml`、只预填标题(`[兼容性] Android 版本 型号`),报告由用户粘贴,不放进地址(地址有长度上限)。
+  跑完后整段报告显示在页上,「复制报告」只复制;「去 GitHub 反馈」复制报告并打开新建问题页,选好上游仓库 wangzan101/Mika 的设备反馈模板 `device-report.yml`、只预填标题(`[兼容性] Android 版本 型号`),报告由用户粘贴,不放进地址(地址有长度上限)。
   真机上整套跑一遍的测试是 `SelfCheckDeviceTest`。
 - **首次上手**:欢迎(`app/setup/ui/WelcomeScreen.kt`)→ 配置模型 → 手机操作(`PhoneSetupScreen`,编号清单,可跳过;连接成功后清单保留、全部打勾,顶上一行「已经设置好了」,底部主按钮「开始使用」,点了才进对话,从设置进来的是「完成」)。走哪几步由 `Onboarding`(`app/setup/ui/Onboarding.kt`)按「看过没有」判断:还没有主模型、也没在上手流程里配过模型时才走前两步(已配过模型的直接跳过);手机操作沿用原来的判断(系统够新、还没就绪、引导没看过)。
 - **界面语言**(`app/i18n/`):界面文字都是安卓字符串资源,共 10 套界面语言:英文是默认(`res/values/`),简体中文在 `res/values-zh/`,繁体中文在 `res/values-b+zh+Hant/`(安卓按文字体系匹配,`values-zh` 对繁体系统不生效),另有阿拉伯语、日语、韩语、西班牙语、葡萄牙语、俄语、印尼语(`values-ar`、`values-ja`、`values-ko`、`values-es`、`values-pt`、`values-ru`、`values-in`;印尼语沿用安卓的旧语言代码 in)。

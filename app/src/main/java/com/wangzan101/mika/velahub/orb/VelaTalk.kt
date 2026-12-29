@@ -279,6 +279,7 @@ internal class VelaTalk(private val app: MikaApp) {
         screenUp = true
         lent = false
         com.wangzan101.mika.voice.SecondEar.prewarmBoth(app)
+        if (live.settings.on) com.wangzan101.mika.voice.SecondEar.fetchFirst(app)
         live.warm { screenUp }
     }
 
