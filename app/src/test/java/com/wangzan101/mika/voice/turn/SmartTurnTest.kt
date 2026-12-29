@@ -24,10 +24,9 @@ class SmartTurnTest {
         SmartTurn.load(model.readBytes()).use { smart ->
             val cut = smart.endChance(pcm("short"))   // cut 1.5 s into the sentence
             val done = smart.endChance(pcm("long"))   // ends on the end of the sentence
-            // int8 sums round differently from one processor to the next: the same file gave 0.015 here and 0.064 on a CI machine
-            assertEquals(0.015142f, cut, 0.1f)
-            assertEquals(0.765238f, done, 0.1f)
-            assertTrue("cut $cut", cut < .5f)
+            // Only the side is checked: int8 sums differ between processors. The same file gives 0.015 and 0.765 here,
+            // 0.064 and 0.597 on CI machines.
+            assertTrue("cut $cut", cut < .25f)
             assertTrue("done $done", done > .5f)
             assertTrue(smart.endChance(ShortArray(0)) in 0f..1f)
         }
