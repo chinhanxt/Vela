@@ -50,6 +50,7 @@ object Licenses {
 
     val ENTRIES: List<Entry> get() = listOf(
         Entry("Vela", "Apache-2.0", tr(R.string.licenses_note_mika)),
+        Entry("Freedive", "MIT", "Copyright (c) 2026 Larry Wang. github.com/LarryWg/freedive: nhịp con trỏ và nhịp chờ màn hình, tìm chỗ trống trên nút bị che, vòng khoanh nút."),
         Entry("PRoot", "GPL-2.0-or-later", tr(R.string.licenses_note_proot, "5.4.0", GPL_SOURCE_OFFER)),
         Entry("talloc", "LGPL-3.0-or-later", tr(R.string.licenses_note_talloc, "2.4.3")),
         Entry("Apache Commons Compress", "Apache-2.0", tr(R.string.licenses_note_commons_compress, ASF_2002)),

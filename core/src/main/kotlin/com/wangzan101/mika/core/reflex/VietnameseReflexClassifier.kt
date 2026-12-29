@@ -185,7 +185,25 @@ object VietnameseReflexClassifier {
         "zalopay", "shopee", "lazada", "tiki", "zing mp3", "vnexpress",
     )
 
-    fun classify(userText: String): ReflexIntent? {
+    fun classify(userText: String): ReflexIntent? =
+        VietnameseMedicineCommands.medicine(classifyRaw(userText) ?: withoutParticles(userText)?.let(::classifyRaw))
+
+    /** What people put at the end of an order without meaning anything by it: "tắt đèn pin đi", "mở zalo coi con". */
+    private val PARTICLES = Regex(
+        """(?:\s+(?:đi|coi|nghen|nghe|hen|hén|nè|này|nhé|nha|nhá|với|cái|mà|nào|luôn|giúp|giùm|dùm|(?:con|cháu|em|vela)(?:\s+(?:ơi|nhé|nha|à|ạ))?))+[\s.!?,]*$""",
+        RegexOption.IGNORE_CASE,
+    )
+    /** Here "đi" is the word itself: "chỉ đường đi", "mấy giờ xe đi". */
+    private val REAL_GOING = Regex("""(?:đường|lối|chuyến|ngày|giờ|xe|tàu|bay|cách|muốn|phải|nên|để|hướng)\s+đi\b""", RegexOption.IGNORE_CASE)
+
+    /** The order without its closing particles, tried only when the whole sentence meant nothing; null when there are none. */
+    private fun withoutParticles(text: String): String? {
+        val t = java.text.Normalizer.normalize(text.trim(), java.text.Normalizer.Form.NFC)
+        if (REAL_GOING.containsMatchIn(t)) return null
+        return PARTICLES.replace(t, "").trim().takeIf { it != t && it.contains(' ') }
+    }
+
+    private fun classifyRaw(userText: String): ReflexIntent? {
         if (userText.isBlank()) return null
         val norm = VietnameseNormalizer.analyze(userText)
         val cleaned = norm.cleaned
@@ -200,8 +218,16 @@ object VietnameseReflexClassifier {
 
         // 2a. Emergency ("cứu tôi", "tôi bị ngã"): exclamations, checked before anything that could swallow them
         VietnameseCareCommands.matchFamilyCall(norm.original, ascii)?.let { return it }
+        // "mua ba ký cam mỗi ký 45 nghìn, đưa 200 nghìn thối lại bao nhiêu", "mở máy tính tính giúp 12 nhân 15"
+        EverydaySums.match(norm.original)?.let { return it }
+        if (EverydaySums.opensOnly(norm.original)) {
+            return if (EverydaySums.unfinished(norm.original)) ReflexIntent.Calculate("", "Vâng, bác đọc phép tính đi ạ.", show = true)
+            else ReflexIntent.OpenApp("máy tính", "may tinh")
+        }
         // tools over any app and small answers (lịch âm, phép tính): often asked as questions, so before the question guard
         VietnameseToolCommands.match(norm.original, ascii)?.let { return it }
+        // medicine reminders that ask back ("nhắc tôi uống thuốc này", "tôi uống thuốc rồi"): before "thuốc này" is a photo question
+        VietnameseMedicineCommands.match(ascii)?.let { return it }
         VietnameseCareCommands.matchEmergency(norm.original, ascii)?.let { return it }
 
         // 2b. Scam checks and the call guard switch: worded as questions, so before the question guard

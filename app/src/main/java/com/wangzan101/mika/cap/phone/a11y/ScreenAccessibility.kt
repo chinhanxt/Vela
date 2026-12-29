@@ -120,7 +120,7 @@ open class ScreenAccessibility : AccessibilityService() {
         } else {
             displayOf(event)
         }
-        if (eventDisplayId != Display.INVALID_DISPLAY && event.eventType and AndroidScreen.IGNORED_EVENTS == 0) {
+        if (eventDisplayId != Display.INVALID_DISPLAY && event.eventType and AndroidScreen.IGNORED_EVENTS == 0 && !fromOwnOverlay(event)) {
             lastContentEventAtMap[eventDisplayId] = SystemClock.uptimeMillis()
         }
         // 只数主屏上的用户交互,不留文字等内容;回锁义务据此判断用户有没有接着用手机
@@ -147,6 +147,9 @@ open class ScreenAccessibility : AccessibilityService() {
         app?.runningCalls?.onCallerLabelEvent(this, event)
         if (app != null && event.packageName?.toString() == "com.zing.zalo" && event.eventType != AccessibilityEvent.TYPE_VIEW_SCROLLED && eventDisplayId == Display.DEFAULT_DISPLAY) {
             com.wangzan101.mika.velahub.family.FamilyInbox.get(app).onZaloScreen { rootInActiveWindow }
+        }
+        if (app != null && eventDisplayId == Display.DEFAULT_DISPLAY && event.eventType and AndroidScreen.IGNORED_EVENTS == 0) event.packageName?.toString()?.let { pkg ->
+            if (com.wangzan101.mika.velahub.callscam.OpenPageRules.worthLooking(pkg)) com.wangzan101.mika.velahub.callscam.VelaCallScamGuardian.get(app).onScreen(pkg) { rootInActiveWindow }
         }
         if (app != null && app.teachReady && app.teach.wantsEvents()) {
             if (eventDisplayId != Display.INVALID_DISPLAY) {
@@ -188,6 +191,15 @@ open class ScreenAccessibility : AccessibilityService() {
 
     suspend fun gesture(displayId: Int, paths: List<Path>, durationMs: Long): Boolean =
         dispatch(displayId, paths.map { GestureDescription.StrokeDescription(it, 0, durationMs.coerceAtLeast(1)) })
+
+    /** One finger that stays [holdMs] and then moves without being lifted. [moving] is called when it begins to move. */
+    suspend fun holdThenDrag(displayId: Int, from: Pair<Int, Int>, to: Pair<Int, Int>, holdMs: Long, moveMs: Long, moving: () -> Unit): Boolean {
+        val stay = GestureDescription.StrokeDescription(Path().apply { moveTo(from.first.toFloat(), from.second.toFloat()) }, 0, holdMs, true)
+        if (!dispatch(displayId, listOf(stay))) return false
+        moving()
+        val path = Path().apply { moveTo(from.first.toFloat(), from.second.toFloat()); lineTo(to.first.toFloat(), to.second.toFloat()) }
+        return dispatch(displayId, listOf(stay.continueStroke(path, 0, moveMs, false)))
+    }
 
     /** 在同一点上连点 [count] 下(一次手势里先后几笔):每下按住 [holdMs],两下之间隔 [gapMs]。 */
     suspend fun taps(displayId: Int, x: Float, y: Float, count: Int, holdMs: Long, gapMs: Long): Boolean {
@@ -276,6 +288,10 @@ open class ScreenAccessibility : AccessibilityService() {
     /**
      * 发生在指定屏上的无障碍事件。通道跨实例保留,只有当前连接的服务发布事件。
      */
+    /** Vela's own dock and bubble move over another app: that says nothing about the page underneath. */
+    fun fromOwnOverlay(event: AccessibilityEvent): Boolean =
+        event.packageName?.toString() == packageName && (application as? com.wangzan101.mika.MikaApp)?.foreground?.visible?.value == false
+
     fun eventsFor(displayId: Int): Flow<AccessibilityEvent> =
         events.filter { it.displayId == displayId }.map { it.event }
 

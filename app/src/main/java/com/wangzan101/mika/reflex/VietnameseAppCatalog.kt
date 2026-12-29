@@ -187,7 +187,7 @@ object VietnameseAppCatalog {
         KnownAppEntry(
             displayName = "Máy tính",
             aliasesAscii = setOf("may tinh", "calculator"),
-            packages = listOf("com.google.android.calculator", "com.android.calculator2"),
+            packages = listOf("com.sec.android.app.popupcalculator", "com.google.android.calculator", "com.android.calculator2", "com.miui.calculator", "com.coloros.calculator"),
             systemIntents = listOf { Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR) },
         ),
         KnownAppEntry(
@@ -296,11 +296,7 @@ object VietnameseAppCatalog {
         }
 
         // Dynamic lookup across all installed launcher activities
-        val installed = launcherApps(context)
-        val cleanedLower = norm.cleaned
-        val candidate = installed.firstOrNull { it.labelLower == cleanedLower || it.labelAscii == asciiTarget }
-            ?: installed.firstOrNull { it.labelAscii.split(' ').contains(asciiTarget) || it.labelAscii.startsWith("$asciiTarget ") }
-            ?: installed.firstOrNull { asciiTarget.length >= 3 && (it.labelAscii.contains(asciiTarget) || it.packageName.substringAfterLast('.').equals(asciiTarget, ignoreCase = true)) }
+        val candidate = installedLike(context, norm.cleaned, asciiTarget)
 
         if (candidate != null) {
             val byPkg = runCatching { pm.getLaunchIntentForPackage(candidate.packageName) }.getOrNull()
@@ -310,6 +306,37 @@ object VietnameseAppCatalog {
         }
 
         return LaunchResult.NotFound(rawTarget)
+    }
+
+    private fun installedLike(context: Context, cleaned: String, asciiTarget: String): InstalledApp? {
+        val installed = launcherApps(context)
+        return installed.firstOrNull { it.labelLower == cleaned || it.labelAscii == asciiTarget }
+            ?: installed.firstOrNull { it.labelAscii.split(' ').contains(asciiTarget) || it.labelAscii.startsWith("$asciiTarget ") }
+            ?: installed.firstOrNull { asciiTarget.length >= 3 && (it.labelAscii.contains(asciiTarget) || it.packageName.substringAfterLast('.').equals(asciiTarget, ignoreCase = true)) }
+    }
+
+    /** [rawTarget] names an app that can be opened here: "youtube" does, a misheard "youtue" does not. */
+    fun knows(context: Context, rawTarget: String): Boolean {
+        val norm = VietnameseNormalizer.analyze(rawTarget)
+        val ascii = norm.ascii.removePrefix("ung dung ").removePrefix("app ").removePrefix("phan mem ").trim()
+        return ascii.isNotEmpty() && (ascii in ALIAS_LOOKUP || installedLike(context, norm.cleaned, ascii) != null)
+    }
+
+    /** The installed app meant by [rawTarget]; null when there is none, or when it is reached another way (the camera, a web page). */
+    fun packageOf(context: Context, rawTarget: String): String? {
+        val norm = VietnameseNormalizer.analyze(rawTarget)
+        val ascii = norm.ascii.removePrefix("ung dung ").removePrefix("app ").removePrefix("phan mem ").trim()
+        if (ascii.isEmpty()) return null
+        val known = ALIAS_LOOKUP[ascii] ?: return installedLike(context, norm.cleaned, ascii)?.packageName
+        return known.packages.firstOrNull { runCatching { context.packageManager.getLaunchIntentForPackage(it) }.getOrNull() != null }
+    }
+
+    /** Only when [rawTarget] is exactly an installed app's name or one of its nicknames: nothing is guessed. */
+    fun exactly(context: Context, rawTarget: String): String? {
+        val ascii = VietnameseNormalizer.analyze(rawTarget).ascii.trim()
+        if (ascii.isEmpty()) return null
+        ALIAS_LOOKUP[ascii]?.let { k -> return k.packages.firstOrNull { runCatching { context.packageManager.getLaunchIntentForPackage(it) }.getOrNull() != null } }
+        return launcherApps(context).filter { VietnameseNormalizer.analyze(it.label).ascii.trim() == ascii }.singleOrNull()?.packageName
     }
 
     fun invalidateCache() {

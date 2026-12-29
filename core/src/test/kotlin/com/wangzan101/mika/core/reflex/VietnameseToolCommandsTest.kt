@@ -18,6 +18,7 @@ class VietnameseToolCommandsTest {
         assertEquals(ReflexIntent.TakeScreenshot, c("chụp màn hình"))
         assertEquals(ReflexIntent.OpenLastPhoto, c("mở ảnh vừa chụp"))
         assertEquals(ReflexIntent.StorageLeft, c("bộ nhớ còn bao nhiêu"))
+        assertEquals(ReflexIntent.StorageLeft, c("điện thoại còn bao nhiêu dung lượng"))
         assertEquals(ReflexIntent.RingerMode(Ringer.Vibrate), c("chuyển sang chế độ rung"))
         assertEquals(ReflexIntent.RingerMode(Ringer.Silent), c("để máy im lặng"))
         assertEquals(ReflexIntent.RingerMode(Ringer.Normal), c("bật chuông lại"))

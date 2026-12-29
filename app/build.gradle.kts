@@ -39,9 +39,12 @@ android {
             "VN_LLM_KEY" to "vn.llm.key",
             "VN_LLM_MODEL" to "vn.llm.model",
         )) {
-            buildConfigField("String", field, "\"${local.getProperty(key, "")}\"")
+            // -PvelaPublic: a package for other people's phones carries no address or key of the home server
+            buildConfigField("String", field, "\"${if (providers.gradleProperty("velaPublic").isPresent) "" else local.getProperty(key, "")}\"")
         }
         buildConfigField("boolean", "ADB_LOGS", "false")
+        // spoken test clips, simulated family messages, … (DemoFeed): never in a package somebody else gets
+        buildConfigField("boolean", "TEST_HOOKS", providers.gradleProperty("velaTest").isPresent.toString())
     }
 
     // 沙箱程序只有 arm64 版本(jniLibs/arm64-v8a);APK 不限 ABI,别的设备照常安装、显示「此设备不支持沙箱」。
@@ -94,6 +97,7 @@ android {
             applicationIdSuffix = ".dev"
             resValue("string", "app_name", "Vela Dev")
         }
+        getByName("debug") { buildConfigField("boolean", "TEST_HOOKS", "true") }
         // 看流畅度用的包:和发布版一样不可调试(调试包不做预先编译,界面慢好几倍,手感不作数),
         // 用本机调试签名,能直接覆盖调试包、保留数据;可被性能工具采样。./gradlew :app:assemblePerf
         create("perf") {

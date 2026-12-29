@@ -138,7 +138,7 @@ class OverlayHost internal constructor(private val service: ScreenAccessibility)
      */
     fun open(
         placement: OverlayPlacement,
-        onOutside: (() -> Unit)? = null,
+        onOutside: ((Long) -> Unit)? = null,
         touchable: Boolean = true,
         secure: Boolean = false,
         allowOffscreen: Boolean = false,
@@ -557,7 +557,7 @@ suspend fun awaitOverlaysGone(windows: List<OverlayWindow?>) {
  * 能长按时([hold])按下就开始计时,不动满时限就截下这串触摸交给 [hold](点按和拖动都不再成立)。
  */
 internal class OverlayFrame(context: Context) : FrameLayout(context) {
-    var onOutside: (() -> Unit)? = null
+    var onOutside: ((Long) -> Unit)? = null
     var onResize: (() -> Unit)? = null
     var onBack: (() -> Unit)? = null
     var onTouch: ((MotionEvent) -> Unit)? = null
@@ -620,7 +620,7 @@ internal class OverlayFrame(context: Context) : FrameLayout(context) {
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
             val outside = onOutside ?: return false
-            outside()
+            outside(e.eventTime)
             return true
         }
         if (e.actionMasked == MotionEvent.ACTION_DOWN) onTouch?.invoke(e)

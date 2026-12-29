@@ -9,11 +9,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.wangzan101.mika.MikaApp
+import com.wangzan101.mika.cap.phone.a11y.OverlayHost
 import com.wangzan101.mika.cap.phone.a11y.OverlayPlacement
 import com.wangzan101.mika.cap.phone.a11y.OverlayWindow
 import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
 import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility.MainShot
 import com.wangzan101.mika.core.agent.TaskState
+import com.wangzan101.mika.core.screen.uistate.ScreenBox
 import com.wangzan101.mika.ui.MainActivity
 import com.wangzan101.mika.ui.theme.animationsOff
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToLong
 
 /** What the dock says right now. */
 internal data class DockView(val mood: OrbMood, val text: String, val need: VelaNeed? = null, val stoppable: Boolean = false)
@@ -63,8 +67,8 @@ class VelaStage(private val app: MikaApp) {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun start() {
         scope.launch {
-            combine(app.taskState.velaWork(appNames(app)), app.foreground.visible, ScreenAccessibility.instance) { w, f, s -> Triple(w, f, s) }
-                .collect { (work, front, a11y) -> render(work, front, a11y) }
+            combine(combine(app.taskState.velaWork(appNames(app)), app.foreground.visible, ScreenAccessibility.instance) { w, f, s -> Triple(w, f, s) }, line) { t, l -> t to l }
+                .collect { (t, l) -> render(t.first, t.second, t.third, l) }
         }
         scope.launch {
             ScreenAccessibility.instance.flatMapLatest { it?.overlays()?.imeTop() ?: emptyFlow() }.distinctUntilChanged()
@@ -72,7 +76,20 @@ class VelaStage(private val app: MikaApp) {
         }
     }
 
-    private fun render(work: VelaWork, front: Boolean, a11y: ScreenAccessibility?) {
+    /** What the hands of a live talk are doing; null while they rest. */
+    private val line = MutableStateFlow<String?>(null)
+
+    /** A row of steps of the live talk: [text] stands in the dock while the hands move, null when they are done. From any thread. */
+    fun acting(text: String?) { line.value = text }
+
+    /** The hands were stopped: said in the dock for a moment before it goes. */
+    fun stopped() {
+        if (line.value == null) return
+        line.value = "Đã dừng"
+        scope.launch { delay(STOPPED_MS); line.compareAndSet("Đã dừng", null) }
+    }
+
+    private fun render(work: VelaWork, front: Boolean, a11y: ScreenAccessibility?, line: String?) {
         if (service !== a11y) {
             service = a11y
             light = null
@@ -82,6 +99,7 @@ class VelaStage(private val app: MikaApp) {
         // the main screen tells the ending itself
         if (front || a11y == null) {
             ended?.let { seenEnd = it.first }
+            motion.unmark()
             hide(now = true)
             return
         }
@@ -94,6 +112,9 @@ class VelaStage(private val app: MikaApp) {
             need != null -> show(DockView(OrbMood.NeedsYou, need.text, need, stoppable = true))
             work.running -> show(DockView(OrbMood.Acting,
                 work.line.takeUnless { service?.let { VelaDisplayPrefs.hidden(it) } == true }.orEmpty().ifEmpty { "Tôi đang làm, chờ một chút nhé" }, stoppable = true))
+            line != null -> { live = true; show(DockView(OrbMood.Acting, line, stoppable = true)) }
+            // the last step stays readable for a moment, and the next row may follow at once
+            live -> { live = false; linger?.cancel(); linger = scope.launch { delay(LIVE_LINGER_MS); hide(now = false) } }
             ended != null && ended.first != seenEnd && dockShown -> {
                 seenEnd = ended.first
                 finish(ended.second)
@@ -101,6 +122,8 @@ class VelaStage(private val app: MikaApp) {
             !dockShown || linger?.isActive != true -> hide(now = false)
         }
     }
+
+    private var live = false
 
     private fun finish(state: TaskState) {
         val text = when (state) {
@@ -141,12 +164,7 @@ class VelaStage(private val app: MikaApp) {
         if (next.stoppable) { linger?.cancel(); motion.working(true) }
         view = next
         val host = a11y.overlays()
-        if (light?.isOpen != true) {
-            light = host.open(OverlayPlacement(Gravity.TOP or Gravity.START), touchable = false) { StageLight(this) }?.also {
-                it.setFullScreen(true)
-                it.fillContent()
-            }
-        }
+        lightUp(host)
         if (dock?.isOpen != true) {
             dock = host.open(OverlayPlacement(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL), onOutside = ::touched) { StageDock(this) }
             place()
@@ -156,14 +174,39 @@ class VelaStage(private val app: MikaApp) {
         dockShown = true
     }
 
+    private fun lightUp(host: OverlayHost) {
+        if (light?.isOpen != true) {
+            light = host.open(OverlayPlacement(Gravity.TOP or Gravity.START), touchable = false) { StageLight(this) }?.also {
+                it.setFullScreen(true)
+                it.fillContent()
+            }
+        }
+    }
+
+    /** Circles [at] for the person's own finger; null takes the circle away. Main thread. */
+    internal fun point(at: ScreenBox?) {
+        val host = service?.overlays()
+        if (at == null || host == null) {
+            motion.unmark()
+            if (!dockShown) scope.launch { delay(EXIT_MS); if (!dockShown && motion.mark == null) { light?.close(); light = null } }
+            return
+        }
+        lightUp(host)
+        light?.setVisible(true)
+        motion.mark(at.left.toFloat(), at.top.toFloat(), at.right.toFloat(), at.bottom.toFloat())
+    }
+
     /** The exit plays inside the dock; [now] skips it, for when the Vela screen itself is already in front. */
     private fun hide(now: Boolean) {
         linger?.cancel()
         if (!dockShown && dock == null) return
         dockShown = false
         motion.rest()
-        val (l, d) = light to dock
-        light = null
+        onTop = false
+        // a circle outlives the dock: the person has yet to press
+        val l = light.takeIf { now || motion.mark == null }
+        val d = dock
+        if (l != null) light = null
         dock = null
         if (now) { l?.close(); d?.close(); view = null }
         else scope.launch { delay(EXIT_MS); l?.close(); d?.close(); if (!dockShown) view = null }
@@ -175,15 +218,29 @@ class VelaStage(private val app: MikaApp) {
         val density = (service as Context).resources.displayMetrics.density
         val gap = (DOCK_GAP_DP * density).toInt()
         dock?.setWidth(minOf(area.width, (DOCK_WIDTH_DP * density).toInt()))
-        dock?.place(OverlayPlacement(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, maxOf(area.insetBottom, aboveKeyboard) + gap))
+        dock?.place(
+            if (onTop) OverlayPlacement(Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, area.insetTop + gap)
+            else OverlayPlacement(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, maxOf(area.insetBottom, aboveKeyboard) + gap),
+        )
     }
 
-    private fun touched() {
+    /** The dock has moved out of the way of a button at the bottom. */
+    private var onTop = false
+
+    private fun makeRoom(x: Int, y: Int) {
+        val area = service?.overlays()?.area() ?: return
+        val density = (service as Context).resources.displayMetrics.density
+        val r = (FINGER_DP * density).toInt()
+        val top = BubbleRules.dockOnTop(ScreenBox(x - r, y - r, x + r, y + r), area.height, area.insetBottom, ((DOCK_HEIGHT_DP + DOCK_GAP_DP) * density).toInt())
+        if (top != onTop) { onTop = top; place() }
+    }
+
+    /** [at]: when the finger came down, not when a busy phone got round to telling. */
+    private fun touched(at: Long) {
         val host = service?.overlays() ?: return
-        val now = SystemClock.uptimeMillis()
         // our own taps are reported here too
-        if (host.gesturesIsolated || now - lastInjectedAt < OWN_TOUCH_MS) return
-        touchedAt = now
+        if (host.gesturesIsolated || ownTouch(at, lastInjectedAt)) return
+        touchedAt = SystemClock.uptimeMillis()
     }
 
     internal fun stop() {
@@ -225,13 +282,13 @@ class VelaStage(private val app: MikaApp) {
         return used
     }
 
-    /** Glides to the target. Takes [GLIDE_MAX_MS] at most and nothing at all when animations are off. */
+    /** Flies to the target, out of whose way the dock goes. Takes [FLIGHT_MAX_MS] at most and nothing at all when animations are off. */
     suspend fun aim(x: Int, y: Int) {
         if (!performing) return
-        // farther takes longer, as it does for a hand, but never long
         val ms = withContext(Dispatchers.Main) {
             val far = if (motion.x.isNaN()) 0f else kotlin.math.hypot(x - motion.x, y - motion.y)
-            val ms = (GLIDE_MIN_MS + far / 7f).toLong().coerceAtMost(GLIDE_MAX_MS)
+            val ms = flightMs(far, (app as Context).resources.displayMetrics.density)
+            makeRoom(x, y)
             motion.glideTo(x.toFloat(), y.toFloat(), ms / 1000f)
             ms
         }
@@ -276,12 +333,23 @@ class VelaStage(private val app: MikaApp) {
     }
 
     internal companion object {
-        const val GLIDE_MIN_MS = 170L
-        const val GLIDE_MAX_MS = 380L
+        private const val FLIGHT_MIN_MS = 72f
+        private const val FLIGHT_MS_PER_DP = .11f
+        private const val FLIGHT_MAX_MS = 148L
+
+        /** Farther takes a little longer; quick enough that nobody waits for it (Freedive's PipCursor, MIT). */
+        fun flightMs(farPx: Float, density: Float): Long = (FLIGHT_MIN_MS + farPx / density * FLIGHT_MS_PER_DP).roundToLong().coerceAtMost(FLIGHT_MAX_MS)
+
+        private const val LIVE_LINGER_MS = 900L
+        private const val STOPPED_MS = 700L
+        private const val FINGER_DP = 24
+        private const val DOCK_HEIGHT_DP = 96
         const val EXIT_MS = 260L
         private const val QUIET_MS = 1_800L
         private const val YIELD_MAX_MS = 60_000L
-        private const val OWN_TOUCH_MS = 350L
+        private const val OWN_TOUCH_MS = 700L
+        /** Vela's own press comes back as a touch: at once or a little later, never well before it was sent. */
+        internal fun ownTouch(at: Long, injected: Long): Boolean = at - injected in -100L..OWN_TOUCH_MS
         private const val LINGER_MS = 1_400L
         private val SHOT_GAP_MS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) 350L else 1_020L
         private const val DOCK_GAP_DP = 14

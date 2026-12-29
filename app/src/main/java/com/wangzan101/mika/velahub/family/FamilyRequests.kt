@@ -17,6 +17,8 @@ sealed interface FamilyAsk {
     data class Do(val sentence: String) : FamilyAsk
     /** "Vela ơi" alone, or "làm được gì": what can be asked. */
     data object Help : FamilyAsk
+    /** The phone is lost somewhere in the house. */
+    data object Ring : FamilyAsk
 }
 
 object FamilyRequests {
@@ -64,7 +66,7 @@ object FamilyRequests {
         return emptyList()
     }
 
-    /** All the words of the name, in any order ("Nhân Nguyễn" = "Nguyễn Nhân"): part of a name is a stranger. */
+    /** All the words of the name, in any order ("Lan Nguyễn" = "Nguyễn Lan"): part of a name is a stranger. */
     fun samePerson(sender: String, known: String): Boolean {
         val a = fold(sender).split(' ').filter(String::isNotEmpty).sorted()
         return a.isNotEmpty() && a == fold(known).split(' ').filter(String::isNotEmpty).sorted()
@@ -79,6 +81,7 @@ object FamilyRequests {
         if (Regex("""^(?:goi|goi lai|goi dien|goi video)\b(?:\s+(?:video|zalo|lai))*(?:\s+cho)?(?:\s+(?:con|minh|em|anh|chi|toi|chau|tui))?(?:\s+(?:voi|nhe|di|nha))?$""").matches(f)) {
             return FamilyAsk.CallBack(video = "video" in f)
         }
+        if (Regex("""^(?:reo|keu)(?: chuong)?(?: len)?(?: (?:di|giup|gium|ho|nha|nhe|con|voi|may|dien thoai))*$|\btim (?:cai )?dien thoai\b|\bdien thoai (?:cua )?(?:\S+ )?(?:o |de )?dau(?: (?:roi|vay|a|nhi|the|ta|mat))*$""").containsMatchIn(f)) return FamilyAsk.Ring
         if (Regex("""\b(?:o dau|dang o dau|vi tri|cho nao)\b""").containsMatchIn(f)) return FamilyAsk.Where
         val action = Regex("""^(?:nhac|dat|hen|bat|tat|mo|tang|giam|chinh|phat|doc tin|xem thoi tiet|thoi tiet|choi)\b""").containsMatchIn(f)
         if (!action && Regex("""\b(?:the nao|ra sao|khoe khong|on khong|co sao khong|hom nay|tinh hinh|bao cao|dang lam gi|pin|co bi gi)\b""").containsMatchIn(f)) {
@@ -86,6 +89,10 @@ object FamilyRequests {
         }
         return FamilyAsk.Do(firstPerson(body))
     }
+
+    /** Begins like an order to Vela ("mở…", "nhắc…"): then not being able to do it is said, instead of reading it out. */
+    fun soundsLikeWork(ask: String): Boolean =
+        Regex("""^(?:nhac|dat|hen|bat|tat|mo|tang|giam|chinh|phat|doc|xem|choi|goi|gui|nhan|chuyen|tim|tra|xoa|cai|chup|quay|ghi|dem|bao|noi)\b""").containsMatchIn(fold(ask))
 
     /** The words after the match, with their accents, cut out of the original message. */
     private fun tail(original: String, foldedTail: String): String {
@@ -108,13 +115,14 @@ object FamilyRequests {
         is ReflexIntent.SetAlarm, is ReflexIntent.SetTimer, is ReflexIntent.AdjustVolume, is ReflexIntent.AdjustBrightness,
         is ReflexIntent.ToggleSetting, is ReflexIntent.OpenApp, is ReflexIntent.PlayMusic, is ReflexIntent.YouTubeSearch,
         is ReflexIntent.MediaControl, is ReflexIntent.Weather, ReflexIntent.ReadNews, ReflexIntent.QueryBattery,
-        ReflexIntent.QueryNetwork, ReflexIntent.QueryTime, ReflexIntent.QueryDate -> true
+        ReflexIntent.QueryNetwork, ReflexIntent.QueryTime, ReflexIntent.QueryDate,
+        is ReflexIntent.MedicineRemind, ReflexIntent.MedicineList -> true
         is ReflexIntent.ScamGuard -> i.on != false
         else -> false
     }
 
     const val HELP = "Vela có thể: báo mẹ hôm nay thế nào (\"Vela ơi mẹ thế nào\"), mẹ đang ở đâu, nhắc việc (\"Vela ơi nhắc mẹ uống thuốc lúc 8 giờ tối\"), " +
-        "nói lại lời con (\"Vela ơi nói với mẹ là con về muộn\"), gọi video lại cho con, mở nhạc, chỉnh âm lượng, bật wifi."
+        "nói lại lời con (\"Vela ơi nói với mẹ là con về muộn\"), gọi video lại cho con, reo lên để tìm điện thoại (\"Vela ơi reo lên\"), mở nhạc, chỉnh âm lượng, bật wifi."
 }
 
 /** One thing worth telling the family about, kept for the day's report. */
@@ -137,6 +145,8 @@ object FamilyReport {
         if (by["fall"] == null && by["sos"] == null) append("\n• Không có cú ngã hay báo động nào.")
         line("fall", "Điện thoại cảm nhận cú ngã")
         line("sos", "Báo động / gọi người nhà")
+        line("med", "Uống thuốc")
+        line("bp", "Huyết áp")
         line("scam", "Vela đã cảnh báo lừa đảo")
         line("look", "Nhờ Vela nhìn giúp")
         line("family", "Việc con cháu nhờ")

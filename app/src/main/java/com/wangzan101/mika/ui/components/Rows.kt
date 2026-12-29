@@ -371,7 +371,7 @@ fun ListRow(
         modifier.fillMaxWidth()
             .topHairline(first, c.hair) { if (icon != null && iconShown()) TextStartWithIcon else TextStartPlain }
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = MikaSize.RowMin)
+            .heightIn(min = if (LocalPlainList.current) 64.dp else MikaSize.RowMin)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

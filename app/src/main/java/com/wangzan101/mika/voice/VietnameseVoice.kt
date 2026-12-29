@@ -7,6 +7,7 @@ import com.wangzan101.mika.settings.VoiceSettings
 import com.wangzan101.mika.voice.model.SttBinding
 import com.wangzan101.mika.voice.model.SttProtocol
 import com.wangzan101.mika.voice.model.SttSelection
+import com.wangzan101.mika.voice.model.SttSelectionController
 import com.wangzan101.mika.voice.model.TtsBinding
 import com.wangzan101.mika.voice.model.TtsProtocol
 import com.wangzan101.mika.voice.model.TtsSelectionController
@@ -291,6 +292,7 @@ internal fun seedVietnameseVoice(
     host: String = BuildConfig.VN_VOICE_HOST,
     key: String = BuildConfig.VN_VOICE_KEY,
 ) {
+    if (host.isBlank()) return phoneOnlyVoice(environment, voiceSettings)
     val store = environment.credentialStore ?: return
     val cleanHost = VnVoiceHostProber.normalizeHost(host)
     val snapshot = environment.catalog.state.value
@@ -363,6 +365,23 @@ internal fun seedVietnameseVoice(
 
 /** 家里那台语音服务器在设置里的名字。 */
 const val VN_VOICE_SERVICE_NAME = "Máy chủ Vela"
+
+/** A package without a home server: Vela reads aloud with the phone's own Vietnamese voice. Set once, later changes are the user's. */
+private fun phoneOnlyVoice(environment: VoiceModelEnvironment, voiceSettings: VoiceSettings?) {
+    val current = environment.catalog.state.value
+    if (current.error != null) return
+    // put over a package that knew the home server: nothing waits for that server any more, and its key goes
+    val had = current.services.any { it.id == VN_VOICE_SERVICE }
+    if (had) {
+        if (current.selections.tts == VN_TTS_REF) environment.tts.select(TtsSelectionController.SYSTEM_TTS_REF)
+        if ((current.selections.stt as? SttSelection.Model)?.ref == VN_STT_REF) environment.stt.select(resolveInstalledOnDevicePackRef(environment) ?: SttSelectionController.SYSTEM_STT_REF)
+        environment.credentialStore?.let { VoiceAccountManager(environment.catalog, it).deleteVoiceService(VN_VOICE_SERVICE) }
+        return
+    }
+    val settings = voiceSettings?.takeIf { it.state.value.voice.isBlank() } ?: return
+    environment.tts.select(TtsSelectionController.SYSTEM_TTS_REF)
+    configureVietnameseVoiceSettings(settings)
+}
 
 private fun configureVietnameseVoiceSettings(voiceSettings: VoiceSettings?) {
     voiceSettings?.apply {

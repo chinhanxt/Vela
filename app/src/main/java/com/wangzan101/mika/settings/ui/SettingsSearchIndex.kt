@@ -36,6 +36,7 @@ internal object SettingsSearchIndex {
 
     val entries: List<SettingsSearchEntry> = listOf(
         SettingsSearchEntry("models", SettingsDestination.Models, MODEL),
+        SettingsSearchEntry("brain", Page(SettingsPage.Brain), R.string.settings_brain),
         modelRoute("usage", SettingsModelRoute.Usage, R.string.usage_title),
         modelRoute("voice_stt", SettingsModelRoute.Speech, R.string.voice_hub_stt, listOf(MODEL, R.string.voice_hub_group)),
         modelRoute("voice_tts", SettingsModelRoute.Voice, R.string.voice_hub_tts, listOf(MODEL, R.string.voice_hub_group)),
@@ -160,6 +161,7 @@ internal object SettingsSearchIndex {
     /** 设置里有、但不进搜索的子页,和不登记的原因。 */
     val unindexedPages: Map<SettingsPage, String> = mapOf(
         SettingsPage.Home to "设置首页只有几行常用入口,不用搜",
+        SettingsPage.Trouble to "设置首页最下面一行就是,没有别的入口",
         SettingsPage.Setup to "「给安装的人」这一页本身,搜索框就在这一页",
         SettingsPage.Calls to "设置首页已没有这一行,通话设置从「实时语音」进入;搜索不另开一条到不了的旧路",
     )

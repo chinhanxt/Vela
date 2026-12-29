@@ -428,6 +428,9 @@ class LiveCallScamAnalyzer {
             return digitCount > 13
         }
 
+        /** Small letters without marks and signs, as the rules are written. */
+        fun fold(said: String): String = normalizeVietnamese(said)
+
         private fun normalizeVietnamese(input: String): String {
             if (input.isBlank()) return ""
             val nfcLower = Normalizer.normalize(input, Normalizer.Form.NFC).lowercase(Locale.ROOT)

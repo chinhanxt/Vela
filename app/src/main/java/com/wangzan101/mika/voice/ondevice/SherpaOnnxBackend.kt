@@ -48,7 +48,17 @@ class SherpaOnnxBackend(
         pack.entry.files.map { File(pack.dir, it.name) }.firstOrNull { !it.isFile }?.let {
             throw OnDeviceSttException(OnDeviceSttException.Kind.Missing, "voice pack ${pack.entry.id} is missing ${it.name}")
         }
-        val config = OfflineRecognizerConfig(featConfig = FeatureConfig(sampleRate = Wav.RATE, featureDim = 80), modelConfig = model)
+        // a transducer shipped with its BPE vocabulary (Gipformer) can be biased towards names per stream: that needs the
+        // beam search; the others keep greedy search, as before
+        val biasable = pack.entry.family == ZIPFORMER_TRANSDUCER && model.bpeVocab.isNotEmpty()
+        val config = if (biasable) {
+            OfflineRecognizerConfig(
+                featConfig = FeatureConfig(sampleRate = Wav.RATE, featureDim = 80), modelConfig = model,
+                decodingMethod = "modified_beam_search", maxActivePaths = BEAM, hotwordsScore = HOTWORD_SCORE,
+            )
+        } else {
+            OfflineRecognizerConfig(featConfig = FeatureConfig(sampleRate = Wav.RATE, featureDim = 80), modelConfig = model)
+        }
         // 原生侧拿不到模型时只返回空指针(require 抛 IllegalArgumentException),交给 OnDeviceEngines 记成文件损坏
         return Engine(OfflineRecognizer(assetManager = null, config = config), config, pack.entry.family)
     }
@@ -63,10 +73,15 @@ class SherpaOnnxBackend(
         private var closed = false
         private var senseVoiceLanguage = config.modelConfig.senseVoice.language
 
-        override suspend fun transcribe(pcm: ShortArray, language: String?): String =
-            withContext(Dispatchers.Default) { synchronized(lock) { decode(pcm, language.orEmpty()) } }
+        override suspend fun transcribe(pcm: ShortArray, language: String?): String = transcribe(pcm, language, emptyList())
 
-        private fun decode(pcm: ShortArray, language: String): String {
+        override suspend fun transcribe(pcm: ShortArray, language: String?, hotwords: List<String>): String =
+            withContext(Dispatchers.Default) { synchronized(lock) { decode(pcm, language.orEmpty(), hotwords) } }
+
+        /** Hotwords only reach a beam search over BPE pieces; anything else decodes as before. */
+        private val biasable = config.decodingMethod == "modified_beam_search" && config.modelConfig.bpeVocab.isNotEmpty()
+
+        private fun decode(pcm: ShortArray, language: String, hotwords: List<String>): String {
             if (closed) throw OnDeviceSttException(OnDeviceSttException.Kind.Missing, "recognizer released")
             // SenseVoice 的语言只在识别器配置里(解码时读),换语言要改配置;空串是自动
             if (family == SENSE_VOICE && language != senseVoiceLanguage) {
@@ -75,7 +90,8 @@ class SherpaOnnxBackend(
                 )
                 senseVoiceLanguage = language
             }
-            val stream = recognizer.createStream()
+            // phrases separated by "/", as sherpa-onnx reads a stream's hotwords
+            val stream = if (biasable && hotwords.isNotEmpty()) recognizer.createStream(hotwords.joinToString("/")) else recognizer.createStream()
             try {
                 if (family == WHISPER) {
                     // Whisper 每段单独指定语言,空串是自动;默认上限每秒音频 6 个 token,语速快时会截断,放宽到 25
@@ -110,6 +126,9 @@ class SherpaOnnxBackend(
         private const val DOLPHIN = "dolphin"
         private const val ZIPFORMER_TRANSDUCER = "zipformer_transducer"
         private val FAMILIES = setOf(SENSE_VOICE, WHISPER, DOLPHIN, ZIPFORMER_TRANSDUCER)
+        /** Beam width and hotword boost the LifeMate winners used for Gipformer (their backup branch: 4 paths, score 2.5). */
+        private const val BEAM = 4
+        private const val HOTWORD_SCORE = 2.5f
 
         /** 按 family 把包里的文件(按 role)填进模型配置;语言先留空(自动),每次识别再指定。 */
         internal fun modelConfig(pack: InstalledVoicePack, options: EngineOptions): OfflineModelConfig {
@@ -127,6 +146,8 @@ class SherpaOnnxBackend(
                     )
                     if (pack.entry.files.any { it.role == "bpe_vocab" }) {
                         m.bpeVocab = path("bpe_vocab")
+                        // hotwords are written in words and cut into the model's BPE pieces
+                        m.modelingUnit = "bpe"
                     }
                 }
                 else -> throw OnDeviceSttException(OnDeviceSttException.Kind.Unsupported, "sherpa-onnx family ${pack.entry.family}")

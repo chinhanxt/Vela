@@ -78,4 +78,54 @@ internal object ChangeWait {
             prev = cur
         }
     }
+
+    /** Between two looks at the tree; the first comes sooner. */
+    const val LOOK_MS = 65L
+    private const val FIRST_LOOK_MS = 40L
+    /** No event for this long and the same tree twice: the page is done. */
+    const val CALM_MS = 120L
+    /** This many equal looks in a row are enough even while events go on: a ripple, a turning icon. */
+    private const val ALIKE = 2
+    /** A page that goes on moving (a clock, an advertisement) is used as it is after this long. */
+    const val MOVING_MS = 700L
+
+    /**
+     * The same question for a screen without frames, only its [tree] as one number: true as soon as it differs from
+     * [before] and stands still. Two or three equal looks are enough, so an ordinary page is over some 0.2 s after it was drawn.
+     * The rhythm follows Freedive's PipObserver (MIT).
+     */
+    suspend fun awaitSettled(
+        now: () -> Long,
+        sleep: suspend (Long) -> Unit,
+        tree: () -> Long,
+        quietForMs: () -> Long,
+        before: Long,
+        fallback: (suspend () -> Boolean)? = null,
+    ): Boolean {
+        val start = now()
+        var deadline = start + CAP_MS
+        var pending = fallback
+        var last = before
+        var movedAt = -1L
+        var alike = 0
+        var wait = FIRST_LOOK_MS
+        while (true) {
+            sleep(wait)
+            wait = LOOK_MS
+            val cur = tree()
+            val at = now()
+            val calm = quietForMs() >= CALM_MS
+            if (cur != before) {
+                if (movedAt < 0) movedAt = at
+                if (cur == last) alike++ else alike = 0
+                if (alike > 0 && calm || alike >= ALIKE || at - movedAt >= MOVING_MS) return true
+            }
+            last = cur
+            if (movedAt < 0 && calm && at - start >= PROBE_MS) pending?.let {
+                pending = null
+                if (it()) deadline = now() + CAP_MS
+            }
+            if (now() >= deadline) return cur != before
+        }
+    }
 }

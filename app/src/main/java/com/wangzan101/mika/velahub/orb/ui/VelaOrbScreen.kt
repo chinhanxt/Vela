@@ -35,17 +35,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -65,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -102,12 +107,11 @@ import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.systemBarsFor
 import com.wangzan101.mika.velahub.callscam.VelaCallScamGuardian
-import com.wangzan101.mika.velahub.orb.PillButton
-import com.wangzan101.mika.velahub.orb.RoundButton
 import com.wangzan101.mika.velahub.orb.AnswerButtons
 import com.wangzan101.mika.velahub.orb.Lean
+import com.wangzan101.mika.velahub.orb.PillButton
+import com.wangzan101.mika.velahub.orb.RoundButton
 import com.wangzan101.mika.velahub.orb.VelaGrey
-import com.wangzan101.mika.velahub.orb.VelaTalk
 import com.wangzan101.mika.velahub.orb.VelaInk
 import com.wangzan101.mika.velahub.orb.VelaInkSoft
 import com.wangzan101.mika.velahub.orb.VelaMicRed
@@ -116,14 +120,15 @@ import com.wangzan101.mika.velahub.orb.VelaNeed
 import com.wangzan101.mika.velahub.orb.VelaOrb
 import com.wangzan101.mika.velahub.orb.VelaRed
 import com.wangzan101.mika.velahub.orb.VelaScene
+import com.wangzan101.mika.velahub.orb.VelaTalk
 import com.wangzan101.mika.velahub.orb.VelaWork
 import com.wangzan101.mika.velahub.orb.appNames
 import com.wangzan101.mika.velahub.orb.velaScene
 import com.wangzan101.mika.velahub.orb.velaWork
 import com.wangzan101.mika.voice.HoldToTalk
 import com.wangzan101.mika.voice.VoicePlayback
-import com.wangzan101.mika.voice.ui.VoiceCopy
 import com.wangzan101.mika.voice.ui.MicDenial
+import com.wangzan101.mika.voice.ui.VoiceCopy
 import com.wangzan101.mika.voice.ui.VoiceSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -157,7 +162,8 @@ internal fun VelaOrbScreen(app: MikaApp, check: Prerequisites.Check, exits: Vela
     val last = ui.exchanges.lastOrNull()?.takeIf { ui.exchanges.size > talk.from }
     val speaking = phoneVoice || playback is VoicePlayback.Playing
     val voice by talk.hold.state.collectAsState()
-    val listening = voice is HoldToTalk.State.Listening
+    val live = talk.live.view
+    val listening = live?.phase == com.wangzan101.mika.velahub.live.LivePhase.Listening || voice is HoldToTalk.State.Listening
     val busy = last?.status == ExchangeStatus.Working || work.running
 
     SideEffect { vm.sending.reflex = app.reflex; talk.check = check }
@@ -186,7 +192,9 @@ internal fun VelaOrbScreen(app: MikaApp, check: Prerequisites.Check, exits: Vela
         talk.screen = mine
         onDispose { if (talk.screen === mine) talk.screen = null }
     }
-    val ready by rememberUpdatedState(ui.blocked == null && Problem.NoModel !in check.problems)
+    // the live voice brings its own brain; another one is only needed for work of many steps and without a network
+    val noBrain = Problem.NoModel in check.problems && !talk.live.settings.on
+    val ready by rememberUpdatedState(ui.blocked == null && !noBrain)
     val scope = rememberCoroutineScope()
     LifecycleStartEffect(talk) {
         // opening Vela is all it takes: it answers and listens, and goes on listening once the screen is left
@@ -195,9 +203,17 @@ internal fun VelaOrbScreen(app: MikaApp, check: Prerequisites.Check, exits: Vela
         onStopOrDispose { hello.cancel(); talk.depart() }
     }
 
+    // a phone the server has not met yet: its code is shown until somebody has entered it, then the page goes by itself
+    val unmet = talk.live.settings.on && talk.live.code != null
+    LifecycleStartEffect(talk.live) {
+        val asking = scope.launch { if (talk.live.settings.on && talk.live.settings.access == null) while (!talk.live.check()) delay(PAIR_LOOK_MS) }
+        onStopOrDispose { asking.cancel() }
+    }
+
     val setup = when {
+        unmet -> VelaSetup("Lần đầu dùng, máy này cần được ghép.\n\nMã: ${talk.live.code!!.toList().joinToString(" ")}\n\nNgười cài đặt nhập mã này trên trang xiaozhi. Khi trò chuyện, giọng nói được gửi qua mạng tới máy chủ đó.", "Thử lại") { scope.launch { talk.live.check() } }
         talk.sheet != null -> micSetup(talk.sheet!!, exits) { runCatching { view.context.startActivity(it) } }
-        ui.blocked != null || Problem.NoModel in check.problems -> VelaSetup("Vela cần được cài bộ não AI trước khi trò chuyện.", "Cài đặt", exits.addModel)
+        ui.blocked != null || noBrain -> VelaSetup("Vela cần được cài bộ não AI trước khi trò chuyện.", "Cài đặt", exits.addModel)
         check.problems.any { it is Problem.Accessibility } -> VelaSetup("Để Vela bấm giúp trên điện thoại, hãy bật quyền Trợ năng.", "Bật ngay", exits.accessibility)
         else -> null
     }
@@ -208,12 +224,12 @@ internal fun VelaOrbScreen(app: MikaApp, check: Prerequisites.Check, exits: Vela
     val scene = velaScene(
         VelaMoment(
             voice, speaking, last, work.need, if (work.running) work.line else null, talk.remark, setup?.text?.takeIf { settled },
-            blocked = talk.sheet != null || ui.blocked != null, begun = talk.begun, hideReply = hideAiText,
+            blocked = talk.sheet != null || ui.blocked != null, begun = talk.begun, hideReply = hideAiText, live = live,
         ),
     )
 
     fun close() {
-        val active = listening || speaking || busy || typing
+        val active = live != null || listening || speaking || busy || typing
         typing = false
         talk.quit()
         when {
@@ -241,14 +257,28 @@ internal fun VelaOrbScreen(app: MikaApp, check: Prerequisites.Check, exits: Vela
 
     MikaTheme(dark = false, reduceMotion = still) {
         VelaFace(
-            scene, level = { (talk.hold.state.value as? HoldToTalk.State.Listening)?.level ?: 0f }, listening = listening, still = still, typing = typing,
+            scene, level = { if (talk.live.active) talk.live.level else (talk.hold.state.value as? HoldToTalk.State.Listening)?.level ?: 0f }, listening = listening, still = still, typing = typing,
             need = work.need, lean = talk.lean, cue = talk.cue, fix = setup?.takeIf { scene.key == "setup" },
             onMic = { typing = false; talk.mic() }, onClose = ::close, onLabel = { typing = !typing }, onTyped = { typing = false; if (it.isNotBlank()) talk.typed(it) },
             onYes = { talk.press(it, true) }, onNo = { talk.press(it, false) },
             onPick = talk::pick, onLogo = exits.settings,
         )
+        // what they usually ask for at this time, one press away; never said aloud, and gone as soon as they talk
+        val usual = remember(live == null) { com.wangzan101.mika.velahub.HabitStore.usual(view.context) }
+        if (usual != null && !typing && setup == null && work.need == null && !busy && (live == null || live.phase == com.wangzan101.mika.velahub.live.LivePhase.Listening && live.heard.isEmpty() && live.reply.isEmpty())) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 150.dp), contentAlignment = Alignment.BottomCenter) {
+                Text(
+                    "«$usual»",
+                    Modifier.padding(horizontal = 24.dp).clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = .92f))
+                        .clickable(onClickLabel = "Nhờ Vela làm việc này") { talk.quit(); talk.typed(usual) }.padding(horizontal = 24.dp, vertical = 16.dp),
+                    color = Color(0xFF15171A), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                )
+            }
+        }
     }
 }
+
+private const val PAIR_LOOK_MS = 8_000L
 
 internal class VelaSetup(val text: String, val button: String, val run: () -> Unit)
 

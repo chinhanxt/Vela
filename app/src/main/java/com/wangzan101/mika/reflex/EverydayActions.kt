@@ -195,6 +195,13 @@ internal class EverydayActions(
 
     // --- News ---------------------------------------------------------------------------------------------------------------
 
+    /** The article the person means by "bài số hai": of the headlines last read out. Null when it could not be fetched. */
+    suspend fun article(number: Int): com.wangzan101.mika.core.reflex.live.Recital? = withContext(Dispatchers.IO) {
+        val a = withTimeoutOrNull(WEB_TIMEOUT_MS) { get(NEWS_RSS)?.let { NewsSpeech.articles(it) } }.orEmpty().getOrNull(number - 1) ?: return@withContext null
+        val text = withTimeoutOrNull(WEB_TIMEOUT_MS) { get(a.link)?.let(NewsSpeech::body) }.orEmpty()
+        com.wangzan101.mika.core.reflex.live.Recital.of(a.title, text).takeIf { it.parts.size >= 3 }
+    }
+
     private suspend fun news(): ReflexOutcome = withContext(Dispatchers.IO) {
         val titles = withTimeoutOrNull(WEB_TIMEOUT_MS) { get(NEWS_RSS)?.let(NewsSpeech::titles) }.orEmpty()
         if (titles.isEmpty()) {
@@ -304,8 +311,25 @@ internal object WeatherSpeech {
     }
 }
 
-/** RSS → the newest headlines, spoken as a short numbered list. */
+/** One entry of the news feed. */
+internal data class Article(val title: String, val link: String)
+
+/** RSS → the newest headlines, spoken as a short numbered list; and the plain words of one article. */
 internal object NewsSpeech {
+    private val ITEM = Regex("""<item>(.*?)</item>""", RegexOption.DOT_MATCHES_ALL)
+    private val LINK = Regex("""<link>\s*(https://[^<\s]+)\s*</link>""")
+    private val PARAGRAPH = Regex("""<p class="(?:description|Normal)"([^>]*)>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
+
+    fun articles(rss: String, max: Int = 3): List<Article> = ITEM.findAll(rss).mapNotNull { m ->
+        val title = ITEM_TITLE.find("<item>" + m.groupValues[1])?.groupValues?.get(1)?.let(::unescape)?.trim().orEmpty()
+        LINK.find(m.groupValues[1])?.groupValues?.get(1)?.takeIf { title.isNotEmpty() }?.let { Article(title, it) }
+    }.take(max).toList()
+
+    /** The article's own paragraphs, without the advertisements around them and the author's name under them. */
+    fun body(html: String): String = PARAGRAPH.findAll(html).filterNot { "right" in it.groupValues[1] }
+        .map { unescape(it.groupValues[2].replace(Regex("<[^>]+>"), "")).replace("&nbsp;", " ").replace(Regex("\\s+"), " ").trim() }
+        .filter(String::isNotEmpty).joinToString("\n")
+
     private val ITEM_TITLE = Regex("""<item>.*?<title>(?:<!\[CDATA\[)?\s*(.*?)\s*(?:]]>)?</title>""", RegexOption.DOT_MATCHES_ALL)
 
     fun titles(rss: String, max: Int = 3): List<String> =

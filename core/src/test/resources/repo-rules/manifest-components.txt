@@ -46,4 +46,8 @@ service	com.wangzan101.mika.wechat.WechatService
 service	com.wangzan101.mika.velahub.orb.VelaEar
 activity	com.wangzan101.mika.velahub.look.ui.LookActivity
 activity	com.wangzan101.mika.velahub.sos.EmergencyActivity
+activity	com.wangzan101.mika.velahub.meds.MedReminderActivity
+receiver	com.wangzan101.mika.velahub.meds.MedAlarmReceiver
 service	com.wangzan101.mika.velahub.family.FamilyNoticeListener
+receiver	com.wangzan101.mika.velahub.meds.LunarDayReceiver
+service	com.wangzan101.mika.velahub.VelaTileService

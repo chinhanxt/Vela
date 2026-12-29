@@ -356,16 +356,22 @@ fun SettingsScreen(
             status = status,
             mainModel = roles.main?.let { id -> configs.firstOrNull { it.id == id } }?.let(ProviderConnection::displayName)
                 ?: roles.mainGroup?.let { id -> groups.firstOrNull { it.id == id }?.name },
-            onBack = onBack, onProblem = onProblem, onOpenModels = onOpenModels,
-            onOpenListen = onOpenModelRoute?.let { open -> { open(SettingsModelRoute.Speech) } },
-            onOpenSpeak = onOpenModelRoute?.let { open -> { open(SettingsModelRoute.Voice) } },
-            onOpenPhoneOps = { page = SettingsPage.PhoneOps },
+            onBack = onBack, onProblem = onProblem, onOpenBrain = { page = SettingsPage.Brain },
             onOpenPermissions = onOpenPermissions,
             language = language, onOpenLanguage = { page = SettingsPage.Language },
             onOpenPause = { page = SettingsPage.Pause }, mikaPaused = mikaPaused,
             autonomous = autonomous, onAutonomous = onAutonomous,
             onOpenSetup = { page = SettingsPage.Setup },
+            onOpenTrouble = { page = SettingsPage.Trouble },
             scrollState = pageScrolls.of(SettingsPage.Home),
+        )
+        SettingsPage.Brain -> BrainContent(
+            mainModel = roles.main?.let { id -> configs.firstOrNull { it.id == id } }?.let(ProviderConnection::displayName)
+                ?: roles.mainGroup?.let { id -> groups.firstOrNull { it.id == id }?.name },
+            onBack = back, onOpenModels = onOpenModels,
+            onOpenListen = onOpenModelRoute?.let { open -> { open(SettingsModelRoute.Speech) } },
+            onOpenSpeak = onOpenModelRoute?.let { open -> { open(SettingsModelRoute.Voice) } },
+            scrollState = pageScrolls.of(SettingsPage.Brain),
         )
         SettingsPage.Setup -> SetupSettingsContent(
             status = status, androidRelease = androidRelease,
@@ -542,6 +548,7 @@ fun SettingsScreen(
         SettingsPage.Proactive -> com.wangzan101.mika.proactive.ProactiveScreen(onBack = back)
         SettingsPage.Backup -> BackupScreen(onBack = back)
         SettingsPage.Pause -> PauseScreen(onBack = back, onFix = ::fix)
+        SettingsPage.Trouble -> TroubleContent(onBack = back, scrollState = pageScrolls.of(SettingsPage.Trouble))
     }
     }
     }
@@ -624,131 +631,6 @@ fun SettingsScreen(
             onDismiss = { editingAutoArchive = false },
         )
     }
-}
-
-/**
- * 设置首页:只放老人和家人会动的几行——状态、问不问再做、大脑、听和说、操作手机、语言、暂停。
- * 其余全部入口(连同搜索)在「给安装的人」[onOpenSetup] 里,一项没删。
- */
-@Composable
-internal fun SettingsHomeContent(
-    status: SystemStatus,
-    /** 当前主模型的名字;没有可用的主模型时为空。 */
-    mainModel: String?,
-    onBack: () -> Unit,
-    onProblem: (Problem) -> Unit,
-    onOpenModels: () -> Unit,
-    /** 「Vela 听」(语音输入)和「Vela 说」(朗读);为空时不显示那一行。 */
-    onOpenListen: (() -> Unit)? = null,
-    onOpenSpeak: (() -> Unit)? = null,
-    onOpenPhoneOps: () -> Unit = {},
-    onOpenPermissions: (() -> Unit)? = null,
-    language: AppLanguage = AppLanguage.System,
-    onOpenLanguage: () -> Unit = {},
-    onOpenPause: (() -> Unit)? = null,
-    mikaPaused: Boolean = false,
-    autonomous: Boolean = false,
-    onAutonomous: (Boolean) -> Unit = {},
-    onOpenSetup: () -> Unit = {},
-    scrollState: ScrollState = rememberScrollState(),
-) {
-    val check = Prerequisites.check(status, hasMainModel = mainModel != null)
-    PageScaffold(stringResource(R.string.settings_title), onBack, scrollState = scrollState) {
-        StatusSummary(check, onProblem)
-
-        VelaSegmentedPillBar(
-            options = listOf(
-                VelaSegmentOption(label = "Hỏi trước", icon = MikaIcons.Shield, tag = "settings-mode-ask"),
-                VelaSegmentOption(label = "Tự động", icon = MikaIcons.Play, tag = "settings-mode-auto"),
-            ),
-            selectedIndex = if (autonomous) 1 else 0,
-            onSelect = { index ->
-                val target = index == 1
-                if (target != autonomous) onAutonomous(target)
-            },
-            modifier = Modifier.padding(bottom = 12.dp).testTag("settings-autonomy-bar"),
-        )
-
-        GroupCard {
-            ListRow(MikaIcons.Spark, stringResource(R.string.settings_brain), first = true, onClick = onOpenModels) {
-                RowValue(mainModel ?: stringResource(R.string.settings_not_set))
-                RowChevron()
-            }
-            onOpenListen?.let { ListRow(MikaIcons.Ripple, stringResource(R.string.settings_listen), onClick = it) { RowChevron() } }
-            onOpenSpeak?.let { ListRow(MikaIcons.Message, stringResource(R.string.settings_speak), onClick = it) { RowChevron() } }
-        }
-        Spacer(Modifier.height(12.dp))
-        ScamShieldCard()
-        Spacer(Modifier.height(12.dp))
-        GroupCard {
-            onOpenPermissions?.let { open ->
-                val (text, ok) = com.wangzan101.mika.setup.ui.permissionsSummary(
-                    if (status.sdkInt >= Prerequisites.MIN_SDK) status.accessibility == com.wangzan101.mika.settings.AccessibilityState.On else null,
-                )
-                ListRow(MikaIcons.Shield, stringResource(R.string.perm_title), first = true, onClick = open,
-                    modifier = Modifier.testTag("settings-permissions")) {
-                    RowValue(text, if (ok) ValueTone.Ok else ValueTone.Warn)
-                    RowChevron()
-                }
-            }
-            ListRow(MikaIcons.Phone, stringResource(R.string.settings_phone_ops), first = onOpenPermissions == null, onClick = onOpenPhoneOps) {
-                PhoneOpsPill(status)
-                RowChevron()
-            }
-            ListRow(MikaIcons.Globe, stringResource(R.string.settings_language_appearance), onClick = onOpenLanguage) {
-                RowValue(languageLabel(language))
-                RowChevron()
-            }
-            onOpenPause?.let {
-                ListRow(MikaIcons.Power, stringResource(R.string.pause_title), onClick = it) {
-                    RowValue(
-                        stringResource(if (mikaPaused) R.string.pause_helper_paused else R.string.pause_state_active),
-                        if (mikaPaused) ValueTone.Plain else ValueTone.Ok,
-                    )
-                    RowChevron()
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        GroupCard {
-            ListRow(
-                MikaIcons.Wrench, stringResource(R.string.settings_setup), stringResource(R.string.settings_setup_sub),
-                first = true, onClick = onOpenSetup, modifier = Modifier.testTag("settings-setup"),
-            ) { RowChevron() }
-        }
-    }
-}
-
-/**
- * Chống lừa đảo, kept on the front page because it matters most to the people Vela is for: checking a message or link
- * on the spot, and the guard that listens along during calls (on unless turned off there).
- */
-@Composable
-private fun ScamShieldCard() {
-    val context = LocalContext.current
-    val guardian = remember(context) { com.wangzan101.mika.velahub.callscam.VelaCallScamGuardian.get(context) }
-    val guard by guardian.state.collectAsState()
-    var checking by remember { mutableStateOf(false) }
-    var calls by remember { mutableStateOf(false) }
-    GroupCard {
-        ListRow(MikaIcons.Shield, stringResource(R.string.scam_check), first = true, onClick = { checking = true },
-            modifier = Modifier.testTag("settings-scam-check")) { RowChevron() }
-        ListRow(MikaIcons.Phone, stringResource(R.string.scam_calls), onClick = { calls = true },
-            modifier = Modifier.testTag("settings-scam-calls")) {
-            RowValue(
-                stringResource(if (guard.shieldEnabled) R.string.scam_on else R.string.scam_off),
-                if (guard.shieldEnabled) ValueTone.Ok else ValueTone.Warn,
-            )
-            RowChevron()
-        }
-    }
-    if (checking) {
-        com.wangzan101.mika.velahub.ui.VelaScamShieldSheet(
-            onDismiss = { checking = false },
-            onSwitchToCallShield = { checking = false; calls = true },
-        )
-    }
-    if (calls) com.wangzan101.mika.velahub.ui.VelaCallScamSheet(onDismiss = { calls = false })
 }
 
 /** 「给安装的人」:设置首页以外的全部入口和搜索,便于测试所以不带状态。高级能力统一从 [onOpenAdvanced] 进入。 */
@@ -846,6 +728,10 @@ internal fun SetupSettingsContent(
         val ctxSos = LocalContext.current
         GroupCard {
             ListRow(MikaIcons.Moon, stringResource(R.string.settings_during_work), first = true, onClick = onOpenDuringWork) { RowChevron() }
+            ListRow(MikaIcons.Phone, stringResource(R.string.settings_phone_ops), onClick = onOpenPhoneOps) {
+                PhoneOpsPill(status)
+                RowChevron()
+            }
             // 人格和语言、外观是一类:定 Mika 怎么表现的全局取值。行尾是现在在用的,主界面上没有别的地方显示它
             onOpenPersonas?.let { open ->
                 val personas = (LocalContext.current.applicationContext as? com.wangzan101.mika.MikaApp)?.personas
@@ -871,27 +757,8 @@ internal fun SetupSettingsContent(
                     MikaSwitch(splashSkip, change, Modifier.semantics { contentDescription = label })
                 }
             }
-            ListRow(MikaIcons.Shield, "Người liên hệ khẩn cấp", "Nói \"cứu tôi\" để Vela nhắn vị trí và gọi người nhà",
-                onClick = { com.wangzan101.mika.velahub.sos.EmergencyActivity.setup(ctxSos) }) { RowChevron() }
             ListRow(MikaIcons.Camera, "Nhìn giúp tôi", "Chụp thuốc, giấy tờ, hoá đơn, mã QR… Vela đọc cho nghe",
                 onClick = { com.wangzan101.mika.velahub.look.ui.LookActivity.open(ctxSos, com.wangzan101.mika.core.reflex.LookMode.General, "") }) { RowChevron() }
-            var readOn by remember(ctxSos) { mutableStateOf(com.wangzan101.mika.velahub.family.FamilyInbox.readsAloud(ctxSos)) }
-            ListRow(MikaIcons.Message, "Đọc to tin nhắn người nhà", "Người nhà nhắn Zalo, Vela đọc lên cho bác nghe (không đọc từ 22 giờ đến 6 giờ)") {
-                MikaSwitch(readOn, { readOn = it; com.wangzan101.mika.velahub.family.FamilyInbox.setReadsAloud(ctxSos, it) },
-                    Modifier.semantics { contentDescription = "Đọc to tin nhắn người nhà" })
-            }
-            var fallOn by remember(ctxSos) { mutableStateOf(com.wangzan101.mika.velahub.sos.FallWatch.enabled(ctxSos)) }
-            ListRow(MikaIcons.Shield, "Phát hiện ngã", "Điện thoại rơi mạnh rồi nằm yên: Vela hỏi bác có sao không, không trả lời thì gọi con") {
-                MikaSwitch(fallOn, { fallOn = it; com.wangzan101.mika.velahub.sos.FallWatch.setEnabled(ctxSos, it) },
-                    Modifier.semantics { contentDescription = "Phát hiện ngã" })
-            }
-            // "Ẩn chữ AI": for people who cannot read, answers on the Vela screens are only spoken
-            val ctx = LocalContext.current
-            val hideAi by remember(ctx) { com.wangzan101.mika.velahub.orb.VelaDisplayPrefs.hideAiText(ctx) }.collectAsState()
-            val hideLabel = "Ẩn chữ AI trên màn hình"
-            ListRow(MikaIcons.EyeOff, hideLabel, "Vela chỉ đọc câu trả lời bằng giọng nói, không hiện chữ (hợp với người mắt kém, không biết chữ)") {
-                MikaSwitch(hideAi, { com.wangzan101.mika.velahub.orb.VelaDisplayPrefs.setHideAiText(ctx, it) }, Modifier.semantics { contentDescription = hideLabel })
-            }
         }
 
         GroupLabel(stringResource(R.string.settings_data))
@@ -1061,7 +928,8 @@ fun AdvancedSettingsContent(
 private fun PhoneOpsPill(status: SystemStatus) {
     when {
         status.sdkInt < Prerequisites.MIN_SDK -> StatusPill(stringResource(R.string.pill_unsupported), PillTone.Neutral)
-        status.builtinShell == BuiltinShellStatus.Running && status.accessibility == AccessibilityState.On -> StatusPill(stringResource(R.string.pill_available), PillTone.Ok)
+        // on the screen in front the accessibility service is all it takes; the helper only adds a hidden one
+        status.accessibility == AccessibilityState.On -> StatusPill(stringResource(R.string.pill_available), PillTone.Ok)
         else -> StatusPill(stringResource(R.string.pill_needs_attention), PillTone.Warn)
     }
 }
@@ -1071,70 +939,4 @@ private fun sandboxValue(s: SandboxStatus): String = when (s) {
     is SandboxStatus.Installing -> tr(R.string.sandbox_preparing)
     is SandboxStatus.Broken -> tr(R.string.pill_needs_attention)
     else -> tr(R.string.sandbox_not_prepared)
-}
-
-/**
- * 页面顶上的烟熏黑曜石总状态卡:配 #F05A1A 鲜亮余烬焦点圆形徽标,一切正常显示「一切就绪」,有问题显示首条待修复状态与快捷动作。
- */
-@Composable
-private fun StatusSummary(check: Prerequisites.Check, onProblem: (Problem) -> Unit) {
-    val c = MikaTheme.colors
-    val problem = check.problems.firstOrNull { it != Problem.FocusMayLeak }
-    val copy = problem?.let(StatusCopy::banner)
-    val isBlocker = problem != null && problem in check.blockers
-    val badgeBg = when {
-        problem == null -> Color(0xFFF05A1A)
-        isBlocker -> c.badSoft
-        else -> Color(0xFFF05A1A)
-    }
-    val badgeFg = when {
-        problem == null -> Color(0xFF111316)
-        isBlocker -> c.bad
-        else -> Color(0xFF111316)
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp)
-            .velaElevatedCard(c, PlainCardShape)
-            .clip(PlainCardShape)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-            .testTag("settings-status"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .background(badgeBg, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (problem == null) MikaIcons.Check else MikaIcons.Exclaim,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = badgeFg,
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(
-                text = copy?.title ?: stringResource(R.string.all_ready),
-                style = MikaType.BodyStrong,
-                color = c.ink,
-            )
-            if (!copy?.detail.isNullOrEmpty()) {
-                Text(
-                    text = copy!!.detail,
-                    style = MikaType.Caption,
-                    color = c.ink2,
-                )
-            }
-        }
-        if (problem != null && copy != null) {
-            MikaButton(copy.link, { onProblem(problem) }, kind = ButtonKind.Tonal, size = ButtonSize.Small)
-        }
-    }
 }

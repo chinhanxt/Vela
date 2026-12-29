@@ -184,6 +184,8 @@ class VoicePlayer(private val context: Context) {
         data class Failed(val error: Exception) : StreamEvent
     }
 
+    private data class Sentence(val index: Int, val speed: Float, val request: TtsRequest, val parts: Channel<PrefetchedPart>)
+
     private sealed interface PrefetchedPart {
         data class Part(val value: TtsAudioPart) : PrefetchedPart
         data class Error(val error: Exception) : PrefetchedPart
@@ -280,12 +282,12 @@ class VoicePlayer(private val context: Context) {
                 }
             }
             partChannel.invokeOnClose { producer.cancel() }
-            Triple(index, speed, partChannel)
+            Sentence(index, speed, request, partChannel)
         }.buffer(1)
 
         var halted = false
         try {
-            prefetchedSentences.collect { (index, speed, partChannel) ->
+            prefetchedSentences.collect { (index, speed, request, partChannel) ->
                 if (halted) {
                     partChannel.cancel()
                     return@collect
@@ -308,6 +310,10 @@ class VoicePlayer(private val context: Context) {
                             }
                         }
                         is PrefetchedPart.Error -> {
+                            // the connection broke in the middle of a sentence: it is said again whole (by the next voice
+                            // if need be) instead of the answer ending there
+                            val whole = if (receivedPcm) try { model.synthesize(request) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } else null
+                            if (whole != null) { complete = whole; break }
                             halted = true
                             send(StreamEvent.Failed(item.error))
                             return@collect
@@ -332,6 +338,9 @@ class VoicePlayer(private val context: Context) {
 
     private suspend fun drainPcm(nextState: VoicePlayback = VoicePlayback.Idle) {
         val audio = pcmTrack ?: return
+        // the position the track reports runs ahead of the loudspeaker: silence behind the last word, so that what is
+        // thrown away when the track closes is not the word's end
+        audio.writeSilence(TAIL_SILENCE_MS)
         audio.drain()
         // 只收 PCM 资源:流式会话可能还在继续(格式变化/回退到整段),代次不能作废
         pcmTrack = null
@@ -350,7 +359,8 @@ class VoicePlayer(private val context: Context) {
                 // 代次作废或换了新轨道后,旧轨道上的焦点回调一律忽略
                 if (pcmTrack === track && tickets.owns(ticket)) {
                     when (change) {
-                        AudioManager.AUDIOFOCUS_LOSS -> stop()
+                        // another app began to play (YouTube just opened): the sentence is short, it is said to its end
+                        AudioManager.AUDIOFOCUS_LOSS -> if (com.wangzan101.mika.velahub.orb.CallQuiet.now(context)) stop() else track.setVolume(1f)
                         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> track.pause()
                         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> track.setVolume(0.2f)
                         AudioManager.AUDIOFOCUS_GAIN -> {
@@ -462,7 +472,8 @@ class VoicePlayer(private val context: Context) {
                 // 焦点回调挂在旧播放器上时,代次和实例都对不上,直接忽略
                 if (!tickets.owns(ticket) || player !== mp) return@setOnAudioFocusChangeListener
                 when (change) {
-                    AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (mp.isPlaying) mp.pause()
+                    AudioManager.AUDIOFOCUS_LOSS -> if (com.wangzan101.mika.velahub.orb.CallQuiet.now(context)) stop() else mp.setVolume(1f, 1f)
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (mp.isPlaying) mp.pause()
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> mp.setVolume(0.2f, 0.2f)
                     AudioManager.AUDIOFOCUS_GAIN -> {
                         mp.setVolume(1f, 1f)
@@ -524,5 +535,6 @@ class VoicePlayer(private val context: Context) {
         // 每块最多 8 KiB，44.1 kHz 单声道大约可预读 2.2 秒。
         const val PCM_LOOKAHEAD_CHUNKS = 24
         const val SEGMENT_PAUSE_MS = 40
+        const val TAIL_SILENCE_MS = 200
     }
 }

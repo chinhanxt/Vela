@@ -35,8 +35,17 @@ class FamilyRequestsTest {
 
     @Test fun remindersBecomeAlarmsOnTheParentsPhone() {
         val i = VietnameseReflexClassifier.classify("nhắc tôi uống thuốc huyết áp lúc 8 giờ tối")
-        assertTrue("$i", i is ReflexIntent.SetAlarm && i.hour24 == 20)
+        assertEquals(ReflexIntent.MedicineRemind(20, 0, "thuốc huyết áp"), i)
         assertTrue(FamilyRequests.allowed(i!!))
+        // what a child writes: "Vela ơi nhắc mẹ uống thuốc …" becomes a medicine reminder that asks back
+        val ask = FamilyRequests.parse("Vela ơi nhắc mẹ uống thuốc tiểu đường lúc 7 giờ sáng")
+        val j = VietnameseReflexClassifier.classify((ask as FamilyAsk.Do).sentence)
+        assertEquals(ReflexIntent.MedicineRemind(7, 0, "thuốc tiểu đường"), j)
+        assertTrue(FamilyRequests.allowed(j!!))
+        assertTrue(FamilyRequests.allowed(ReflexIntent.MedicineList))
+        assertFalse(FamilyRequests.allowed(ReflexIntent.MedicineStop))
+        val alarm = VietnameseReflexClassifier.classify("nhắc tôi đi chợ lúc 8 giờ sáng")
+        assertTrue("$alarm", alarm is ReflexIntent.SetAlarm && FamilyRequests.allowed(alarm))
     }
 
     @Test fun nothingRiskyFromAfar() {
@@ -78,5 +87,16 @@ class FamilyRequestsTest {
         assertEquals(emptyList<String>(), FamilyRequests.arrived(listOf(a, b), listOf("x", a, b)))
         assertEquals(emptyList<String>(), FamilyRequests.arrived(emptyList(), listOf(a, b)))
         assertEquals(emptyList<String>(), FamilyRequests.arrived(listOf("cũ"), listOf(a, b)))
+    }
+
+    /** "Vela ơi, mẹ gọi tầm bậy…" is something to say to the parent: read out, not answered with "chưa làm được". */
+    @Test fun whatIsNoOrderIsReadOut() {
+        for (s in listOf("mẹ gọi tầm bậy con báo công an đấy", "con thương mẹ lắm", "chiều nay con về trễ")) assertFalse(s, FamilyRequests.soundsLikeWork(s))
+        for (s in listOf("chuyển tiền cho con", "mở tivi", "gửi ảnh cho con", "Xoá hết tin nhắn")) assertTrue(s, FamilyRequests.soundsLikeWork(s))
+    }
+
+    @Test fun aChildCanMakeThePhoneRing() {
+        for (t in listOf("reo lên", "reo chuông giùm con", "điện thoại mẹ đâu rồi", "tìm điện thoại", "kêu lên đi")) org.junit.Assert.assertEquals(t, FamilyAsk.Ring, FamilyRequests.parse(t))
+        for (t in listOf("mẹ đang ở đâu", "mẹ thế nào", "nhắc mẹ sạc điện thoại", "kêu mẹ uống thuốc đi", "kêu ba gọi lại cho con", "con gọi điện thoại mẹ đâu có nghe")) org.junit.Assert.assertNotEquals(t, FamilyAsk.Ring, FamilyRequests.parse(t))
     }
 }

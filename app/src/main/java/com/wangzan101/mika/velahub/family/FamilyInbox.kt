@@ -62,9 +62,10 @@ class FamilyInbox private constructor(private val app: MikaApp) {
      * (what Vela says and does), but the answer is only logged, never sent.
      */
     fun simulate(from: String, text: String) {
-        val ask = FamilyRequests.forVela(text) ?: return log("not for Vela")
+        val ask = FamilyRequests.forVela(text)
         val who = family().firstOrNull { FamilyRequests.samePerson(from, it.zaloName.ifBlank { it.name }) }
             ?: SosContact(from, "")
+        if (ask == null) { if (readsAloud(app)) tellOf(who, text); return }
         take(ask, Back(null, null, who, from, dry = true))
     }
 
@@ -105,7 +106,12 @@ class FamilyInbox private constructor(private val app: MikaApp) {
             return
         }
         val back = Back(n, null, who, sender)
-        if (ask != null) take(ask, back, stamp) else if (readsAloud(app) && first(back, message, stamp)) scope.launch {
+        if (ask != null) take(ask, back, stamp) else if (readsAloud(app) && first(back, message, stamp)) tellOf(who, message)
+    }
+
+    /** An ordinary message from the family, read out. */
+    private fun tellOf(who: SosContact, message: String) {
+        scope.launch {
             one.withLock { if (!asleep() && !CallQuiet.now(app)) aloud("${who.name} nhắn: ${ZaloText.sayable(message).take(READ_MAX)}") }
         }
     }
@@ -191,6 +197,11 @@ class FamilyInbox private constructor(private val app: MikaApp) {
             withContext(Dispatchers.Main) {
                 // not over the person, and not into Vela's own ear
                 withTimeoutOrNull(WAIT_FOR_THEM_MS) { while (app.talk.hearingSomeone) delay(200) }
+                // and not into the middle of what Vela is saying: that sentence would be lost
+                withTimeoutOrNull(WAIT_FOR_VOICE_MS) {
+                    var quiet = 0
+                    while (quiet < 3) { delay(150); quiet = if (app.talk.voicingNow) 0 else quiet + 1 }
+                }
                 app.talk.lend()
                 try { app.reflex.tell(text) } finally { app.talk.giveBack() }
             }
@@ -204,6 +215,7 @@ class FamilyInbox private constructor(private val app: MikaApp) {
         val owner = EmergencyContacts.owner(app).ifBlank { "Bố/mẹ" }
         when (val a = FamilyRequests.parse(ask)) {
             FamilyAsk.Help -> reply(back, FamilyRequests.HELP)
+            FamilyAsk.Ring -> { FamilyLog.add(app, "family", "$name tìm điện thoại"); reply(back, RingHere.start(app, name)) }
             FamilyAsk.Status -> {
                 val bm = app.getSystemService(BatteryManager::class.java)
                 val battery = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
@@ -232,6 +244,12 @@ class FamilyInbox private constructor(private val app: MikaApp) {
             }
             is FamilyAsk.Do -> {
                 val intent = app.reflex.match(a.sentence)
+                if (intent == null && !FamilyRequests.soundsLikeWork(ask)) {
+                    // called Vela, but it is something to say to the parent rather than something to do
+                    if (asleep()) reply(back, "Đang khuya nên Vela chưa đọc to cho $owner nghe. Con nhắn lại sau 6 giờ sáng nhé.")
+                    else { aloud("$name nhắn bác: ${ZaloText.sayable(ask).take(READ_MAX)}"); reply(back, "Vela đã đọc cho $owner nghe: \"$ask\"") }
+                    return
+                }
                 if (intent == null || !FamilyRequests.allowed(intent)) {
                     reply(back, "Vela chưa làm được từ xa việc này: \"$ask\". Con gọi cho $owner nhé. ${FamilyRequests.HELP}")
                     return
@@ -281,6 +299,7 @@ class FamilyInbox private constructor(private val app: MikaApp) {
         private const val SAME_MS = 6_000L
         private const val SETTLE_MS = 1_600L
         private const val WAIT_FOR_THEM_MS = 10_000L
+        private const val WAIT_FOR_VOICE_MS = 20_000L
         private const val SCREEN_SETTLE_MS = 900L
         private const val READ_MAX = 300
         private const val PREFS = "vela_family_inbox"

@@ -68,6 +68,8 @@ import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
 import com.wangzan101.mika.core.reflex.LookMode
+import com.wangzan101.mika.core.reflex.MedicineCare
+import com.wangzan101.mika.velahub.meds.MedCare
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.modelFor
 import com.wangzan101.mika.velahub.LocalVnScamDetector
@@ -145,17 +147,33 @@ class LookActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    /** The live talk speaks and hears for this screen; here is only the camera ([takeForLive]). */
+    private val live get() = intent.getBooleanExtra(EXTRA_LIVE, false)
+    private val wanted = Channel<kotlinx.coroutines.CompletableDeferred<Bitmap?>>(Channel.CONFLATED)
+
+    /** Takes the picture now, or gives the one the person has just taken with a key or a touch. Null when it did not work. */
+    suspend fun takeForLive(): Bitmap? {
+        val got = kotlinx.coroutines.CompletableDeferred<Bitmap?>()
+        wanted.send(got)
+        return withTimeoutOrNull(LIVE_SHOT_MS) { got.await() }
+    }
+
+    /** The way without the server's eye. */
+    suspend fun askForLive(photo: Bitmap, said: String): String = withContext(Dispatchers.IO) { ask(LookMode.General, photo, said, null).spoken }
+
     private fun render() {
         val turn = ++asked
         val mode = runCatching { LookMode.valueOf(intent.getStringExtra(EXTRA_MODE).orEmpty()) }.getOrDefault(LookMode.General)
         val question = intent.getStringExtra(EXTRA_QUESTION).orEmpty()
         val fromGallery = intent.getBooleanExtra(EXTRA_GALLERY, false)
+        val remind = intent.getBooleanExtra(EXTRA_REMIND, false)
         step = Step.Camera
-        setContent { key(turn) { LookScreen(mode, question, fromGallery) } }
+        setContent { key(turn) { LookScreen(mode, question, fromGallery, remind) } }
     }
 
     override fun onDestroy() {
-        if (isFinishing) runCatching { app.reflex.stopSpeaking() }
+        if (forLive === this) forLive = null
+        if (isFinishing && !live) runCatching { app.reflex.stopSpeaking() }
         super.onDestroy()
     }
 
@@ -164,20 +182,25 @@ class LookActivity : ComponentActivity() {
     private var listening by mutableStateOf(false)
     private var allowed by mutableStateOf(false)
     private var shootNow: (() -> Unit)? = null
+    /** The medicine answer the reminder offer was made for (once per photo). */
+    private var offered: LookAnswer? = null
 
     override fun onStart() {
         super.onStart()
+        if (live) { forLive = this; return }
         // this screen talks with the person itself; Vela's own conversation waits until it is gone
         app.talk.lend()
     }
 
     override fun onStop() {
         super.onStop()
+        // another app was opened over it, or the talk went back to Vela's own screen
+        if (live) { if (!isChangingConfigurations) finish(); return }
         if (isFinishing) app.talk.giveBack()
     }
 
     @Composable
-    private fun LookScreen(mode: LookMode, question: String, fromGallery: Boolean) {
+    private fun LookScreen(mode: LookMode, question: String, fromGallery: Boolean, remind: Boolean = false) {
         val camera = remember { LookCamera(this) }
         val hide by remember { VelaDisplayPrefs.hideAiText(this) }.collectAsState()
         val scope = rememberCoroutineScope()
@@ -185,10 +208,12 @@ class LookActivity : ComponentActivity() {
         var asked by remember { mutableStateOf(question) }
         /** A photo was taken or picked: it comes back through here, wherever the request came from. */
         val photo = remember { Channel<Uri?>(Channel.CONFLATED) }
+        val fresh = remember { Channel<Bitmap?>(Channel.CONFLATED) }
 
         val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> photo.trySend(uri) }
         fun shoot() {
             if (step !is Step.Camera || !allowed) return
+            com.wangzan101.mika.voice.DemoFeed.photo?.let { photo.trySend(Uri.fromFile(it)); return }
             camera.shoot(newPhotoFile()) { uri -> photo.trySend(uri) }
         }
         DisposableEffect(Unit) { shootNow = { shoot() }; onDispose { shootNow = null } }
@@ -200,13 +225,49 @@ class LookActivity : ComponentActivity() {
             listening = true
             val began = android.os.SystemClock.uptimeMillis()
             return try {
-                app.talk.exchange(text, waitMs, cutIn = step !is Step.Camera) {
+                app.talk.exchange(
+                    text, waitMs, cutIn = step !is Step.Camera,
+                    expects = if (step is Step.Camera) listOf("chụp đi", "chụp ảnh", "chụp nhé", "chụp giúp") else listOf("đọc lại", "chụp lại", "gửi cho con", "cảm ơn"),
+                    settles = { step is Step.Camera && LookVoice.beforePhoto(it) is LookCommand.Shoot },
+                ) {
                     (if (step is Step.Camera) LookVoice.beforePhoto(it) else LookVoice.afterAnswer(it)) != LookCommand.Unclear
                 }.also {
                     // how long and whether something was heard, never the words
                     android.util.Log.i("VelaLook", "${step.javaClass.simpleName}: ${it?.length ?: 0} letters after ${android.os.SystemClock.uptimeMillis() - began} ms, understood ${it?.let { w -> (if (step is Step.Camera) LookVoice.beforePhoto(w) else LookVoice.afterAnswer(w)).javaClass.simpleName }}")
                 }
             } finally { listening = false }
+        }
+
+        /**
+         * "Nhắc tôi uống thuốc này": after the medicine is explained, Vela offers reminders at the times on the box and
+         * hears yes, no, or other times. Returns what to say next.
+         */
+        suspend fun offerReminder(a: LookAnswer): String {
+            val name = MedicineCare.name(a.medName.ifBlank { a.title }.ifBlank { "thuốc" })
+            if (a.risk == LookRisk.Danger) return "Thuốc này bác không nên uống, nên Vela chưa đặt lịch nhắc. Bác hỏi lại bác sĩ hoặc con cháu nhé."
+            app.reflex.tell(a.spoken)
+            // a check on what the model read: more doses a day than any box says means it misread, so Vela asks instead
+            var slots = MedicineCare.slots(a.times.joinToString(", ")).ifEmpty { MedicineCare.slots(a.keyText) }
+                .takeIf { it.size <= MedicineCare.MAX_DOSES }.orEmpty()
+            val ask = if (slots.isNotEmpty()) "Vela nhắc bác uống $name lúc ${MedicineCare.spokenList(slots)} mỗi ngày nhé?"
+                else "Bác uống $name lúc mấy giờ? Bác nói ví dụ: 7 giờ sáng và 8 giờ tối."
+            repeat(2) { attempt ->
+                listening = true
+                val said = try {
+                    app.talk.exchange(if (attempt == 0) ask else "Bác nói «có», hoặc nói giờ uống, ví dụ 8 giờ tối.", WAIT_MS + 3_000, cutIn = false, settles = { MedicineCare.agrees(it) != null && it.none(Char::isDigit) }) {
+                        MedicineCare.agrees(it) != null || MedicineCare.slots(it).isNotEmpty()
+                    }
+                } finally { listening = false }
+                if (said == null) return@repeat
+                val told = MedicineCare.slots(said)
+                if (told.isNotEmpty()) slots = told
+                return when {
+                    told.isNotEmpty() || MedicineCare.agrees(said) == true && slots.isNotEmpty() -> MedCare.add(app, name, slots)
+                    MedicineCare.agrees(said) == true -> "Vela chưa biết giờ uống. Bác nói: nhắc tôi uống $name lúc 8 giờ tối nhé."
+                    else -> "Vâng, Vela chưa đặt lịch. Khi cần bác nói: nhắc tôi uống thuốc này nhé."
+                }
+            }
+            return "Khi cần nhắc, bác nói: nhắc tôi uống $name lúc 8 giờ tối nhé."
         }
 
         /** Looks at [uri] and moves [step] to the answer, or to what went wrong. */
@@ -228,6 +289,26 @@ class LookActivity : ComponentActivity() {
         // ---- the conversation: nothing on this screen has to be pressed ----
         LaunchedEffect(Unit) {
             allowed = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (live) {
+                if (!allowed) permission.launch(Manifest.permission.CAMERA)
+                var taken: Bitmap? = null
+                val shots = launch { for (uri in photo) { taken = uri?.let { u -> withContext(Dispatchers.IO) { runCatching { decode(u) }.getOrNull() } }; taken?.let { step = Step.Thinking(it) } ; fresh.trySend(taken) } }
+                launch {
+                    for (ask in wanted) {
+                        // a new picture each time, except right after the person pressed the key themselves
+                        val own = fresh.tryReceive().getOrNull()
+                        if (own != null) { ask.complete(own); continue }
+                        step = Step.Camera
+                        if (withTimeoutOrNull(LIVE_READY_MS) { while (!allowed) delay(100); delay(CAMERA_WAKE_MS) } == null) { ask.complete(null); continue }
+                        shoot()
+                        ask.complete(withTimeoutOrNull(LIVE_SHOT_MS) { fresh.receive() })
+                    }
+                }
+                // open for as long as somebody talks about it
+                var away = 0
+                while (away < 5) { delay(400); away = if (app.talk.live.active) 0 else away + 1 }
+                shots.cancel(); finish(); return@LaunchedEffect
+            }
             if (!allowed && !fromGallery) {
                 app.reflex.tell("Vela cần quyền dùng máy ảnh. Bác bấm cho phép một lần nhé.")
                 permission.launch(Manifest.permission.CAMERA)
@@ -271,6 +352,10 @@ class LookActivity : ComponentActivity() {
                     is Step.Thinking -> delay(100)
                     is Step.Answer -> {
                         var say: String? = s.answer.spoken
+                        if (remind && mode == LookMode.Medicine && offered !== s.answer) {
+                            offered = s.answer
+                            say = offerReminder(s.answer)
+                        }
                         var silent = 0
                         while (step === s) {
                             val said = talk(say)
@@ -316,10 +401,19 @@ class LookActivity : ComponentActivity() {
         ) {
             Text("Nhìn giúp tôi", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
             when (val s = step) {
-                Step.Camera -> if (allowed) {
+                Step.Camera -> if (com.wangzan101.mika.voice.DemoFeed.photo != null) {
+                    val shown = remember { android.graphics.BitmapFactory.decodeFile(com.wangzan101.mika.voice.DemoFeed.photo!!.path) }
+                    Photo(shown, Modifier.fillMaxWidth().weight(1f))
+                } else if (allowed) {
                     camera.Viewfinder(Modifier.fillMaxWidth().weight(1f)) { shoot() }
                 } else Box(Modifier.weight(1f))
-                is Step.Thinking -> {
+                is Step.Thinking -> if (live) {
+                    val view = app.talk.live.view
+                    Photo(s.photo, Modifier.weight(1f))
+                    if (!hide && view?.phase == com.wangzan101.mika.velahub.live.LivePhase.Speaking || !hide && !view?.reply.isNullOrBlank()) {
+                        Text(view?.reply.orEmpty(), color = Color.White, fontSize = 23.sp, lineHeight = 32.sp, modifier = Modifier.weight(.6f).verticalScroll(rememberScrollState()))
+                    }
+                } else {
                     Photo(s.photo, Modifier.weight(1f))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         CircularProgressIndicator(color = Orange, strokeWidth = 5.dp, modifier = Modifier.size(42.dp))
@@ -338,7 +432,7 @@ class LookActivity : ComponentActivity() {
                     Text(s.text, color = Color.White, fontSize = 24.sp, lineHeight = 32.sp, modifier = Modifier.weight(1f))
                 }
             }
-            Hint(step, listening)
+            Hint(step, if (live) app.talk.live.listening else listening)
         }
     }
 
@@ -346,7 +440,7 @@ class LookActivity : ComponentActivity() {
     @Composable private fun Hint(step: Step, listening: Boolean) {
         val words = when (step) {
             Step.Camera -> "Nói «chụp»"
-            is Step.Thinking -> ""
+            is Step.Thinking -> if (live) "Hỏi thêm, nói «chụp lại», hoặc «cảm ơn»" else ""
             is Step.Answer -> "Nói «đọc lại» · «chụp lại» · «gửi cho con» · «cảm ơn»"
             is Step.Trouble -> "Nói «chụp lại»"
         }
@@ -479,6 +573,21 @@ class LookActivity : ComponentActivity() {
         const val EXTRA_MODE = "mode"
         const val EXTRA_QUESTION = "question"
         const val EXTRA_GALLERY = "gallery"
+        const val EXTRA_REMIND = "remind"
+        private const val EXTRA_LIVE = "live"
+        private const val LIVE_SHOT_MS = 9_000L
+        private const val LIVE_READY_MS = 8_000L
+        /** The picture is still settling when the camera has only just come up. */
+        private const val CAMERA_WAKE_MS = 350L
+
+        /** The camera the live talk may use now. */
+        @Volatile var forLive: LookActivity? = null
+            private set
+
+        fun openForLive(context: Context) {
+            context.startActivity(Intent(context, LookActivity::class.java).putExtra(EXTRA_MODE, LookMode.General.name).putExtra(EXTRA_LIVE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        }
         private val SHUTTER_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_CAMERA)
         private const val ASK_TIMEOUT_MS = 20_000L
         private const val WAIT_MS = 9_000L
@@ -489,10 +598,12 @@ class LookActivity : ComponentActivity() {
         private val Blue = Color(0xFF1E6FD9)
         private val Green = Color(0xFF2E7D32)
 
-        fun open(context: Context, mode: LookMode, question: String, gallery: Boolean = false) {
+        /** With [remind], a medicine photo ends with an offer to remind the person at the times on the box. */
+        fun open(context: Context, mode: LookMode, question: String, gallery: Boolean = false, remind: Boolean = false) {
             context.startActivity(
                 Intent(context, LookActivity::class.java)
                     .putExtra(EXTRA_MODE, mode.name).putExtra(EXTRA_QUESTION, question).putExtra(EXTRA_GALLERY, gallery)
+                    .putExtra(EXTRA_REMIND, remind)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
         }

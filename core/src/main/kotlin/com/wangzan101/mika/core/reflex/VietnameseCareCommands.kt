@@ -64,7 +64,8 @@ internal object VietnameseCareCommands {
     private const val URGENT = """(?:gap|ngay|ngay di|ngay lap tuc|nhanh|nhanh len|lien|khan)"""
     private const val KIN = """(?:con|con cai|con chau|chau|nguoi nha|nguoi than|nha|dua nao|ai do|ai cung duoc|dua nao cung duoc|tui nho|bon nho)"""
     private const val KIN_TAIL = """(?:\s+(?:trai|gai|ut|ca|lon|ba|hai|be|dau|re|dau))?"""
-    private val FAMILY = Regex("""^(?:vela\s+)?(?:oi\s+)?(?:goi|goi dien|goi dien thoai|alo|bao)\s+(?:cho\s+|ve cho\s+|ngay cho\s+)?($KIN$KIN_TAIL)(?:\s+(?:cua\s+)?(?:toi|tui|em|minh|me|ba|bo))?((?:\s+(?:$URGENT|di|voi|nhe|giup|toi|cai|mot cai|cai nao))*)$""")
+    private const val FOR_ME = """(?:giup|gium|dum|ho)(?:\s+(?:toi|tui|minh|bac|me|ma|ba|bo|ong|co|chu))?"""
+    private val FAMILY = Regex("""^(?:vela\s+)?(?:oi\s+)?(?:nho\s+(?:vela\s+)?)?(?:goi|goi dien|goi dien thoai|alo|bao)\s+(?:$FOR_ME\s+)?(?:cho\s+|ve cho\s+|ngay cho\s+)?($KIN$KIN_TAIL)(?:\s+(?:cua\s+)?(?:toi|tui|em|minh|me|ba|bo))?((?:\s+(?:$URGENT|$FOR_ME|di|voi|nhe|nha|nghe|a|toi|cai|mot cai|cai nao|vela|oi))*)$""")
     private val NAMED_URGENT = Regex("""^(?:vela\s+)?(?:oi\s+)?(?:goi|goi dien|goi dien thoai)\s+(?:cho\s+)?(.{2,30}?)((?:\s+(?:$URGENT|di|voi|nhe|giup))*\s+$URGENT(?:\s+(?:di|voi|nhe|len))*)$""")
 
     fun matchFamilyCall(raw: String, ascii: String): ReflexIntent? {

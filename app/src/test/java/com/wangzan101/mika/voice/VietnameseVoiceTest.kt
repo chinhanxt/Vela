@@ -37,6 +37,28 @@ class VietnameseVoiceTest {
         )
     }
 
+    /** The package for other people's phones: no laptop at home, the phone's own voice reads. */
+    @Test fun withoutAHomeServerThePhoneReadsByItself() {
+        val env = createEnv(); val settings = VoiceSettings(MemoryPrefs())
+        seedVietnameseVoice(env, voiceSettings = settings, host = "", key = "")
+        assertEquals(TtsSelectionController.SYSTEM_TTS_REF, env.tts.current())
+        assertTrue(settings.state.value.enabled && settings.state.value.autoRead)
+        // turned off by hand, it stays off
+        settings.setAutoRead(false)
+        seedVietnameseVoice(env, voiceSettings = settings, host = "", key = "")
+        assertFalse(settings.state.value.autoRead)
+    }
+
+    @Test fun putOverAPackageWithAHomeServerNothingWaitsForItAnyMore() {
+        val env = createEnv(installPackId = "dolphin-base-ctc-int8"); val settings = VoiceSettings(MemoryPrefs())
+        seedVietnameseVoice(env, voiceSettings = settings, host = "http://10.0.0.1", key = "k")
+        seedVietnameseVoice(env, voiceSettings = settings, host = "", key = "")
+        val now = env.catalog.state.value
+        assertTrue(now.services.none { it.id == VN_VOICE_SERVICE })
+        assertEquals(TtsSelectionController.SYSTEM_TTS_REF, now.selections.tts)
+        assertEquals(SttSelection.Model(OnDeviceCatalog.ref("dolphin-base-ctc-int8")), now.selections.stt)
+    }
+
     @Test fun seedsPhoWhisperAndVieNeuWith25VoicesFallbacksAndVoiceSettings() {
         val env = createEnv(installPackId = "dolphin-base-ctc-int8")
         val settings = VoiceSettings(MemoryPrefs())
@@ -104,11 +126,11 @@ class VietnameseVoiceTest {
 
     @Test fun hostProberRacesEmulatorAndConfiguredHostAndHealsCatalogEndpoints() = runBlocking {
         val env = createEnv()
-        seedVietnameseVoice(env, host = "http://192.168.92.169", key = "k")
+        seedVietnameseVoice(env, host = "http://192.168.1.20", key = "k")
 
         val winner = VnVoiceHostProber.probeAndHeal(
             environment = env,
-            configuredHost = "http://192.168.92.169",
+            configuredHost = "http://192.168.1.20",
             timeoutMs = 600L,
         ) { candidate ->
             when (candidate) {
@@ -162,7 +184,7 @@ class VietnameseVoiceTest {
 
     @Test fun hostProberMarksUnreachableWhenAllCandidatesTimeoutWithin600ms() = runBlocking {
         val winner = VnVoiceHostProber.raceHosts(
-            candidates = listOf("http://10.0.2.2", "http://192.168.92.169"),
+            candidates = listOf("http://10.0.2.2", "http://192.168.1.20"),
             timeoutMs = 120L,
         ) {
             delay(400)

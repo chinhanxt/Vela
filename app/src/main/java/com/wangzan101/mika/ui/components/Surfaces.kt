@@ -123,6 +123,11 @@ fun MikaCard(modifier: Modifier = Modifier, shape: Shape = if (LocalPlainList.cu
     Column(modifier.fillMaxWidth().cardSurface(MikaTheme.colors, shape).clip(shape), content = content)
 }
 
+/** A group in the plain lists: one calm ground, no rim, no shadow. */
+@Composable
+private fun PlainCard(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth().clip(PlainCardShape).background(MikaTheme.colors.surface).padding(vertical = 4.dp), content = content)
+
 /**
  * 分组卡片:一组 [ListRow]。下面自带 12dp 间距,和下一组的 [GroupLabel](上 8)合起来是分组之间的 20。
  * 行与行的分隔线由行自己画,从文字处开始。
@@ -145,7 +150,7 @@ fun GroupCard(
     // 简约列表:各行(ListRow / RadioRow)的说明收进 CardNotes,和 GroupCard 自己的 note 一起画在卡片底部。
     // 各行是在 SideEffect 里交的,组合到这里时这一帧的还没到:脚注放到测量时再组合,第一帧就在,卡片不会下一帧再长高。
     val notes = remember { CardNotes() }
-    MikaCard(modifier.padding(bottom = 12.dp)) {
+    PlainCard(modifier.padding(bottom = 24.dp)) {
         CompositionLocalProvider(LocalCardNotes provides notes) {
             content()
         }

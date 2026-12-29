@@ -4,6 +4,7 @@ import com.wangzan101.mika.cap.phone.a11y.OverlayArea
 import com.wangzan101.mika.capsule.CapsuleDocking
 import com.wangzan101.mika.capsule.DockArea
 import com.wangzan101.mika.capsule.DockSide
+import com.wangzan101.mika.core.screen.uistate.ScreenBox
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,6 +22,12 @@ class VelaBubbleRulesTest {
     @Test fun `nothing is drawn over Vela's own pages`() {
         assertEquals(AwayMark.None, mark(front = true))
         assertEquals(AwayMark.None, mark(front = true, listening = true, dock = true))
+    }
+
+    @Test fun `the dock moves up when the button is under it`() {
+        assertFalse(BubbleRules.dockOnTop(null, 2_400, 60, 260))
+        assertFalse(BubbleRules.dockOnTop(ScreenBox(0, 900, 200, 1_000), 2_400, 60, 260))
+        assertTrue(BubbleRules.dockOnTop(ScreenBox(0, 2_200, 200, 2_300), 2_400, 60, 260))
     }
 
     @Test fun `without the accessibility service there is nowhere to draw`() {

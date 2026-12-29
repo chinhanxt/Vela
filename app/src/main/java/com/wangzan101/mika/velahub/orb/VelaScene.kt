@@ -2,6 +2,8 @@ package com.wangzan101.mika.velahub.orb
 
 import com.wangzan101.mika.chat.ui.Exchange
 import com.wangzan101.mika.chat.ui.ExchangeStatus
+import com.wangzan101.mika.velahub.live.LivePhase
+import com.wangzan101.mika.velahub.live.LiveView
 import com.wangzan101.mika.voice.HoldToTalk
 
 /** The seven things the orb can be doing. Everything the person sees follows from this and one caption. */
@@ -38,9 +40,19 @@ internal data class VelaMoment(
     val begun: String = "",
     /** "Ẩn chữ AI": answers are spoken, not printed ([VelaDisplayPrefs]). */
     val hideReply: Boolean = false,
+    /** The talk over an open line, while there is one. */
+    val live: LiveView? = null,
 )
 
 internal fun velaScene(m: VelaMoment): VelaScene {
+    m.live?.let { l ->
+        if (l.note.isNotEmpty()) return VelaScene(OrbMood.NeedsYou, "Sắp gửi", l.note, key = "live-note")
+        return when (l.phase) {
+            LivePhase.Listening -> VelaScene(OrbMood.Listening, "Đang nghe", if (m.hideReply) "" else l.reply, key = "live-hear")
+            LivePhase.Thinking -> VelaScene(OrbMood.Thinking, "Đang nghĩ", l.heard, key = "live-think")
+            LivePhase.Speaking -> VelaScene(OrbMood.Speaking, "Đang nói", if (m.hideReply) VelaDisplayPrefs.SPEAKING else l.reply.ifEmpty { l.heard }, key = "live-say")
+        }
+    }
     val voice = m.voice
     if (voice is HoldToTalk.State.Listening) {
         return VelaScene(OrbMood.Listening, "Đang nghe", listOf(m.begun, voice.stable).filter(String::isNotBlank).joinToString(" "), voice.tail, "hear")

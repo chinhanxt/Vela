@@ -469,6 +469,8 @@ class SystemSpeechSession(
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            // other guesses too: a hard-to-hear voice is often right in the second ([HeardAlternates])
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             // 联网识别时:手机有本机识别能力就请服务尽量离线识别
@@ -615,6 +617,7 @@ class SystemSpeechSession(
             if (!current()) return
             heard()
             val text = firstText(results)
+            HeardAlternates.put(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
             segments.segmentDone(text)
             if (holding) {
                 // 识别服务觉得一句说完了,但手还按着:接着听下一段

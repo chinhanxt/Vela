@@ -21,6 +21,12 @@ interface OnDeviceSttBackend {
 interface OnDeviceSttEngine : AutoCloseable {
     /** 16 kHz 单声道 PCM 进、文字出。[language] 是 ISO 639 语言部分,null 是自动检测。 */
     suspend fun transcribe(pcm: ShortArray, language: String?): String
+
+    /**
+     * The same, leaning towards [hotwords] (names and phrases the speaker is likely to say, see
+     * [com.wangzan101.mika.core.reflex.EarWords]) where the model can be biased; other models ignore them.
+     */
+    suspend fun transcribe(pcm: ShortArray, language: String?, hotwords: List<String>): String = transcribe(pcm, language)
 }
 
 data class EngineOptions(val threads: Int) {

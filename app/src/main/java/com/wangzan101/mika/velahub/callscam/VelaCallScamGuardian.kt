@@ -65,6 +65,7 @@ import com.wangzan101.mika.core.safety.callscam.CallRiskLevel
 import com.wangzan101.mika.core.safety.callscam.CallScamAssessment
 import com.wangzan101.mika.core.safety.callscam.CallScamTactic
 import com.wangzan101.mika.core.safety.callscam.LiveCallScamAnalyzer
+import com.wangzan101.mika.core.safety.callscam.ScamFollowUp
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
@@ -73,6 +74,10 @@ import com.wangzan101.mika.voice.VN_STT_MODEL_ID
 import com.wangzan101.mika.voice.VnVoiceHostProber
 import com.wangzan101.mika.velahub.RiskLevel
 import com.wangzan101.mika.velahub.ScamVerdict
+import com.wangzan101.mika.velahub.meds.MedCare
+import com.wangzan101.mika.velahub.sos.EmergencyActivity
+import com.wangzan101.mika.velahub.sos.EmergencyContacts
+import com.wangzan101.mika.velahub.sos.EmergencyRun
 import com.wangzan101.mika.voice.VoicePlayback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -154,6 +159,13 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
     @Volatile
     private var dismissedLockoutPackage: String? = null
     private var alertOverlayWindow: OverlayWindow? = null
+    /** Beyond the warning: hang up and ring family, the bank apps afterwards, family told. */
+    private val followUp = ScamFollowUp(android.os.SystemClock::elapsedRealtime)
+    private var offering = false
+    /** What is going on is the drill: nobody is rung or written to because of it. */
+    private var pretended = false
+    private var stranger = false
+    private var strangerWatched = false
 
     private var localTts: TextToSpeech? = null
     private var localTtsReady: Boolean = false
@@ -161,6 +173,10 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
 
     /** Every incoming SMS / chat notification is checked by itself; only risky ones are spoken. */
     private val messageWatch = MessageScamWatch(appContext, ::warnAboutMessage) { _state.value.shieldEnabled }
+    private val openPage = OpenPageWatch(messageWatch) { _state.value.shieldEnabled }
+
+    /** Something moved in the app in front; called from the accessibility service. */
+    fun onScreen(pkg: String, root: () -> android.view.accessibility.AccessibilityNodeInfo?) = openPage.onScreen(pkg, root)
 
     /** The radar was started by a call, not by the user, so the call's end stops it. */
     private var autoRadarOn = false
@@ -207,6 +223,8 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
             lastAutoRadarTry = now
             autoRadarOn = true
             startLiveRadar()
+            // the other side is only heard out loud; said once, on the screen, not into the call
+            if (stranger && !CallEar.helperReady(appContext)) postHeadsUpNotification("Số lạ đang gọi", "Bác bật loa ngoài để Vela nghe giúp. Có gì giống lừa đảo, Vela báo ngay.")
         } else if (autoRadarOn) {
             autoRadarOn = false
             lastAutoRadarTry = 0L
@@ -420,6 +438,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
     fun feedTranscriptForCheck(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        if (offering && ScamFollowUp.asksToHangUp(clean)) return hangUpAndRingFamily()
 
         val (prev, next) = synchronized(analyzerLock) {
             val previous = analyzer.currentAssessment()
@@ -440,6 +459,9 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
         drillJob?.cancel()
         drillJob = scope.launch {
             drillAssessmentPinned = true
+            followUp.ended(pretended = true)
+            offering = false
+            pretended = true
             val prevBeforeReset = synchronized(analyzerLock) {
                 analyzer.currentAssessment()
             }
@@ -503,6 +525,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
             return false
         }
 
+        callOver()
         stopLiveRadar()
         stopSpokenAlerts()
         closeOverlayBanner()
@@ -561,6 +584,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
 
     private fun startWatchers() {
         messageWatch.start()
+        if (!strangerWatched) { strangerWatched = true; (appContext as? MikaApp)?.let { IncomingStranger.get(it).start() } }
         if (callRuntimeJob?.isActive != true) {
             val mikaCalls = (appContext as? MikaApp)?.calls
             if (mikaCalls != null) {
@@ -597,6 +621,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
         if (st.aiActive && autoRadarOn) autoRadar(talking = false)
         if (st.phase != CallPhase.IDLE) {
             drillAssessmentPinned = false
+            leaveDrill()
             simCallActive = st.phase != CallPhase.DISCONNECTING
             val number = st.number
             val isNewCall = st.callId != lastObservedCallId || number != lastObservedCallerNumber
@@ -607,6 +632,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
                 lastObservedCallId = st.callId
                 lastObservedCallerNumber = number
                 val isSaved = isNumberSavedInContacts(number)
+                stranger = savedInContacts(number) == false
                 val (prev, updated) = synchronized(analyzerLock) {
                     if (st.callId != null && ingestedTranscriptCount == 0 && !_state.value.simulationRunning) {
                         analyzer.reset()
@@ -665,7 +691,8 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
             telephonyManager?.callState ?: TelephonyManager.CALL_STATE_IDLE
         }.getOrDefault(TelephonyManager.CALL_STATE_IDLE)
 
-        val topPkg = currentForegroundPackage(ScreenAccessibility.instance.value)
+        // asked of the app in front, which may still be starting: never on the thread that draws
+        val topPkg = withContext(Dispatchers.IO) { currentForegroundPackage(ScreenAccessibility.instance.value) }
         val voipPkg = topPkg?.takeIf { LiveCallScamAnalyzer.isVoipCallPackage(it) }
         val telephonyActive = telephonyState == TelephonyManager.CALL_STATE_RINGING ||
             telephonyState == TelephonyManager.CALL_STATE_OFFHOOK
@@ -677,6 +704,7 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
 
         if (voipActive && !simCallActive && !telephonyActive && !simAudioActive) {
             drillAssessmentPinned = false
+            leaveDrill()
             if (!voipContextApplied || (voipPkg != null && voipPkg != lastVoipPackage)) {
                 voipContextApplied = true
                 lastVoipPackage = voipPkg
@@ -747,13 +775,16 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
         } else {
             lastLockoutPackage = null
             dismissedLockoutPackage = null
-            if (alertOverlayWindow?.isOpen == true && !isProtectedPkg) {
+            val steps = !callRunningForLockout && followUp.stepsIn(topPkg.takeIf { isProtectedPkg })
+            if (steps) standAtTheBank()
+            else if (alertOverlayWindow?.isOpen == true && !isProtectedPkg && !offering) {
                 closeOverlayBanner()
             }
         }
     }
 
     private fun resetAfterCallEnded() {
+        callOver()
         if (autoRadarOn) autoRadar(talking = false)
         voipContextApplied = false
         lastVoipPackage = null
@@ -801,7 +832,11 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
                 triggerSosVibration()
             }
             postHeadsUpNotification(current.headlineVi, current.warningVi)
-            if (current.spokenAlertVi.isNotBlank()) {
+            if (followUp.judged(current, _state.value.callerNumber)) {
+                offerHelp(current)
+            } else if (offering && !newlySos) {
+                // said already, and the question stands on the screen
+            } else if (current.spokenAlertVi.isNotBlank()) {
                 speakVietnameseAlert(current.spokenAlertVi)
             }
         }
@@ -973,7 +1008,88 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
         }
     }
 
-    private fun showBankingOverlayBanner(message: String) {
+    private fun family() = EmergencyContacts.effective(appContext).firstOrNull()
+
+    /** The call sounds like a swindle: Vela asks to end it and ring family, by a big button or by voice. */
+    private fun offerHelp(a: CallScamAssessment) {
+        offering = true
+        val name = family()?.name
+        showHelp(
+            title = "Cuộc gọi giống lừa đảo",
+            why = "Người gọi " + ScamFollowUp.plain(a.tactics) + ".",
+            yes = if (name == null) "Cúp máy ngay" else "Cúp máy, gọi $name",
+            no = "Người quen, không sao",
+            onYes = { hangUpAndRingFamily() },
+            onNo = { followUp.trust(); offering = false; dismissAlert() },
+        )
+        speakVietnameseAlert(
+            "Bác ơi, cuộc gọi này giống lừa đảo. Bác đừng chuyển tiền, đừng đọc mã. " +
+                if (name == null) "Bác bấm nút trắng, hoặc nói: Vela ơi cúp máy." else "Bác bấm nút trắng, hoặc nói: Vela ơi cúp máy, con cúp rồi gọi $name cho bác.",
+        )
+    }
+
+    /** After a bad call a bank app was opened, with nobody on the line any more. */
+    private fun standAtTheBank() {
+        triggerSosVibration()
+        val name = family()?.name
+        showHelp(
+            title = "Khoan chuyển tiền đã",
+            why = "Bác vừa nghe một cuộc gọi giống lừa đảo. Kẻ gian hay dặn cúp máy rồi mới chuyển tiền.",
+            yes = if (name == null) "Để tôi hỏi con đã" else "Gọi $name hỏi đã",
+            no = "Không phải lừa đảo",
+            onYes = { stopSpokenAlerts(); closeOverlayBanner(); ringFamily() },
+            onNo = { followUp.trust(); stopSpokenAlerts(); closeOverlayBanner() },
+        )
+        speakVietnameseAlert("Khoan đã bác ơi. Bác vừa nghe một cuộc gọi giống lừa đảo. " + if (name == null) "Bác hỏi con cháu trước khi chuyển tiền nhé." else "Để con gọi $name hỏi lại trước khi chuyển tiền nhé.")
+    }
+
+    private fun hangUpAndRingFamily() {
+        val drill = pretended
+        offering = false
+        val ended = hangUpActiveCall()
+        closeOverlayBanner()
+        if (drill) return EmergencyActivity.family(appContext, drill = true)
+        if (!ended && isAnySystemCallActive()) return speakVietnameseAlert("Con chưa cúp được cuộc gọi này. Bác bấm nút đỏ trên màn hình gọi nhé.")
+        scope.launch { delay(CALL_SETTLES_MS); ringFamily() }
+    }
+
+    private fun ringFamily() {
+        val app = appContext as? MikaApp ?: return
+        val first = family() ?: return speakVietnameseAlert("Bác đừng chuyển tiền, cũng đừng đọc mã cho ai. Bác hỏi con cháu trước nhé.")
+        EmergencyRun.startFamily(app, first, urgent = false)
+        EmergencyActivity.family(appContext)
+    }
+
+    /** A real call came in the middle of a drill. */
+    private fun leaveDrill() { if (pretended) { pretended = false; followUp.ended(pretended = true); offering = false } }
+
+    /** The call is over: family hears of a bad one, once nobody is on the phone any more. */
+    private fun callOver() {
+        offering = false
+        val bad = followUp.ended(pretended).also { pretended = false } ?: return
+        com.wangzan101.mika.velahub.family.FamilyLog.add(appContext, "scam", "nghe cuộc gọi giống lừa đảo")
+        val app = appContext as? MikaApp ?: return
+        if (!tellsFamily) return
+        val at = java.text.SimpleDateFormat("HH:mm", Locale.ROOT).format(java.util.Date())
+        scope.launch {
+            delay(CALL_SETTLES_MS * 4)
+            repeat(TELL_WAITS) { if (isAnySystemCallActive() || EmergencyRun.state.value.running) delay(TELL_WAIT_MS) }
+            MedCare.tellFamily(app, ScamFollowUp.familyLine(EmergencyContacts.owner(app).ifBlank { "Bố/mẹ" }, bad, at))
+        }
+    }
+
+    /** Whether family is written to after a bad call; on unless somebody turns it off. */
+    var tellsFamily: Boolean
+        get() = prefs.getBoolean(KEY_TELL_FAMILY, true)
+        set(on) = prefs.edit().putBoolean(KEY_TELL_FAMILY, on).apply()
+
+    private fun showHelp(title: String, why: String, yes: String, no: String, onYes: () -> Unit, onNo: () -> Unit) = overlay { ScamHelpBanner(title, why, yes, no, onYes, onNo) }
+
+    private fun showBankingOverlayBanner(message: String) = overlay {
+        BankingLockoutOverlayBanner(message = message, onHangUp = { hangUpActiveCall() }, onDismiss = { dismissAlert() })
+    }
+
+    private fun overlay(content: @Composable () -> Unit) {
         val openOnMain = {
             val service = ScreenAccessibility.instance.value
             if (service != null) {
@@ -982,13 +1098,9 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
                 val top = host.area().insetTop + (12 * service.resources.displayMetrics.density).toInt()
                 alertOverlayWindow = host.open(
                     placement = OverlayPlacement(Gravity.TOP or Gravity.CENTER_HORIZONTAL, y = top),
-                ) {
-                    BankingLockoutOverlayBanner(
-                        message = message,
-                        onHangUp = { hangUpActiveCall() },
-                        onDismiss = { dismissAlert() },
-                    )
-                }
+                ) { content() }
+                // left to itself the window is no wider than a dialog
+                alertOverlayWindow?.setWidth(host.area().width.coerceAtMost((500 * service.resources.displayMetrics.density).toInt()))
             }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -1010,13 +1122,16 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
         }
     }
 
-    private suspend fun isNumberSavedInContacts(phoneNumber: String?): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun isNumberSavedInContacts(phoneNumber: String?): Boolean = savedInContacts(phoneNumber) == true
+
+    /** Null when Vela may not look into the contacts, or could not: nobody is called a stranger for that. */
+    internal suspend fun savedInContacts(phoneNumber: String?): Boolean? = withContext(Dispatchers.IO) {
         val clean = phoneNumber?.trim().orEmpty()
-        if (clean.isEmpty()) return@withContext false
+        if (clean.isEmpty()) return@withContext null
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CONTACTS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            return@withContext false
+            return@withContext null
         }
         runCatching {
             val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(clean))
@@ -1026,8 +1141,8 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
                 null,
                 null,
                 null,
-            )?.use { it.moveToFirst() } == true
-        }.getOrDefault(false)
+            )?.use { it.moveToFirst() }
+        }.getOrNull()
     }
 
     private fun currentForegroundPackage(service: ScreenAccessibility?): String? {
@@ -1192,6 +1307,10 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
 
     companion object {
         private const val PREFS_NAME = "vela_call_guardian"
+        private const val KEY_TELL_FAMILY = "tell_family"
+        private const val CALL_SETTLES_MS = 1_200L
+        private const val TELL_WAIT_MS = 10_000L
+        private const val TELL_WAITS = 60
         private const val KEY_SHIELD_ENABLED = "shield_enabled"
         private const val IDLE_LABEL = "Đang canh gác cuộc gọi nền"
         private const val PAUSED_LABEL = "Lá chắn cuộc gọi đang tạm tắt"
@@ -1231,6 +1350,28 @@ class VelaCallScamGuardian private constructor(private val appContext: Context) 
             }
     }
 }
+
+/** One question, two big answers: read from arm's length, hit with an unsteady thumb. */
+@Composable
+private fun ScamHelpBanner(title: String, why: String, yes: String, no: String, onYes: () -> Unit, onNo: () -> Unit) {
+    MikaTheme {
+        Column(
+            Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xFF8B1111)).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, style = MikaType.BodyStrong.copy(fontSize = 25.sp, lineHeight = 31.sp), color = Color.White)
+            Text(why, style = MikaType.Body.copy(fontSize = 18.sp, lineHeight = 25.sp), color = Color(0xFFFFE3E0))
+            HelpAnswer(yes, Color.White, Color(0xFF8B1111), 68, onYes)
+            HelpAnswer(no, Color(0x2EFFFFFF), Color.White, 56, onNo)
+        }
+    }
+}
+
+@Composable
+private fun HelpAnswer(label: String, ground: Color, ink: Color, tall: Int, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().height(tall.dp).clip(RoundedCornerShape(20.dp)).background(ground).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+) { Text(label, style = MikaType.BodyStrong.copy(fontSize = 20.sp), color = ink, maxLines = 1) }
 
 @Composable
 private fun BankingLockoutOverlayBanner(

@@ -144,6 +144,7 @@ class PcmRecorder(
                 }
                 break // 读失败或已被停掉
             }
+            DemoFeed.into(this, buf, n)
             if (first) {
                 first = false
                 // a sentence that woke the microphone: its first words were heard before this recording began
@@ -255,8 +256,9 @@ class PcmRecorder(
         const val VOICE_MARK = .25f
         const val VOICE_SURE = .6f
         const val SAID_SINCE = Wav.RATE * 15 / 100
-        // measured with one-word answers: more than .2 s in front already costs words
-        const val LEAD = Wav.RATE * 12 / 100
+        // measured on 32 short sentences: .2 s in front is as good as .12 (more costs words), while a first 80 ms cut off
+        // ("tắt" of "tắt đèn") makes four times as many mistakes
+        const val LEAD = Wav.RATE * 20 / 100
         const val TAIL = Wav.RATE / 4
         /** The earlier microphone delivers in blocks of 32 ms: on average half of one is still missing from it. */
         const val OVERLAP_LESS = 256

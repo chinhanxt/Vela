@@ -42,6 +42,10 @@ import com.wangzan101.mika.core.cap.phone.TypingPacing
 import com.wangzan101.mika.core.device.access.AppAccessPolicy
 import com.wangzan101.mika.core.device.access.AppAccessState
 import com.wangzan101.mika.core.screen.uistate.ActionResult
+import com.wangzan101.mika.core.screen.uistate.Aimed
+import com.wangzan101.mika.core.screen.uistate.ClearSpot
+import com.wangzan101.mika.core.screen.uistate.ScreenBox
+import com.wangzan101.mika.core.screen.uistate.TargetCheck
 import com.wangzan101.mika.cap.phone.a11y.AppSwitch
 import com.wangzan101.mika.core.screen.uistate.BackAffordance
 import com.wangzan101.mika.core.screen.uistate.DEFAULT_SWIPE_MS
@@ -316,7 +320,7 @@ class MainDisplayAccessibilityScreen(
 
     override suspend fun awaitChange(timeoutMs: Long): Boolean = withContext(Dispatchers.IO) {
         withTimeoutOrNull(timeoutMs.coerceAtLeast(0)) {
-            activeA11y.eventsFor(displayId).first { it.eventType and AndroidScreen.IGNORED_EVENTS == 0 }
+            activeA11y.let { a -> a.eventsFor(displayId).first { it.eventType and AndroidScreen.IGNORED_EVENTS == 0 && !a.fromOwnOverlay(it) } }
         } != null
     }
 
@@ -427,20 +431,18 @@ class MainDisplayAccessibilityScreen(
         yielded()?.let { return@withContext it }
         val (node, relocatedTo) = resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
         val target = ancestorOrSelf(node) { isClickableTarget(it) }
-        val rect = visibleBounds(node)
+        val rect = aimed(node) ?: return@withContext ActionResult.Failed("ref_expired", TARGET_CHANGED)
         if (target == null) {
-            return@withContext verified(relocatedTo = relocatedTo) {
-                touch(pacing.within(rect.left, rect.top, rect.right, rect.bottom))
-            }
+            val at = clear(node, rect) ?: return@withContext ActionResult.Failed("target_covered", COVERED)
+            return@withContext verified(relocatedTo = relocatedTo) { touch(at) }
         }
         val outward = ClickFallback.mayBeOutward(ScreenReader.labelOf(node), node.viewIdResourceName) ||
             ClickFallback.mayBeOutward(ScreenReader.labelOf(target), target.viewIdResourceName)
         verified(
             relocatedTo = relocatedTo,
-            fallback = { clock -> clock.mark(); touch(pacing.within(rect.left, rect.top, rect.right, rect.bottom)) },
+            fallback = { clock -> clear(node, rect)?.let { clock.mark(); touch(it) } ?: false },
             retryWhenUnchanged = !outward,
         ) {
-            stage?.aim(rect.centerX(), rect.centerY())
             stage?.tapped(rect.centerX(), rect.centerY())
             target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
@@ -468,15 +470,14 @@ class MainDisplayAccessibilityScreen(
     override suspend fun longPressRef(ref: String, snapshotId: String, holdMs: Long): ActionResult = withContext(Dispatchers.IO) {
         yielded()?.let { return@withContext it }
         val (node, relocatedTo) = resolve(ref, snapshotId) ?: return@withContext ActionResult.Failed("ref_expired")
-        val rect = visibleBounds(node)
-        val at = pacing.within(rect.left, rect.top, rect.right, rect.bottom)
+        val rect = aimed(node) ?: return@withContext ActionResult.Failed("ref_expired", TARGET_CHANGED)
+        val at = clear(node, rect) ?: return@withContext ActionResult.Failed("target_covered", COVERED)
         val target = ancestorOrSelf(node) { isLongClickableTarget(it) }
         if (target == null) return@withContext verified(relocatedTo = relocatedTo) { holdAt(at, holdMs) }
         verified(
             relocatedTo = relocatedTo,
             fallback = { clock -> clock.mark(); holdAt(at, holdMs) },
         ) {
-            stage?.aim(at.first, at.second)
             stage?.held(at.first, at.second, HOLD_SHOWN_MS)
             target.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
         }
@@ -490,6 +491,16 @@ class MainDisplayAccessibilityScreen(
     override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): ActionResult = withContext(Dispatchers.IO) {
         yielded()?.let { return@withContext it }
         verified { drag(listOf(x1 to y1, x2 to y2), durationMs, bow = true) }
+    }
+
+    /** Pressed until the thing comes loose, then taken along: an icon, a row of a list that can be put in order. */
+    suspend fun holdDrag(x1: Int, y1: Int, x2: Int, y2: Int, holdMs: Long, moveMs: Long): ActionResult = withContext(Dispatchers.IO) {
+        yielded()?.let { return@withContext it }
+        verified {
+            approach(x1, y1)
+            stage?.held(x1, y1, holdMs)
+            activeA11y.holdThenDrag(displayId, x1 to y1, x2 to y2, holdMs, moveMs) { stage?.swiped(listOf(x1 to y1, x2 to y2), moveMs) }.also { stage?.injected() }
+        }
     }
 
     override suspend fun gesture(paths: List<List<Pair<Int, Int>>>, durationMs: Long): ActionResult = withContext(Dispatchers.IO) {
@@ -1204,6 +1215,48 @@ class MainDisplayAccessibilityScreen(
         return Rect(left, top, right, bottom)
     }
 
+    private fun box(r: Rect) = ScreenBox(r.left, r.top, r.right, r.bottom)
+
+    /**
+     * The light flies to [node], and only then is it looked at once more: a list that scrolled by itself or an advertisement
+     * pushed in meanwhile must not get the press. Where it is now; null when it is not that button any more, or will not stand still.
+     */
+    private suspend fun aimed(node: AccessibilityNodeInfo): Rect? {
+        val label = ScreenReader.labelOf(node)
+        var at = visibleBounds(node)
+        repeat(2) {
+            stage?.aim(at.centerX(), at.centerY())
+            val now = if (node.refresh() && node.isVisibleToUser) visibleBounds(node) else null
+            when (TargetCheck.compare(label, box(at), if (now == null) null else ScreenReader.labelOf(node), now?.let(::box))) {
+                Aimed.Same -> return now
+                Aimed.Moved -> at = now!!
+                Aimed.Other -> return null
+            }
+        }
+        return null
+    }
+
+    /** Where a finger can come down on [node] without meeting something drawn over it; null when nothing of it is free. */
+    private fun clear(node: AccessibilityNodeInfo, rect: Rect): Pair<Int, Int>? {
+        val own = box(rect)
+        val keys = imeBounds()?.let(::box)
+        val others = read().entries.filter { it.element.clickable && it.node != node }.map { it.node to box(visibleBounds(it.node)) }.filter { it.second.meets(own) }.take(MOST_COVERS)
+        val covers = listOfNotNull(keys) + others.filter { drawnOver(it.first, node) }.map { it.second }
+        if (covers.none(own::meets)) return pacing.within(rect.left, rect.top, rect.right, rect.bottom)
+        return ClearSpot.of(own, covers, (CLEAR_DP * activeA11y.resources.displayMetrics.density).toInt().coerceAtMost(minOf(own.width, own.height)))
+    }
+
+    /** Whether [over] is painted after [under]: decided where their parents part, since the order only counts among siblings. */
+    private fun drawnOver(over: AccessibilityNodeInfo, under: AccessibilityNodeInfo): Boolean {
+        fun line(n: AccessibilityNodeInfo) = generateSequence(n) { it.parent }.take(MOST_PARENTS).toList().asReversed()
+        val a = line(over)
+        val b = line(under)
+        val i = a.indices.firstOrNull { it >= b.size || a[it] != b[it] } ?: return false
+        // one lies inside the other: the same button, not a cover
+        if (i == 0 || i >= b.size) return false
+        return a[i].drawingOrder > b[i].drawingOrder
+    }
+
     private suspend fun click(node: AccessibilityNodeInfo): Boolean {
         val target = ancestorOrSelf(node) { isClickableTarget(it) }
         if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
@@ -1232,7 +1285,11 @@ class MainDisplayAccessibilityScreen(
         drag(listOf(at, at), holdMs.coerceAtLeast(1), bow = false)
 
     private suspend fun drag(points: List<Pair<Int, Int>>, durationMs: Long, bow: Boolean): Boolean {
-        if (!pacing.paced) return activeA11y.gesture(displayId, pathOf(points), durationMs)
+        if (!pacing.paced) {
+            points.first().let { stage?.aim(it.first, it.second) }
+            if (points.distinct().size == 1) stage?.held(points[0].first, points[0].second, durationMs) else stage?.swiped(points, durationMs)
+            return activeA11y.gesture(displayId, pathOf(points), durationMs).also { stage?.injected() }
+        }
         points.first().let { approach(it.first, it.second) }
         val stroke = pacing.stroke(points.map { it.first.toDouble() to it.second.toDouble() }, durationMs, bow, screenWidth to screenHeight)
         val path = stroke.points.map { it.x.roundToInt() to it.y.roundToInt() }
@@ -1287,13 +1344,12 @@ class MainDisplayAccessibilityScreen(
         beforeTree: Long,
         fallback: (suspend () -> Boolean)? = null,
     ): Boolean = StepTimer.settle {
-        ChangeWait.awaitStableChange(
+        ChangeWait.awaitSettled(
             now = SystemClock::uptimeMillis,
             sleep = { delay(it) },
-            frame = { null },
+            tree = ::treeHash,
             quietForMs = clock::quietForMs,
-            treeChanged = { treeHash() != beforeTree },
-            beforeFrame = null,
+            before = beforeTree,
             fallback = fallback,
         )
     }
@@ -1302,7 +1358,7 @@ class MainDisplayAccessibilityScreen(
         val clock = AndroidScreen.EventClock()
         val cur = activeA11y
         val job = launch(start = CoroutineStart.UNDISPATCHED) {
-            cur.eventsFor(displayId).collect { if (it.eventType and AndroidScreen.IGNORED_EVENTS == 0) clock.mark() }
+            cur.eventsFor(displayId).collect { if (it.eventType and AndroidScreen.IGNORED_EVENTS == 0 && !cur.fromOwnOverlay(it)) clock.mark() }
         }
         if (seedLastEvent) {
             val prev = cur.lastContentEventAt(displayId)
@@ -1348,6 +1404,11 @@ class MainDisplayAccessibilityScreen(
         private const val RECORD_WIDTH = 720
         const val HOLD_SHOWN_MS = 450L
         const val ALREADY_SHOWN = "You are working on the user's own screen, so the app is already in front of them: nothing was moved."
+        const val TARGET_CHANGED = "The button changed or moved away just before the press, so nothing was pressed. Read the screen again."
+        const val COVERED = "Something else lies over this button; nothing was pressed."
+        const val CLEAR_DP = 24
+        const val MOST_COVERS = 24
+        const val MOST_PARENTS = 40
         const val USER_TOUCHED = "The person just used the screen themselves, so nothing was done. Read the screen again and continue from what is there now; do not undo what they did."
     }
 }

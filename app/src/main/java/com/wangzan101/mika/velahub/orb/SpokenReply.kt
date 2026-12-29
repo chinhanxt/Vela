@@ -105,6 +105,22 @@ internal object SpokenReply {
     private val alsoStop = setOf("ngừng", "ngưng")
     private val beforeStop = setOf("a", "u", "o", "ua", "vela", "oi", "nay", "e", "vang", "da", "thoi", "ve", "la")
 
+    /**
+     * "À không, gọi cho Hoa cơ", "khoan", "nhầm rồi", "không, cái ở trên kia": the person takes back what they asked for.
+     * Only the beginning tells, and a bare "không" there is not enough ("không khí lạnh", "không biết nữa").
+     */
+    fun corrects(text: String): Boolean {
+        val clean = Normalizer.normalize(readable(text).lowercase(Locale.ROOT), Normalizer.Form.NFC).trimStart(' ', ',', '.')
+        return CORRECTION.containsMatchIn(clean)
+    }
+
+    private val CORRECTION = Regex(
+        "^(?:(?:à|á|ờ|ơ|ủa|ý|ấy|này|vela|ơi|con)[\\s,.]+)*(?:" +
+            "(?:à|á|ờ|ơ|ý)[\\s,.]+không(?![\\p{L}])|không[\\s,.]+phải(?![\\p{L}])|không\\s*[,.]|khoan(?![\\p{L}])|nhầm(?![\\p{L}])|sai rồi|lộn rồi|đổi lại|" +
+            "ý (?:tôi|tui|mẹ|bà|ông|bác|cô|chú|là)(?![\\p{L}])|" +
+            "(?:không|thôi)[\\s,.]+(?:cái|mở|gọi|nhắn|bấm|tìm|đổi|qua|để|làm|vào|chọn|xem|cho)(?![\\p{L}]))",
+    )
+
     /** Words said while Vela works that are meant for Vela: they start by calling it. Gives what follows the name. */
     fun addressed(text: String): String? {
         val clean = readable(text)

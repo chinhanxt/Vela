@@ -128,8 +128,10 @@ class DeskRegistry(
         val base = deskBackground({ desk(conversationId).active.value }, memory, miniApps)
         return DeskBackground { lastUserText ->
             val live = runCatching { liveStatus()?.takeIf { it.isNotBlank() } }.getOrNull()
+            // Vela's two ears heard the last sentence differently: the other reading, so the brain can choose or ask
+            val ear = com.wangzan101.mika.voice.EarNote.forText(lastUserText)
             val rest = base.render(lastUserText)
-            listOfNotNull(live, rest).takeIf { it.isNotEmpty() }?.joinToString("\n\n")
+            listOfNotNull(live, ear, rest).takeIf { it.isNotEmpty() }?.joinToString("\n\n")
         }
     }
 

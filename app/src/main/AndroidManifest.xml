@@ -69,6 +69,8 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- a medicine reminder whose screen the phone would not open comes as a full-screen notification -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- 批量日程经安卓日历提供方一次写入；用户未授权时退回系统日历的新建页。 -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
@@ -77,6 +79,8 @@
     <!-- 「重启后自动恢复」:开机时重新打开无线调试。这个授权普通安装拿不到,只在用户打开那个开关后
          经已配对的连接授予;不在这里声明的话连授予都做不了 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- the medicine alarm, the ringing phone and the scam warning can be felt as well as heard -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 对话页附件面板里的「最近的照片」:安卓 13 起读照片,14 起可以只给部分照片,12 及以前读外部存储。
          不给也能用系统照片选择器、文件选择器;拍照走系统相机,不要相机权限 -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -306,6 +310,16 @@
             android:windowSoftInputMode="stateHidden" />
 
         <!-- Android Quick Settings binds this service; ordinary apps cannot toggle the capsule through it. -->
+        <service android:name=".velahub.VelaTileService"
+            android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:label="Gọi Vela"
+            android:icon="@drawable/ic_notification">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <service android:name=".capsule.CapsuleTileService"
             android:enabled="false"
             android:exported="true"
@@ -528,6 +542,19 @@
             android:screenOrientation="portrait"
             android:theme="@style/Theme.Mika" />
 
+        <!-- Nhắc thuốc biết hỏi lại: its alarm clock wakes the receiver, which opens the screen over the lock screen. -->
+        <receiver android:name=".velahub.meds.MedAlarmReceiver" android:exported="false" />
+        <receiver android:name=".velahub.meds.LunarDayReceiver" android:exported="false" />
+        <activity
+            android:name=".velahub.meds.MedReminderActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.wangzan101.mika.meds"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Mika" />
         <!-- Khẩn cấp: full-screen countdown, then SMS + Zalo message with location, then calls down the list. -->
         <activity
             android:name=".velahub.sos.EmergencyActivity"

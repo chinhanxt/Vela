@@ -34,7 +34,7 @@ object VietnameseNormalizer {
         // Zalo
         wordRegex("gia lô|da lô|za lô|ra lô|già lô|gia lo|da lo|za lo|zal|zalô|dalo|zà lô|dà lô") to "zalo",
         // YouTube
-        wordRegex("diu túp|du túp|iu túp|giu túp|yêu túp|diu tup|du tup|iu tup|you tube") to "youtube",
+        wordRegex("diu túp|du túp|iu túp|giu túp|yêu túp|diu tup|du tup|iu tup|you tube|youtue|youtub|you tub|yutube|du tu be|diu tu bi") to "youtube",
         // Facebook & Messenger & TikTok
         wordRegex("phây búc|phây bút|phê búc|phay buc|phay but|face book") to "facebook",
         wordRegex("mết sen giơ|mét sen giơ|méc sen giơ|met sen gio|mec sen gio") to "messenger",
@@ -67,7 +67,7 @@ object VietnameseNormalizer {
     )
 
     private const val KINSHIP =
-        "bác|cô|chú|ông|bà|mẹ|bố|ba|má|anh|chị|em|con|cháu|mình|tôi|bac|co|chu|ong|ba|me|bo|ma|anh|chi|chau|minh|toi"
+        "bác|cô|chú|ông|bà|mẹ|bố|ba|má|anh|chị|em|con|cháu|mình|tôi|tui|bac|co|chu|ong|ba|me|bo|ma|anh|chi|chau|minh|toi"
 
     private val LEADING_POLITE = listOf(
         Regex("""^(?:dạ|da|vâng|vang|ơi|oi|à|ê|này|nè|ne|alo|a lô|a lo)(?![\p{L}\p{N}])[\s,.:!?]*"""),

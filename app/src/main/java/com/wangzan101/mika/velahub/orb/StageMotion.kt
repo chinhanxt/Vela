@@ -15,6 +15,8 @@ import kotlin.math.sin
 internal class StageMotion {
     class Ring(val x: Float, val y: Float, val life: Float, val reach: Float, val strength: Float) { var age = 0f }
     class Bar(val left: Float, val top: Float, val right: Float, val bottom: Float) { var age = 0f }
+    /** Around a button the person is to press themselves; goes on breathing until it is pressed or [MARK_S] are over. */
+    class Mark(val left: Float, val top: Float, val right: Float, val bottom: Float) { var age = 0f }
     class Streak(val left: Float, val top: Float, val right: Float, val bottom: Float, val down: Boolean) { var age = 0f }
 
     var alive by mutableStateOf(false)
@@ -29,6 +31,8 @@ internal class StageMotion {
     val rings = ArrayList<Ring>()
     var bar: Bar? = null; private set
     var streak: Streak? = null; private set
+
+    var mark: Mark? = null; private set
 
     /** The last places of the light, newest last: x, y pairs with the time they were left. */
     val trail = ArrayDeque<FloatArray>()
@@ -116,6 +120,13 @@ internal class StageMotion {
         bar = Bar(left, top, right, bottom)
     }
 
+    fun mark(left: Float, top: Float, right: Float, bottom: Float) {
+        mark = Mark(left, top, right, bottom)
+        alive = true
+    }
+
+    fun unmark() { mark = null }
+
     /** The end of a task: waves from the dock, without bringing the travelling light back. */
     fun bloom(cx: Float, cy: Float) {
         idle = IDLE_S
@@ -148,10 +159,11 @@ internal class StageMotion {
         rings.removeAll { it.age >= it.life }
         bar?.let { it.age += dt; if (it.age > BAR_S) bar = null }
         streak?.let { it.age += dt; if (it.age > STREAK_S) streak = null }
+        mark?.let { it.age += dt; if (it.age > MARK_S) mark = null }
         val glow = if (want > 0f) .75f.coerceAtLeast(auraRest) else auraRest
         aura += (glow - aura) * OrbMotion.ease(dt, if (glow > aura) .12f else .45f)
         if (kotlin.math.abs(aura - auraRest) < .01f) aura = auraRest
-        if (want == 0f && aura == auraRest && shown < .01f && rings.isEmpty() && bar == null && streak == null) {
+        if (want == 0f && aura == auraRest && shown < .01f && rings.isEmpty() && bar == null && streak == null && mark == null) {
             shown = 0f
             trail.clear()
             alive = false
@@ -166,6 +178,8 @@ internal class StageMotion {
         const val TRAIL_S = .30f
         const val BAR_S = 1.1f
         const val STREAK_S = .7f
+        /** Old fingers take their time. */
+        const val MARK_S = 20f
         /** The light stays this long after the last action, then fades and stops asking for frames. */
         const val IDLE_S = 1.6f
     }

@@ -61,10 +61,12 @@ internal object MessageScamRules {
     /** What Vela says out loud: where it came from, how bad, and the detector's own one-line summary. */
     fun spoken(source: String, verdict: ScamVerdict): String {
         val lead = if (verdict.level == RiskLevel.DANGER) "Cảnh báo lừa đảo" else "Cần cẩn thận"
-        val from = if (source == "tin nhắn") "tin nhắn vừa tới" else "tin $source vừa tới"
+        val from = when (source) { "tin nhắn" -> "tin nhắn vừa tới"; PAGE -> "trang web đang mở"; else -> "tin $source vừa tới" }
         return "$lead: $from có dấu hiệu lừa đảo. ${verdict.spokenSummary}".trim()
     }
 
+    /** The source of a warning about a web page. */
+    const val PAGE = "trang web"
     const val MAX_CHARS = 2_000
     const val REPEAT_MS = 10 * 60_000L
 }
@@ -126,6 +128,16 @@ class MessageScamWatch internal constructor(
     private fun messages(raw: Array<Parcelable>?): List<CharSequence?>? =
         raw?.mapNotNull { (it as? android.os.Bundle)?.getCharSequence("text") }?.takeLast(4)
 
+    /** Judged within the last minutes already, from its notification or from the screen. */
+    fun known(text: String): Boolean = synchronized(seen) { seen[MessageScamRules.key(text)]?.let { SystemClock.elapsedRealtime() - it <= MessageScamRules.REPEAT_MS } == true }
+
+    /** Found on the page that is open ([OpenPageWatch]). */
+    fun onScreen(source: String, text: String, verdict: ScamVerdict) {
+        if (!enabled()) return
+        synchronized(seen) { seen[MessageScamRules.key(text)] = SystemClock.elapsedRealtime() }
+        warn(source, verdict, text)
+    }
+
     private fun check(source: String, text: String) {
         if (!enabled() || text.isBlank()) return
         val now = SystemClock.elapsedRealtime()
@@ -134,6 +146,8 @@ class MessageScamWatch internal constructor(
             seen.entries.removeAll { now - it.value > MessageScamRules.REPEAT_MS }
             if (seen.containsKey(key)) return
             seen[key] = now
+            // the same message is read again when the chat is opened
+            text.lineSequence().filter { it.length >= 40 }.forEach { seen[MessageScamRules.key(it)] = now }
         }
         scope.launch {
             val verdict = runCatching { LocalVnScamDetector.analyze(text) }.getOrNull() ?: return@launch

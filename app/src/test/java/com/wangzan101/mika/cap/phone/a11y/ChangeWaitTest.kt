@@ -144,4 +144,46 @@ class ChangeWaitTest {
         assertFalse(noTarget.run(before) { false })
         assertTrue("ended at ${noTarget.now}", noTarget.now in ChangeWait.CAP_MS..(ChangeWait.CAP_MS + ChangeWait.POLL_MS))
     }
+
+    /** The main screen has no frames to look at: only its tree, here as one number per moment. */
+    private class Tree(val hashAt: (Long) -> Long, val lastEventAt: (Long) -> Long = { -10_000 }) {
+        var now = 0L
+        var backups = 0
+        suspend fun run(backup: Boolean = false) = ChangeWait.awaitSettled(
+            now = { now }, sleep = { now += it }, tree = { hashAt(now) }, quietForMs = { now - lastEventAt(now) }, before = 1L,
+            fallback = if (backup) suspend { backups++; false } else null,
+        )
+    }
+
+    @Test fun aFinishedPageIsReportedAtOnce() = runTest {
+        val t = Tree({ if (it < 100) 1 else 2 }, { minOf(it, 100) })
+        assertTrue(t.run())
+        assertTrue("${t.now}", t.now <= 300)
+    }
+
+    @Test fun aRippleThatGoesOnDoesNotHoldUpAFinishedPage() = runTest {
+        // events keep coming for 0.8 s (a ripple, an icon), but the page itself is drawn after 0.1 s
+        val t = Tree({ if (it < 100) 1 else 2 }, { minOf(it, 800) })
+        assertTrue(t.run())
+        assertTrue("${t.now}", t.now <= 330)
+    }
+
+    @Test fun aPageThatNeverRestsIsUsedAnyway() = runTest {
+        val t = Tree({ if (it < 50) 1 else 2 + it / 50 }, { it })
+        assertTrue(t.run())
+        assertTrue("${t.now}", t.now in 750..870)
+    }
+
+    @Test fun aSlowPageIsWaitedFor() = runTest {
+        val t = Tree({ if (it < 1_200) 1 else 2 }, { minOf(it, 1_200) })
+        assertTrue(t.run())
+        assertTrue("${t.now}", t.now in 1_320..1_520)
+    }
+
+    @Test fun nothingHappenedIsSaidOnlyAtTheEnd() = runTest {
+        val t = Tree({ 1 })
+        assertFalse(t.run(backup = true))
+        assertTrue("${t.backups}", t.backups == 1)
+        assertTrue("${t.now}", t.now >= ChangeWait.CAP_MS)
+    }
 }

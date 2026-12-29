@@ -112,6 +112,17 @@ private fun DrawScope.light(m: StageMotion) {
             Offset(b.left, b.top), Size(w, b.bottom - b.top), CornerRadius(12f * u), style = Stroke(3f * u),
         )
     }
+    m.mark?.let { k ->
+        // an oval drawn around the button, never over it: white outside so that it shows on every colour (after Freedive's PipMarks)
+        val come = (k.age / .135f).coerceAtMost(1f)
+        val breath = 1f + .5f * (1f + kotlin.math.sin(k.age * 5.2f))
+        val pad = (6f + 3f * breath) * u + (1f - come) * 22f * u
+        val at = Offset(k.left - pad * 1.5f, k.top - pad)
+        val box = Size(k.right - k.left + pad * 3f, k.bottom - k.top + pad * 2f)
+        val round = CornerRadius(minOf(box.height / 2f, 40f * u))
+        drawRoundRect(Color.White, at, box, round, alpha = come, style = Stroke(9f * u))
+        drawRoundRect(Warm, at, box, round, alpha = come, style = Stroke(5f * u))
+    }
     m.rings.forEach { r ->
         val k = r.age / r.life
         val out = 1f - (1f - k) * (1f - k) * (1f - k)

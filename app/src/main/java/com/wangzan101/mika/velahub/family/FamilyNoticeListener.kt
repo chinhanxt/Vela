@@ -29,6 +29,8 @@ class FamilyNoticeListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val n = sbn?.notification ?: return
         val pkg = sbn.packageName
+        // a call that rings is an ongoing notification, unlike every message
+        if (n.category == Notification.CATEGORY_CALL && pkg != packageName) (application as? MikaApp)?.let { a -> runCatching { com.wangzan101.mika.velahub.callscam.IncomingStranger.get(a).onCallNotice(pkg, n) } }
         if (sbn.isOngoing || pkg == packageName || n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val app = application as? MikaApp ?: return
         runCatching {

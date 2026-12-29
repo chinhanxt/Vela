@@ -111,12 +111,31 @@ class AndroidReflexExecutor(private val app: MikaApp) : ReflexPort {
         is ReflexIntent.LookHelp, is ReflexIntent.Emergency, is ReflexIntent.CallFamily,
         is ReflexIntent.Weather, ReflexIntent.ReadNews, is ReflexIntent.OpenCamera, is ReflexIntent.ComposeSms,
         is ReflexIntent.ZaloRead, is ReflexIntent.ZaloSend, ReflexIntent.SendDraft -> everyday.run(intent)
+        is ReflexIntent.MedicineRemind -> medicine(
+            com.wangzan101.mika.velahub.meds.MedCare.add(app, intent.name, listOf(com.wangzan101.mika.core.reflex.MedSlot(intent.hour24, intent.minute))),
+        )
+        ReflexIntent.MedicineFromPhoto -> {
+            // the camera screen reads the box, then offers the times
+            com.wangzan101.mika.velahub.look.ui.LookActivity.open(app, com.wangzan101.mika.core.reflex.LookMode.Medicine, "", remind = true)
+            ReflexOutcome.Handled("", "Nhắc thuốc: xem hộp thuốc", actionTag = "medicine")
+        }
+        ReflexIntent.MedicineList -> medicine(com.wangzan101.mika.velahub.meds.MedCare.list(app))
+        ReflexIntent.MedicineStop -> medicine(com.wangzan101.mika.velahub.meds.MedCare.stop(app))
+        ReflexIntent.MedicineTaken -> medicine(com.wangzan101.mika.velahub.meds.MedCare.taken(app, null))
         is ReflexIntent.Navigate -> navigate(intent.action, screenNavigator())
+        is ReflexIntent.Calculate -> {
+            // opening it again would replace the screen whose keys are about to be pressed
+            if (intent.show && !screenTools.calculatorOpen()) VietnameseAppCatalog.launch(app, "máy tính")
+            if (intent.keys.isNotEmpty() && (intent.show || screenTools.calculatorOpen())) screenTools.calculate(intent.keys)
+            ReflexOutcome.Handled(spokenReply = sanitizeReply(intent.spoken), actionTag = "math")
+        }
         is ReflexIntent.DirectAnswer -> ReflexOutcome.Handled(
             spokenReply = sanitizeReply(intent.answerVi),
             actionTag = intent.category,
         )
     }
+
+    private fun medicine(reply: String) = ReflexOutcome.Handled(spokenReply = reply, actionTag = "medicine")
 
     /** The accessibility service as a [ScreenNavigator] on the main display; null while accessibility is off. */
     private fun screenNavigator(): ScreenNavigator? {

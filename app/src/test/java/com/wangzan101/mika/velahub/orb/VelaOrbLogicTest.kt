@@ -1,10 +1,15 @@
 package com.wangzan101.mika.velahub.orb
 
+import com.wangzan101.mika.core.reflex.live.LiveStep
+import com.wangzan101.mika.velahub.live.LiveHands
 import com.wangzan101.mika.chat.ui.Exchange
 import com.wangzan101.mika.chat.ui.ExchangeStatus
 import com.wangzan101.mika.voice.HoldToTalk
+import com.wangzan101.mika.velahub.live.LivePhase
+import com.wangzan101.mika.velahub.live.LiveView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -167,6 +172,34 @@ class VelaOrbLogicTest {
         assertTrue(m.rings.isEmpty() && m.trail.isEmpty())
     }
 
+    @Test fun `the light flies fast and never long`() {
+        assertEquals(72L, VelaStage.flightMs(0f, 2.75f))
+        assertEquals(116L, VelaStage.flightMs(1_100f, 2.75f))
+        assertEquals(148L, VelaStage.flightMs(9_999f, 2.75f))
+    }
+
+    @Test fun `the wave goes on while the app answers`() {
+        val m = StageMotion()
+        m.tap(300f, 900f)
+        repeat(24) { m.step(1 / 60f) }
+        assertTrue(m.rings.isNotEmpty())
+    }
+
+    @Test fun `the circle waits for a slow finger, but not for ever`() {
+        val m = StageMotion()
+        m.mark(100f, 200f, 300f, 260f)
+        repeat(60 * 19) { m.step(1 / 60f) }
+        assertNotNull(m.mark)
+        assertTrue(m.alive)
+        repeat(60 * 2) { m.step(1 / 60f) }
+        assertNull(m.mark)
+    }
+
+    @Test fun `only something to point at brings the dock`() {
+        assertTrue(LiveHands.visible(listOf(LiveStep.Open("Zalo"), LiveStep.Tap("Gửi"))))
+        assertFalse(LiveHands.visible(listOf(LiveStep.Home)))
+    }
+
     @Test fun `a drag follows its path`() {
         val m = StageMotion()
         m.drag(listOf(100f to 800f, 100f to 200f), 300)
@@ -238,5 +271,28 @@ class VelaOrbLogicTest {
         assertTrue(alerts.firstTime(VelaNeed.Resume("b", "b", "B")))
         assertTrue(alerts.firstTime(VelaNeed.Resume("c", "c", "C")))
         assertTrue("the oldest is forgotten", alerts.firstTime(a))
+    }
+
+    @Test fun aLiveTalkShowsWhatWasHeardAndWhatIsSaid() {
+        fun at(phase: LivePhase, hide: Boolean = false) = velaScene(VelaMoment(live = LiveView(phase, "mở cải lương", "Dạ, con mở liền."), remark = "cũ", hideReply = hide))
+        assertEquals(OrbMood.Listening to "Dạ, con mở liền.", at(LivePhase.Listening).let { it.mood to it.caption })
+        assertEquals(OrbMood.Thinking to "mở cải lương", at(LivePhase.Thinking).let { it.mood to it.caption })
+        assertEquals(OrbMood.Speaking to "Dạ, con mở liền.", at(LivePhase.Speaking).let { it.mood to it.caption })
+        // for people who cannot read, answers are only spoken
+        assertEquals("", at(LivePhase.Listening, hide = true).caption)
+        assertEquals(VelaDisplayPrefs.SPEAKING, at(LivePhase.Speaking, hide = true).caption)
+    }
+
+    @Test fun `a press of our own is told by when it was made`() {
+        org.junit.Assert.assertTrue(VelaStage.ownTouch(10_050, 10_000))
+        org.junit.Assert.assertTrue(VelaStage.ownTouch(9_990, 10_000))
+        org.junit.Assert.assertFalse("a finger before it", VelaStage.ownTouch(9_000, 10_000))
+        org.junit.Assert.assertFalse("a finger after it", VelaStage.ownTouch(11_000, 10_000))
+    }
+
+    @Test fun `the live line needs no recogniser of the phone's own`() {
+        val none = com.wangzan101.mika.voice.SpeechEngineSpec.Unavailable(com.wangzan101.mika.voice.SpeechEngineSpec.Why.ProviderGone)
+        org.junit.Assert.assertTrue(canHear(live = true, own = none))
+        org.junit.Assert.assertFalse(canHear(live = false, own = none))
     }
 }

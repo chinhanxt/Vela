@@ -20,7 +20,9 @@ import com.wangzan101.mika.core.reflex.VietnameseLunarAndMath
 import com.wangzan101.mika.velahub.family.FamilyRequests
 import com.wangzan101.mika.velahub.zalo.ZaloText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -108,6 +110,70 @@ internal class ScreenTools(private val app: MikaApp, private val shell: suspend 
         val r = Rect().also(n::getBoundsInScreen)
         if (r.isEmpty) return false
         return runCatching { svc.taps(android.view.Display.DEFAULT_DISPLAY, r.centerX().toFloat(), r.centerY().toFloat(), 1, 60L, 0L) }.isSuccess
+    }
+
+    // ------------------------------------------------------------------------------------------------ calculator
+    private fun calculator(svc: ScreenAccessibility): AccessibilityNodeInfo? =
+        appWindows(svc).firstOrNull { it.packageName?.toString()?.contains("calculator") == true }
+
+    /** The phone's calculator is what the person is looking at. */
+    fun calculatorOpen(): Boolean = service()?.let { runCatching { calculator(it) }.getOrNull() } != null
+
+    /**
+     * Presses [keys] ("200000-3×45000") on the open calculator one after the other, slowly enough to be followed, and "=".
+     * False when there is no calculator with such keys; the answer is said either way.
+     */
+    suspend fun calculate(keys: String): Boolean = withContext(Dispatchers.Default) {
+        if (locked()) return@withContext false
+        val svc = service() ?: return@withContext false
+        // a calculator that is only just opening swallows the first keys: when nothing shows, once more from the start
+        repeat(2) { if (press(svc, keys)) return@withContext true }
+        false
+    }
+
+    private suspend fun press(svc: ScreenAccessibility, keys: String): Boolean {
+        val ready = withTimeoutOrNull(CALCULATOR_OPENS_MS) {
+            var same = 0
+            var window = -1
+            while (same < 3) {
+                val root = calculator(svc)
+                val whole = root != null && keypad(root).let { p -> ('0'..'9').all { it in p } }
+                same = if (whole && root!!.windowId == window) same + 1 else 0
+                window = root?.windowId ?: -1
+                delay(90)
+            }
+            true
+        } ?: return false
+        val pad = calculator(svc)?.let(::keypad)?.takeIf { ready } ?: return false
+        if (keys.any { it !in pad } || '=' !in pad) return false
+        pad['C']?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        for (k in keys) {
+            delay(KEY_MS)
+            if (!pad.getValue(k).performAction(AccessibilityNodeInfo.ACTION_CLICK)) return false
+        }
+        delay(KEY_MS * 2)
+        val digits = keys.takeWhile(Char::isDigit)
+        val shown = calculator(svc)?.let { r -> walk(r).any { n -> words(n).any { digits in it.filter(Char::isDigit) } } } == true
+        if (!shown) return false
+        return pad.getValue('=').performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    private fun keypad(root: AccessibilityNodeInfo): Map<Char, AccessibilityNodeInfo> {
+        val out = HashMap<Char, AccessibilityNodeInfo>()
+        for (n in walk(root)) if (n.isClickable) for (w in words(n)) {
+            val key = when (w.lowercase()) {
+                "×", "x", "*", "nhân", "multiply" -> '×'
+                "÷", "/", ":", "chia", "divide" -> '÷'
+                "−", "-", "–", "trừ", "minus" -> '-'
+                "+", "cộng", "plus" -> '+'
+                "=", "tính toán", "bằng", "equals" -> '='
+                ",", ".", "dấu thập phân", "point" -> '.'
+                "c", "ac", "xóa", "xoá", "clear" -> 'C'
+                else -> w.singleOrNull()?.takeIf { it in '0'..'9' }
+            }
+            if (key != null) out.putIfAbsent(key, n)
+        }
+        return out
     }
 
     // ------------------------------------------------------------------------------------------------ write
@@ -200,3 +266,6 @@ internal object ScreenSpeech {
         return if (out.isEmpty()) "" else "$out."
     }
 }
+
+private const val CALCULATOR_OPENS_MS = 4_000L
+private const val KEY_MS = 110L

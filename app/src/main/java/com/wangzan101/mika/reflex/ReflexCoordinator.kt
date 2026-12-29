@@ -103,7 +103,20 @@ class ReflexCoordinator(private val app: MikaApp) {
     @Volatile var handledAt: Long = 0L
         private set
 
-    fun match(userText: String): ReflexIntent? = VietnameseReflexClassifier.classify(userText)
+    /** The quick command in [userText], or in another way the recogniser heard it ([HeardAlternates]). */
+    fun match(userText: String): ReflexIntent? {
+        VietnameseReflexClassifier.classify(userText)?.let { found ->
+            // a sum while the calculator is open is also shown on it
+            if (found is ReflexIntent.DirectAnswer && found.category == "math") com.wangzan101.mika.core.reflex.EverydaySums.keysFor(userText)?.let { return it }
+            return found
+        }
+        for (other in com.wangzan101.mika.voice.HeardAlternates.variants(userText)) {
+            val intent = VietnameseReflexClassifier.classify(other) ?: continue
+            android.util.Log.i("VelaHear", "understood from the recogniser's other guess")
+            return intent
+        }
+        return null
+    }
 
     suspend fun execute(intent: ReflexIntent, speakFeedback: Boolean = true): ReflexOutcome {
         val voiceWasSpeaking = _systemSpeaking.value

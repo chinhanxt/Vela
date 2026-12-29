@@ -28,8 +28,8 @@ class VietnameseEverydayCommandsTest {
 
     @Test
     fun remindersBecomeLabelledAlarmsOrTimers() {
-        assertEquals(ReflexIntent.SetAlarm(20, 0, "uống thuốc"), c("nhắc tôi uống thuốc lúc tám giờ tối"))
-        assertEquals(ReflexIntent.SetAlarm(20, 0, "uống thuốc"), c("8 giờ tối nhắc tôi uống thuốc"))
+        assertEquals(ReflexIntent.MedicineRemind(20, 0, "thuốc"), c("nhắc tôi uống thuốc lúc tám giờ tối"))
+        assertEquals(ReflexIntent.MedicineRemind(20, 0, "thuốc"), c("8 giờ tối nhắc tôi uống thuốc"))
         assertEquals(ReflexIntent.SetTimer(30 * 60, "tắt bếp"), c("nhắc tôi tắt bếp sau 30 phút"))
         assertEquals(ReflexIntent.SetTimer(15 * 60, "lấy quần áo"), c("15 phút nữa nhắc tôi lấy quần áo"))
         assertNull(c("nhắc lại cho tôi chuyện hôm qua"))
@@ -46,6 +46,7 @@ class VietnameseEverydayCommandsTest {
 
     @Test
     fun weatherIsAnsweredEvenAsAQuestion() {
+        for (s in listOf("trời lạnh người già nên mặc sao", "trời nóng nên uống gì")) assertFalse(s, c(s) is ReflexIntent.Weather)
         assertEquals(ReflexIntent.Weather(null, 0), c("thời tiết hôm nay thế nào"))
         assertEquals(ReflexIntent.Weather(null, 1), c("ngày mai trời có mưa không"))
         assertEquals(ReflexIntent.Weather("đà lạt", 0), c("thời tiết ở đà lạt"))

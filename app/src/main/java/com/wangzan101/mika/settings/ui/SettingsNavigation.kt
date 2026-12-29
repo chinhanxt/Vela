@@ -4,7 +4,7 @@ package com.wangzan101.mika.settings.ui
  * 设置里能进入的子页面。[Home] 是设置首页,只放老人和家人常用的几行;
  * [Setup]「给安装的人」放其余全部入口;[Advanced] 集中放置连接、维护和工程能力。
  */
-internal enum class SettingsPage { Home, Setup, Advanced, AppAccess, SmsLogin, PhoneOps, Calls, MessagingChannels, Wechat, Telegram, Discord, Slack, DuringWork, AppPace, Capsule, CapsuleEntries, Language, Notifications, Recommendations, Checklists, Workflows, Sandbox, Plugins, EnvVars, Recovery, SelfCheck, ComputerAccess, McpServers, Root, Developer, DeviceDirectories, RunStats, Proactive, Backup, Pause }
+internal enum class SettingsPage { Home, Brain, Setup, Advanced, AppAccess, SmsLogin, PhoneOps, Calls, MessagingChannels, Wechat, Telegram, Discord, Slack, DuringWork, AppPace, Capsule, CapsuleEntries, Language, Notifications, Recommendations, Checklists, Workflows, Sandbox, Plugins, EnvVars, Recovery, SelfCheck, ComputerAccess, McpServers, Root, Developer, DeviceDirectories, RunStats, Proactive, Backup, Pause, Trouble }
 
 /**
  * 子页的上一层。顶栏返回按钮和系统返回键都按这张表走,不要在各子页各记一遍——
@@ -12,10 +12,10 @@ internal enum class SettingsPage { Home, Setup, Advanced, AppAccess, SmsLogin, P
  */
 internal fun SettingsPage.parent(): SettingsPage = when (this) {
     SettingsPage.Home -> SettingsPage.Home
-    SettingsPage.Setup, SettingsPage.PhoneOps, SettingsPage.Language, SettingsPage.Pause -> SettingsPage.Home
+    SettingsPage.Brain, SettingsPage.Setup, SettingsPage.Language, SettingsPage.Pause, SettingsPage.Trouble -> SettingsPage.Home
     SettingsPage.Advanced, SettingsPage.AppAccess, SettingsPage.SmsLogin,
     SettingsPage.Calls, SettingsPage.MessagingChannels, SettingsPage.DuringWork, SettingsPage.Capsule,
-    SettingsPage.Notifications, SettingsPage.Recommendations,
+    SettingsPage.Notifications, SettingsPage.Recommendations, SettingsPage.PhoneOps,
     SettingsPage.Proactive, SettingsPage.Backup -> SettingsPage.Setup
     SettingsPage.Wechat, SettingsPage.Telegram, SettingsPage.Discord, SettingsPage.Slack -> SettingsPage.MessagingChannels
     SettingsPage.AppPace -> SettingsPage.DuringWork

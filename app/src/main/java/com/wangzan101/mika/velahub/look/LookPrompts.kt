@@ -2,7 +2,9 @@ package com.wangzan101.mika.velahub.look
 
 import com.wangzan101.mika.core.reflex.LookMode
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 
@@ -10,7 +12,11 @@ import java.time.LocalDate
 enum class LookRisk { Safe, Caution, Danger }
 
 /** One explained photo: [spoken] is read aloud, [keyText] is the main writing seen (for the offline scam check). */
-data class LookAnswer(val risk: LookRisk, val title: String, val spoken: String, val keyText: String)
+data class LookAnswer(
+    val risk: LookRisk, val title: String, val spoken: String, val keyText: String,
+    /** For a medicine: its short name ("thuốc huyết áp Amlodipin") and the times of day the box or prescription says. */
+    val medName: String = "", val times: List<String> = emptyList(),
+)
 
 /**
  * The instructions for "Nhìn giúp tôi". The listener is an older person who may see poorly or not read at all, so the
@@ -23,7 +29,7 @@ object LookPrompts {
         append("\n\nViệc cần làm với ảnh này:\n")
         append(TASKS.getValue(mode))
         append("\n\n")
-        append(FORMAT)
+        append(if (mode == LookMode.Medicine) MED_FORMAT else FORMAT)
     }
 
     fun firstQuestion(mode: LookMode, said: String): String {
@@ -52,7 +58,8 @@ object LookPrompts {
                         "caution", "can than", "cẩn thận" -> LookRisk.Caution
                         else -> LookRisk.Safe
                     }
-                    return LookAnswer(risk, clean(s("title")).take(60), spoken, s("key_text").take(1500))
+                    val times = (o["times"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                    return LookAnswer(risk, clean(s("title")).take(60), spoken, s("key_text").take(1500), clean(s("med_name")).take(60), times.take(6))
                 }
             }
         }
@@ -113,6 +120,11 @@ Người nghe có thể mắt kém hoặc không biết chữ: câu trả lời 
             else -> "nhìn giúp tôi đây là gì"
         }
     }
+
+    private val MED_FORMAT = """
+Chỉ trả về đúng một đối tượng JSON, không thêm chữ nào khác:
+{"risk":"safe|caution|danger","title":"tên ngắn của thứ trong ảnh, tối đa 6 từ","spoken":"câu trả lời để đọc to, tối đa khoảng 110 từ","key_text":"phần chữ quan trọng đọc được trong ảnh, nguyên văn, có thể rỗng","med_name":"tên gọi ngắn để nhắc, dạng thuốc + công dụng + tên, ví dụ thuốc huyết áp Amlodipin, tối đa 6 từ","times":["giờ uống theo hộp hoặc đơn, dạng HH:mm, sáng 07:00, trưa 11:30, chiều 17:00, tối 20:00, trước khi ngủ 21:00; ngày 2 lần mà không ghi buổi thì 07:00 và 19:00; không ghi liều thì để mảng rỗng"]}
+""".trim()
 
     private val FORMAT = """
 Chỉ trả về đúng một đối tượng JSON, không thêm chữ nào khác:

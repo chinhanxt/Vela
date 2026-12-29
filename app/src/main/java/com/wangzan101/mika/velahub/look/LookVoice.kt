@@ -23,6 +23,8 @@ object LookVoice {
     private val POLITE = Regex("""\s+(?:di|nhe|nha|a|voi|giup|ho|cho toi|cho tui|cho bac|vela|vela oi|oi|luon|ngay)$""")
 
     private val SHOOT = Regex("""^(?:chup|chup anh|chup hinh|bam chup|bam|chup no|chup cai nay|ok|oke|okay|duoc roi|san sang)$""")
+    /** One short word is what the recognisers get wrong most: with the camera up, these are "chụp" misheard. */
+    private val SOUNDS_LIKE_SHOOT = Regex("""^(?:chup|chuc|chut|chub|chup|chu|chot|chop|chum|chung|chuoc|tru|trup|truc|trung|jup|chap)(?: (?:di|nhe|nha|nhai|anh|hinh|giup|dum|cai|luon|ngay|vela))*$""")
     private val AGAIN = Regex("""^(?:doc lai|noi lai|nhac lai|doc lai lan nua|noi lai lan nua|chua nghe ro|nghe lai|lap lai|gi co|sao co|ha|cai gi)$""")
     private val RETAKE = Regex("""^(?:chup lai|chup cai khac|chup tam khac|chup anh khac|chup them|xem cai khac|cai khac|lam lai|chup lai di)$""")
     private val SEND = Regex("""\b(?:gui|chia se)\b.*\b(?:con|chau|nguoi nha|nguoi than|zalo|vo|chong|em|anh|chi|ong|ba)\b|^gui(?: di| no| anh nay| cai nay)?$""")
@@ -49,7 +51,7 @@ object LookVoice {
         val t = core(said)
         if (t.isEmpty()) return LookCommand.Unclear
         return when {
-            SHOOT.matches(t) || t.startsWith("chup ") && !GALLERY.containsMatchIn(t) -> LookCommand.Shoot(null)
+            SHOOT.matches(t) || SOUNDS_LIKE_SHOOT.matches(fold(said).replace(CALL, "")) || t.startsWith("chup ") && !GALLERY.containsMatchIn(t) -> LookCommand.Shoot(null)
             GALLERY.containsMatchIn(t) -> LookCommand.Gallery
             t in setOf("thoi", "thoat", "dong", "dong lai", "khong can", "khong can nua", "tam biet", "huy") -> LookCommand.Done
             // "đọc giúp cái này", "thuốc này là gì": asked while pointing, so the photo is taken for it

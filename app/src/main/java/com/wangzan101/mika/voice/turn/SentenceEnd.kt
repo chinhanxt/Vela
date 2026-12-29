@@ -25,7 +25,7 @@ internal object SentenceEnd {
     )
     private val openPairs = setOf("tên là", "số là", "giúp tôi", "giúp mình", "giùm tôi", "hộ tôi", "cho tôi")
     private val closed = setOf(
-        "nhé", "nha", "nhá", "nghen", "đi", "ạ", "không", "chưa", "gì", "nào", "đâu", "sao", "thế", "vậy", "à", "hả", "hở", "giùm", "hộ", "giúp", "luôn", "ngay", "được", "thôi", "ơn",
+        "nhé", "nha", "nhá", "nghen", "đi", "ạ", "không", "chưa", "gì", "nào", "đâu", "sao", "thế", "vậy", "à", "hả", "hở", "giùm", "hộ", "giúp", "luôn", "ngay", "được", "thôi", "ơn", "nhiêu",
     )
     /**
      * "dừng lại", "tăng âm lượng lên": a short command that has said where things go. Only short ones: in a long
@@ -44,6 +44,8 @@ internal object SentenceEnd {
         if (raw.isEmpty()) return Ending.Open
         if (raw.endsWith("?") || raw.endsWith("!")) return Ending.Closed
         if (raw.endsWith(",") || raw.endsWith("…") || raw.endsWith("...") || raw.endsWith("-")) return Ending.Open
+        // a sum that is still being told: "mua ba ký cam, mỗi ký 45 nghìn …"
+        if (com.wangzan101.mika.core.reflex.EverydaySums.unfinished(raw)) return Ending.Open
         val words = raw.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
         val last = words.lastOrNull() ?: return Ending.Open
         val before = words.getOrNull(words.size - 2)

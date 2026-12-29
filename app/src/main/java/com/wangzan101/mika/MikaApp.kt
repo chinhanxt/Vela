@@ -817,6 +817,8 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     override fun onCreate() {
         super.onCreate()
         DeskRegistry.appInstance = this
+        com.wangzan101.mika.voice.EarBench.register(this)
+        com.wangzan101.mika.voice.DemoFeed.register(this) { talk.voicingNow }
         AppLanguage.ensureDefaultVietnamese(this)
         com.wangzan101.mika.core.learn.knowledge.KnowledgeIndex.run { hidden = NOT_FOR_VIETNAM }
         // 冷启动度量:主线程上每一步的耗时,走完记进诊断信息(见 StartupTimer)

@@ -26,7 +26,7 @@ internal object VietnameseToolCommands {
     )
     private val LOCK = Regex("""^(?:khoa|tat)\s+man hinh(?:\s+(?:di|lai|nhe|giup))*$""")
     private val SCREENSHOT = Regex("""^chup\s+(?:lai\s+)?man hinh(?:\s+(?:di|nay|lai|nhe|giup))*$""")
-    private val STORAGE = Regex("""(?:bo nho|dung luong)(?:\s+(?:may|dien thoai|trong))?\s+(?:con\s+)?(?:bao nhieu|nhieu khong|het chua|day chua|con trong|con lai bao nhieu)""")
+    private val STORAGE = Regex("""(?:bo nho|dung luong)(?:\s+(?:may|dien thoai|trong))?\s+(?:con\s+)?(?:bao nhieu|nhieu khong|het chua|day chua|con trong|con lai bao nhieu)|\bcon (?:lai |trong )?(?:bao nhieu|may) (?:bo nho|dung luong|gb|giga)\b""")
     private val LAST_PHOTO = Regex("""^(?:mo|xem|coi)\s+(?:lai\s+)?(?:anh|hinh|tam anh|buc anh|tam hinh)\s+(?:vua|moi)\s+(?:chup|chup xong)(?:\s+(?:luc nay|di|nhe))*$""")
     private val RINGER = listOf(
         Ringer.Vibrate to Regex("""^(?:chuyen|de|bat|cho)\s+(?:may\s+)?(?:sang\s+)?(?:che do\s+)?rung(?:\s+(?:thoi|di|nhe))*$"""),

@@ -145,7 +145,9 @@ class OnDeviceEngines(
          * 释放或闲置都等它结束才关原生模型。被丢下的解码还没结束时,新的识别直接报超时(换下一个),
          * 不再排队等同一把锁,也不会一次次占住更多线程。
          */
-        override suspend fun transcribe(pcm: ShortArray, language: String?): String {
+        override suspend fun transcribe(pcm: ShortArray, language: String?): String = transcribe(pcm, language, emptyList())
+
+        override suspend fun transcribe(pcm: ShortArray, language: String?, hotwords: List<String>): String {
             synchronized(this) {
                 retired?.let { throw released(it) }
                 if (abandoned > 0) {
@@ -155,7 +157,7 @@ class OnDeviceEngines(
                 idleJob?.cancel()
             }
             val call = Call()
-            val work = scope.async { decode(pcm, language) }
+            val work = scope.async { decode(pcm, language, hotwords) }
             work.invokeOnCompletion { finished(call) }
             val text = try {
                 work.await()
@@ -179,8 +181,8 @@ class OnDeviceEngines(
         }
 
         /** 真正的解码;错误都装进结果里,不让它从 [scope] 里往外抛。 */
-        private suspend fun decode(pcm: ShortArray, language: String?): Result<String> = try {
-            Result.success(inner.transcribe(pcm, language))
+        private suspend fun decode(pcm: ShortArray, language: String?, hotwords: List<String>): Result<String> = try {
+            Result.success(if (hotwords.isEmpty()) inner.transcribe(pcm, language) else inner.transcribe(pcm, language, hotwords))
         } catch (e: CancellationException) {
             Result.failure(e)
         } catch (e: OnDeviceSttException) {

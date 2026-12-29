@@ -52,6 +52,12 @@ sealed interface ReflexIntent {
 
     data class DirectAnswer(val answerVi: String, val category: String) : ReflexIntent
 
+    /**
+     * A sum worked out from a spoken sentence ([EverydaySums]): [spoken] is said, and with [show] (or while the calculator
+     * is open) [keys] ("200000-3×45000") are pressed on the phone's calculator for everyone to see.
+     */
+    data class Calculate(val keys: String, val spoken: String, val show: Boolean) : ReflexIntent
+
     // Deep links: a multi-part request ("mở youtube tìm nhạc Sơn Tùng") done by one Android intent instead of an agent run.
     // Queries keep the user's (lower-cased) words with diacritics.
 
@@ -151,6 +157,19 @@ sealed interface ReflexIntent {
      * person named (null = whoever is first); [urgent] when "gấp": then nobody answering means a message with the location.
      */
     data class CallFamily(val who: String?, val urgent: Boolean) : ReflexIntent
+
+    /**
+     * Medicine reminders that speak, ask back and tell family. [MedicineRemind] with a time ("nhắc tôi uống thuốc huyết áp
+     * lúc 8 giờ tối"); [MedicineFromPhoto] reads the box or prescription ("nhắc tôi uống thuốc này", or no time said).
+     */
+    data class MedicineRemind(val hour24: Int, val minute: Int, val name: String) : ReflexIntent
+    data object MedicineFromPhoto : ReflexIntent
+    /** "lịch uống thuốc của tôi": the reminders read aloud. */
+    data object MedicineList : ReflexIntent
+    /** "tắt nhắc uống thuốc": all medicine reminders removed. */
+    data object MedicineStop : ReflexIntent
+    /** "tôi uống thuốc rồi": noted, and a reminder still waiting for an answer is closed. */
+    data object MedicineTaken : ReflexIntent
 }
 
 enum class Ringer { Normal, Vibrate, Silent }

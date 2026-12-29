@@ -65,6 +65,7 @@ import com.wangzan101.mika.capsule.CapsuleDock
 import com.wangzan101.mika.capsule.CapsuleDocking
 import com.wangzan101.mika.capsule.DockArea
 import com.wangzan101.mika.capsule.DockSide
+import com.wangzan101.mika.core.screen.uistate.ScreenBox
 import com.wangzan101.mika.chat.ui.ExchangeStatus
 import com.wangzan101.mika.ui.theme.animationsOff
 import com.wangzan101.mika.voice.HoldToTalk
@@ -100,6 +101,10 @@ internal object BubbleRules {
         listening -> AwayMark.Pill
         else -> AwayMark.None
     }
+
+    /** The dock stands at the bottom, unless the button Vela is about to press lies under it. */
+    fun dockOnTop(target: ScreenBox?, height: Int, insetBottom: Int, dockHeight: Int): Boolean =
+        target != null && target.bottom > height - insetBottom - dockHeight && target.top < height - insetBottom
 
     /** A person talking comes first, then Vela talking, then Vela working. */
     fun mood(listening: Boolean, speaking: Boolean, busy: Boolean): BubbleMood = when {
@@ -145,7 +150,7 @@ internal class VelaBubble(private val app: MikaApp, private val talk: VelaTalk) 
         private set
 
     fun start(scope: CoroutineScope) {
-        val listening = talk.hold.state.map { it is HoldToTalk.State.Listening }.distinctUntilChanged()
+        val listening = combine(talk.hold.state, snapshotFlow { talk.live.listening }) { h, l -> l || h is HoldToTalk.State.Listening }.distinctUntilChanged()
         scope.launch {
             combine(app.foreground.visible, VelaEar.openState, ScreenAccessibility.instance, snapshotFlow { app.stage.dockShown }, listening) { f, e, s, d, l ->
                 s to BubbleRules.mark(f, e, s != null, d, l)
@@ -155,8 +160,9 @@ internal class VelaBubble(private val app: MikaApp, private val talk: VelaTalk) 
             // the chat is only built once Vela has been opened, and the ear is only ever opened from there
             VelaEar.openState.first { it }
             val vm = app.chat
-            combine(listening, app.reflex.systemSpeaking, vm.voice, vm.ui, app.taskState.velaWork(appNames(app))) { l, phone, voice, ui, w ->
-                BubbleRules.mood(l, phone || voice is VoicePlayback.Playing, w.running || ui.exchanges.lastOrNull()?.status == ExchangeStatus.Working)
+            val phone = combine(app.reflex.systemSpeaking, snapshotFlow { talk.live.view?.phase }) { p, live -> p to live }
+            combine(listening, phone, vm.voice, vm.ui, app.taskState.velaWork(appNames(app))) { l, (own, live), voice, ui, w ->
+                BubbleRules.mood(l, own || live == com.wangzan101.mika.velahub.live.LivePhase.Speaking || voice is VoicePlayback.Playing, live == com.wangzan101.mika.velahub.live.LivePhase.Thinking || w.running || ui.exchanges.lastOrNull()?.status == ExchangeStatus.Working)
             }.distinctUntilChanged().collect { mood = it }
         }
     }

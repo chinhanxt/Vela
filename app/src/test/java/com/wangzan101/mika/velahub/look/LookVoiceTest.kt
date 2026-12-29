@@ -4,6 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LookVoiceTest {
+    @Test fun aMisheardShutterWordStillShoots() {
+        for (w in listOf("chụp", "chục", "trụ đi", "chuộc đi", "chú đi", "chụp nhá", "trung", "chub", "Vela chụp đi")) {
+            org.junit.Assert.assertTrue(w, LookVoice.beforePhoto(w) is LookCommand.Shoot)
+        }
+        for (w in listOf("chú Trung gọi", "chung cư này đẹp", "trời hôm nay nóng quá", "thôi")) {
+            org.junit.Assert.assertFalse(w, LookVoice.beforePhoto(w) is LookCommand.Shoot)
+        }
+    }
+
     @Test fun beforeThePhoto() {
         for (s in listOf("chụp", "Chụp đi", "chụp đi Vela", "Vela ơi chụp", "được rồi", "ok", "chụp luôn", "bấm đi"))
             assertEquals(s, LookCommand.Shoot(null), LookVoice.beforePhoto(s))
