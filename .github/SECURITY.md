@@ -21,7 +21,7 @@ Chỉ bản phát hành mới nhất được sửa lỗi.
 ## Dữ liệu đi đâu
 
 - **Ở lại trên máy:** lịch thuốc, huyết áp, ngày giỗ, thói quen, sổ lỗi, phần dò lừa đảo.
-- **Đi qua AI bên thứ ba (xiaozhi, hoặc AI API bạn tự nhập khóa):** tiếng nói lúc trò chuyện, ảnh khi nhờ xem giúp, chữ trên màn hình khi cần để làm việc được nhờ.
+- **Đi qua AI bên thứ ba (xiaozhi, hoặc nhà cung cấp LLM bạn tự nhập khóa):** tiếng nói lúc trò chuyện, ảnh khi nhờ xem giúp, chữ trên màn hình khi cần để làm việc được nhờ.
 - **Đi qua Zalo:** tin nhắn và báo cáo gửi người thân, như một tin Zalo bình thường.
 
 ## Giới hạn đã biết

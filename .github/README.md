@@ -89,7 +89,7 @@ Công nghệ đang đi nhanh hơn ba mẹ. Mỗi dịch vụ là thêm một ứ
 ```mermaid
 flowchart LR
   A["Câu nói"] --> B["Tai trên máy<br/>Smart Turn, khuếch đại"]
-  B --> C["AI API<br/>hiểu câu, chọn việc"]
+  B --> C["LLM<br/>hiểu câu, chọn việc"]
   C --> D{"Có rủi ro?"}
   D -- "Không" --> E["Tay trên máy<br/>dịch vụ trợ năng"]
   D -- "Gửi, xóa, đặt mua" --> F["Hỏi lại,<br/>đếm ba giây"] --> E
@@ -101,7 +101,7 @@ flowchart LR
 |---|---|
 | Nền tảng | Kotlin, Jetpack Compose, Android 10 trở lên |
 | Nghe trên máy | sherpa-onnx, Smart Turn v3, zipformer tiếng Việt |
-| Hiểu câu và giọng đọc | AI API, thay được nhà cung cấp, không khóa vào một hãng |
+| Hiểu câu và giọng đọc | LLM tùy chọn (model-agnostic), nối qua API chuẩn OpenAI |
 | Bấm hộ | Dịch vụ trợ năng, soát lại nút ngay trước khi bấm |
 | Chống lừa đảo, báo ngã, nhắc thuốc | Luật chạy trên máy, không cần mạng |
 
@@ -110,7 +110,7 @@ flowchart LR
 - Vela không bấm trả tiền và không gõ mật khẩu thay người dùng.
 - Tin chỉ gửi khi nghe đồng ý, rồi vẫn đếm ba giây.
 - Lịch thuốc, huyết áp, sổ lỗi nằm trên điện thoại. Sổ lỗi không chứa tên người hay lời nhắn.
-- Lúc trò chuyện, tiếng nói đi qua AI API bên thứ ba, chỉ khi có giọng người. Mã mở nên có thể nối sang máy chủ riêng.
+- Lúc trò chuyện, tiếng nói đi qua nhà cung cấp LLM bên thứ ba, chỉ khi có giọng người. Mã mở nên có thể nối sang máy chủ riêng.
 
 Chi tiết và cách báo lỗ hổng: [SECURITY.md](SECURITY.md).
 
