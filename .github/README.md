@@ -77,7 +77,7 @@ Vela nghe câu nói đời thường, tự mở ứng dụng, tìm nút, bấm, 
 | Câu nói được hiểu và làm đúng việc | **94/100** |
 | Từ lúc nói xong tới tiếng trả lời đầu tiên | **2,9 giây** (câu ở giữa, trên máy tính), 2,4 tới 7 giây trên Redmi |
 | Từ nghe sai khi nói gần như thì thầm | 100% còn **7%** sau khi Vela khuếch đại |
-| Bài thử tự động | **11.105** bài, đều qua, gồm cả phần kế thừa từ Mika |
+| Bài thử tự động | **11.104** bài, đều qua, gồm cả phần kế thừa từ Mika |
 
 <sub>Đo ngày 29/12/2026 bằng giọng tổng hợp, qua API bên thứ ba xiaozhi. Phần nghe nhỏ đo ngày 28/12/2026 với giọng người thật từ bộ FLEURS. Chưa đo với người cao tuổi.</sub>
 
