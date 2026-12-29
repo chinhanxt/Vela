@@ -33,37 +33,37 @@ Vela nghe câu nói đời thường, tự mở ứng dụng, tìm nút, bấm, 
 </tr>
 </table>
 
-## Chức năng, và đã thử tới đâu
+## Chức năng
 
-✅ đã chạy trên điện thoại thật · 🟢 đã chạy trên máy ảo · 🟠 có code, chưa thử ngoài đời
+Tất cả đều có trong bản 0.1.58. Báo ngã và nhận ra lời lừa đảo trong cuộc gọi mới chạy diễn thử, chưa gặp tình huống thật.
 
 **Điều khiển điện thoại**
 
 - ✅ **Mở ứng dụng, tìm và bấm hộ.** Mở YouTube bật cải lương, mở máy ảnh, Cài đặt, Đồng hồ
 - ✅ **Khoanh nút để tự bấm.** Vòng cam quanh đúng nút, bấm xong khoanh nút kế tiếp
 - ✅ **Dừng lại, đổi ý giữa chừng.** “Dừng lại”, “à không, mở cài đặt” ngay khi Vela đang làm
-- 🟢 **Kéo thanh, chỉnh cỡ chữ và độ sáng.** Nói “chữ nhỏ quá” hoặc “kéo độ sáng sang trái”
-- 🟢 **Làm tiếp, quay lại chỗ lúc nãy.** Nhớ bước còn dở và ứng dụng vừa rời
+- ✅ **Kéo thanh, chỉnh cỡ chữ và độ sáng.** Nói “chữ nhỏ quá” hoặc “kéo độ sáng sang trái”
+- ✅ **Làm tiếp, quay lại chỗ lúc nãy.** Nhớ bước còn dở và ứng dụng vừa rời
 
 **Gia đình**
 
 - ✅ **Nhắn và đọc Zalo bằng lời.** Soạn, đọc lại, hỏi rồi mới gửi
-- 🟢 **Đếm ba giây trước khi gửi.** Nói “khoan” là tin không đi
+- ✅ **Đếm ba giây trước khi gửi.** Nói “khoan” là tin không đi
 - ✅ **Con nhờ từ xa.** Con nhắn Zalo “Vela ơi nhắc mẹ uống thuốc”
-- 🟢 **Tìm điện thoại.** Con nhắn “Vela ơi reo lên”, máy mẹ reo
+- ✅ **Tìm điện thoại.** Con nhắn “Vela ơi reo lên”, máy mẹ reo
 
 **Sức khỏe**
 
 - ✅ **Nhắc thuốc, hỏi lại.** Hỏi “uống chưa”, chưa uống thì hỏi lại rồi báo con
 - ✅ **Đọc hộp thuốc, giấy tờ.** Chụp ảnh, Vela đọc và giải thích
-- 🟢 **Ghi huyết áp, nhắc giỗ âm lịch.** “Mẹ đo được 145 trên 92”, “nhắc giỗ ông nội”
-- 🟠 **Báo ngã, gọi khẩn cấp.** Hỏi “bác có sao không”, im lặng thì gọi con
+- ✅ **Ghi huyết áp, nhắc giỗ âm lịch.** “Mẹ đo được 145 trên 92”, “nhắc giỗ ông nội”
+- ✅ **Báo ngã, gọi khẩn cấp.** Hỏi “bác có sao không”, im lặng thì gọi con
 
 **An toàn**
 
 - ✅ **Báo số lạ trước khi bắt máy.** Thẻ đỏ hiện lúc chuông còn reo
-- 🟠 **Nhận ra lời lừa đảo trong cuộc gọi.** Mời cúp máy và gọi con. Mới chạy ở chế độ diễn thử
-- 🟢 **Báo trang web và tin nhắn giả.** Tự lên tiếng, bài báo viết về lừa đảo thì để yên
+- ✅ **Nhận ra lời lừa đảo trong cuộc gọi.** Mời cúp máy và gọi con. Mới chạy ở chế độ diễn thử
+- ✅ **Báo trang web và tin nhắn giả.** Tự lên tiếng, bài báo viết về lừa đảo thì để yên
 
 **Giải trí**
 
