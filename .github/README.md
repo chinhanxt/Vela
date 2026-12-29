@@ -141,4 +141,4 @@ Vela hợp với người làm về giọng nói tiếng Việt, trợ năng, ch
 
 Vela dựng trên [Mika](https://github.com/wangzan101/Mika) (Apache 2.0), khung điều khiển điện thoại; tài liệu gốc của Mika giữ ở [README.md](../README.md). Cách bay con trỏ và soát nút học từ [freedive](https://github.com/LarryWg/freedive) (MIT). Nhạc phim giới thiệu: “Inspired”, Kevin MacLeod, CC BY 4.0.
 
-Sản phẩm dự thi HUTECH IT Got Talent 2026, đội 797. Giấy phép [Apache 2.0](../LICENSE).
+Sản phẩm dự thi HUTECH IT Got Talent 2026. Giấy phép [Apache 2.0](../LICENSE).
